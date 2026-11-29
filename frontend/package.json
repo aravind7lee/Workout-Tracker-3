@@ -6,9 +6,13 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "android:sync": "npm run build && npx cap sync android",
+    "android:apk": "npm run build && npx cap sync android && cmd /c \"cd android && gradlew.bat assembleDebug\""
   },
   "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
     "@hello-pangea/dnd": "16.6.0",
     "@tsparticles/react": "^3.0.0",
     "@tsparticles/slim": "^3.0.0",
@@ -33,6 +37,7 @@
     "yt-search": "^2.13.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.6.3",
     "@types/react": "18.3.12",
     "@types/react-dom": "18.3.1",
     "@vitejs/plugin-react": "^4.3.3",

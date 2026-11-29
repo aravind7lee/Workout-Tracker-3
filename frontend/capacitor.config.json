@@ -1,0 +1,8 @@
+{
+  "appId": "com.grindx.workouttracker",
+  "appName": "GRIND-X",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}
