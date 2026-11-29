@@ -1,237 +1,187 @@
-import { BicepsFlexed } from 'lucide-react';
-import React, { useState, useEffect } from "react";
+import { BicepsFlexed } from "lucide-react";
+import React, { useState, useEffect, useRef } from "react";
 import logo from "../assets/logo.png";
 
+const DURATION_MS = 850;
 
 const LoadingScreen = ({ onLoadingComplete }) => {
-  const [progress, setProgress] = useState(0);
-  const [visible, setVisible] = useState(true);
+  const [exiting, setExiting] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const pctRef = useRef(null);
+  const barRef = useRef(null);
+  const completedRef = useRef(false);
+
   useEffect(() => {
-    const interval = setInterval(() => {
-      setProgress((p) => {
-        const next = p + 2.5;
-        if (next >= 100) {
-          clearInterval(interval);
-          setTimeout(() => {
-            setVisible(false);
-            setTimeout(() => onLoadingComplete?.(), 250);
-          }, 150);
-          return 100;
-        }
-        return next;
-      });
-    }, 30);
-    return () => clearInterval(interval);
-  }, [onLoadingComplete]);
-  useEffect(() => {
-    document.body.style.overflow = visible ? "hidden" : "auto";
-    return () => {
-      document.body.style.overflow = "auto";
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const start = performance.now();
+    let rafId = 0;
+    let exitTimer = 0;
+    let finishTimer = 0;
+
+    const finish = () => {
+      if (completedRef.current) return;
+      completedRef.current = true;
+      setExiting(true);
+      document.body.style.overflow = prevOverflow || "";
+
+      exitTimer = window.setTimeout(() => {
+        setHidden(true);
+        onLoadingComplete?.();
+      }, 220);
     };
-  }, [visible]);
-  if (!visible) return null;
-  return /*#__PURE__*/ React.createElement(
-    "div",
-    {
-      className: `loading-screen fixed inset-0 z-[99999] bg-black flex items-center justify-center transition-opacity duration-250 ${visible ? "opacity-100" : "opacity-0"}`,
-    },
-    /*#__PURE__*/ React.createElement("div", {
-      className: "absolute inset-0",
-      style: {
-        background:
-          "radial-gradient(circle at 50% 50%, #1a1a1a 0%, #000000 100%)",
-      },
-    }),
-    /*#__PURE__*/ React.createElement(
-      "div",
-      {
-        className: "relative z-10 text-center px-4",
-      },
-      /*#__PURE__*/ React.createElement(
-        "div",
-        {
-          className: "relative mb-10",
-        },
-        /*#__PURE__*/ React.createElement("div", {
-          className:
-            "absolute inset-0 -m-12 blur-3xl transition-all duration-500",
-          style: {
-            background:
-              "radial-gradient(circle, rgba(255,255,255,0.08) 0%, transparent 70%)",
-            transform: `scale(${0.6 + (progress / 100) * 0.6})`,
-          },
-        }),
-        /*#__PURE__*/ React.createElement("img", {
-          src: logo,
-          alt: "Gym Tracker",
-          className:
-            "w-24 h-24 sm:w-28 sm:h-28 mx-auto object-contain transition-all duration-500",
-          style: {
-            filter:
-              "brightness(1.1) contrast(1.05) drop-shadow(0 0 40px rgba(255,255,255,0.15))",
-            transform: `scale(${0.9 + (progress / 100) * 0.2})`,
-          },
-          loading: "eager",
-        }),
-      ),
-      /*#__PURE__*/ React.createElement(
-        "div",
-        {
-          className: "mb-8",
-        },
-        /*#__PURE__*/ React.createElement(
-          "h1",
-          {
-            className:
-              "text-3xl sm:text-4xl font-black tracking-wider text-white mb-2 transition-all duration-500",
-            style: {
-              textShadow: "0 0 40px rgba(255,255,255,0.2)",
-              transform: `scale(${0.95 + (progress / 100) * 0.08})`,
-            },
-          },
-          "WORKOUT TRACKER",
-        ),
-        /*#__PURE__*/ React.createElement(
-          "div",
-          {
-            className:
-              "text-xs text-zinc-600 font-bold tracking-widest uppercase",
-          },
-          "ELITE FITNESS SYSTEM",
-        ),
-      ),
-      /*#__PURE__*/ React.createElement(
-        "div",
-        {
-          className: "w-72 sm:w-80 mx-auto mb-6",
-        },
-        /*#__PURE__*/ React.createElement(
-          "div",
-          {
-            className: "relative h-1.5 bg-zinc-900 overflow-hidden",
-            style: {
-              boxShadow: "inset 0 2px 6px rgba(0,0,0,0.9)",
-            },
-          },
-          /*#__PURE__*/ React.createElement(
-            "div",
-            {
-              className: "h-full transition-all duration-200 ease-out relative",
-              style: {
-                width: `${progress}%`,
-                background: "linear-gradient(90deg, #ffffff 0%, #e5e5e5 100%)",
-                boxShadow:
-                  "0 0 20px rgba(255,255,255,0.4), inset 0 1px 2px rgba(255,255,255,0.5)",
-              },
-            },
-            /*#__PURE__*/ React.createElement("div", {
-              className:
-                "absolute inset-0 bg-gradient-to-r from-transparent via-white/40 to-transparent animate-pulse",
-              style: {
-                animationDuration: "1.5s",
-              },
-            }),
-            /*#__PURE__*/ React.createElement("div", {
-              className: "absolute right-0 top-0 bottom-0 w-4 blur-sm",
-              style: {
+
+    const tick = (now) => {
+      const elapsed = now - start;
+      const raw = Math.min(1, elapsed / DURATION_MS);
+      // Smooth easeOutCubic curve without React re-renders
+      const eased = 1 - Math.pow(1 - raw, 3);
+      const pct = Math.round(eased * 100);
+
+      if (barRef.current) {
+        barRef.current.style.transform = `scaleX(${eased})`;
+      }
+      if (pctRef.current) {
+        pctRef.current.textContent = `${pct}%`;
+      }
+
+      if (raw < 1) {
+        rafId = window.requestAnimationFrame(tick);
+      } else {
+        finishTimer = window.setTimeout(finish, 90);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(exitTimer);
+      window.clearTimeout(finishTimer);
+      document.body.style.overflow = prevOverflow || "";
+    };
+  }, [onLoadingComplete]);
+
+  if (hidden) return null;
+
+  return (
+    <div
+      className={`loading-screen fixed inset-0 z-[99999] bg-[#070709] flex items-center justify-center transition-opacity duration-200 ease-out ${
+        exiting ? "opacity-0 pointer-events-none" : "opacity-100"
+      }`}
+      style={{ willChange: "opacity", contain: "layout style paint" }}
+    >
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          background:
+            "radial-gradient(circle at 50% 45%, #19191d 0%, #070709 75%)",
+        }}
+      />
+
+      <div
+        className={`relative z-10 text-center px-6 transition-transform duration-200 ease-out ${
+          exiting ? "scale-95" : "scale-100"
+        }`}
+      >
+        {/* Logo */}
+        <div className="relative mb-8">
+          <div
+            className="w-28 h-28 mx-auto rounded-full flex items-center justify-center"
+            style={{
+              background:
+                "radial-gradient(circle, rgba(220,38,38,0.16) 0%, transparent 72%)",
+            }}
+          >
+            <img
+              src={logo}
+              alt="GrindX Logo"
+              className="w-24 h-24 sm:w-28 sm:h-28 mx-auto object-contain loader-logo-pulse"
+              loading="eager"
+              decoding="async"
+            />
+          </div>
+        </div>
+
+        {/* Title */}
+        <div className="mb-7">
+          <h1 className="text-3xl sm:text-4xl font-black tracking-wider text-white mb-1.5">
+            WORKOUT TRACKER
+          </h1>
+          <div className="text-[11px] text-zinc-400 font-bold tracking-[0.22em] uppercase">
+            ELITE FITNESS SYSTEM
+          </div>
+        </div>
+
+        {/* GPU-composited scaleX progress bar (zero layout reflow) */}
+        <div className="w-72 sm:w-80 mx-auto mb-5">
+          <div className="relative h-1.5 w-full rounded-full bg-zinc-900 overflow-hidden border border-white/5">
+            <div
+              ref={barRef}
+              className="h-full w-full origin-left rounded-full"
+              style={{
+                transform: "scaleX(0)",
+                willChange: "transform",
                 background:
-                  "radial-gradient(circle, rgba(255,255,255,0.8) 0%, transparent 70%)",
-              },
-            }),
-          ),
-        ),
-        /*#__PURE__*/ React.createElement(
-          "div",
-          {
-            className: "flex justify-center items-center mt-5",
-          },
-          /*#__PURE__*/ React.createElement(
-            "span",
-            {
-              className:
-                "text-2xl font-black font-mono tabular-nums text-white transition-all duration-300",
-              style: {
-                textShadow: "0 0 20px rgba(255,255,255,0.3)",
-              },
-            },
-            Math.round(progress),
-            "%",
-          ),
-        ),
-      ),
-      /*#__PURE__*/ React.createElement(
-        "div",
-        {
-          className: "flex justify-center items-end gap-1.5 h-8",
-        },
-        [0, 1, 2, 3, 4, 5, 6].map((i) =>
-          /*#__PURE__*/ React.createElement("div", {
-            key: i,
-            className: "w-1 bg-white transition-all duration-150",
-            style: {
-              height: `${10 + Math.sin((progress + i * 20) * 0.1) * 18}px`,
-              opacity: 0.3 + (progress / 100) * 0.5,
-              boxShadow: "0 0 10px rgba(255,255,255,0.3)",
-            },
-          }),
-        ),
-      ),
-      /*#__PURE__*/ React.createElement(
-        "div",
-        {
-          className: "mt-10",
-        },
-        /*#__PURE__*/ React.createElement(
-          "div",
-          {
-            className:
-              "inline-flex items-center gap-2 px-4 py-2 border border-neutral-900 bg-zinc-950/80",
-          },
-          /*#__PURE__*/ React.createElement("div", {
-            className: "w-1 h-1 bg-white animate-pulse",
-            style: {
-              boxShadow: "0 0 6px rgba(255,255,255,0.6)",
-            },
-          }),
-          /*#__PURE__*/ React.createElement(
-            "span",
-            {
-              className:
-                "text-[9px] font-black tracking-widest uppercase text-zinc-500",
-            },
-            /*#__PURE__*/ React.createElement(BicepsFlexed, {
-              className: "w-[1em] h-[1em] inline-block",
-            }),
-            " LOADING GRIND X",
-          ),
-          /*#__PURE__*/ React.createElement("div", {
-            className: "w-1 h-1 bg-white animate-pulse",
-            style: {
-              boxShadow: "0 0 6px rgba(255,255,255,0.6)",
-              animationDelay: "0.5s",
-            },
-          }),
-        ),
-      ),
-    ),
-    /*#__PURE__*/ React.createElement("div", {
-      className: "absolute inset-0 pointer-events-none opacity-[0.015]",
-      style: {
-        backgroundImage:
-          "repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(255,255,255,0.5) 2px, rgba(255,255,255,0.5) 4px)",
-        animation: "scan 8s linear infinite",
-      },
-    }),
-    /*#__PURE__*/ React.createElement(
-      "style",
-      null,
-      `
-        @keyframes scan {
-          0% { transform: translateY(0); }
-          100% { transform: translateY(100%); }
+                  "linear-gradient(90deg, #dc2626 0%, #ef4444 45%, #ffffff 100%)",
+              }}
+            />
+          </div>
+
+          <div className="flex justify-center items-center mt-4">
+            <span
+              ref={pctRef}
+              className="text-2xl font-black font-mono tabular-nums text-white"
+            >
+              0%
+            </span>
+          </div>
+        </div>
+
+        {/* Pure CSS GPU-composited equalizer bars (scaleY only) */}
+        <div className="flex justify-center items-end gap-1.5 h-7" aria-hidden="true">
+          {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+            <div
+              key={i}
+              className="w-1 h-7 rounded-full bg-white/85 origin-bottom loader-eq-bar"
+              style={{ animationDelay: `${i * 0.08}s` }}
+            />
+          ))}
+        </div>
+
+        {/* Status badge */}
+        <div className="mt-8">
+          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-zinc-800 bg-zinc-950/90">
+            <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+            <span className="text-[10px] font-black tracking-[0.2em] uppercase text-zinc-400 inline-flex items-center gap-1.5">
+              <BicepsFlexed className="w-3.5 h-3.5 text-red-500" />
+              LOADING GRIND X
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <style>{`
+        @keyframes loader-eq {
+          0%, 100% { transform: scaleY(0.25); opacity: 0.45; }
+          50% { transform: scaleY(1); opacity: 1; }
         }
-      `,
-    ),
+        @keyframes loader-logo {
+          0%, 100% { transform: scale(0.96); }
+          50% { transform: scale(1.03); }
+        }
+        .loader-eq-bar {
+          will-change: transform, opacity;
+          animation: loader-eq 0.72s ease-in-out infinite;
+        }
+        .loader-logo-pulse {
+          will-change: transform;
+          animation: loader-logo 1.4s ease-in-out infinite;
+        }
+      `}</style>
+    </div>
   );
 };
+
 export default LoadingScreen;

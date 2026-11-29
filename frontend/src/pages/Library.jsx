@@ -586,7 +586,7 @@ export default function Library() {
             </div>
 
             {/* Muscle Category Filter Buttons */}
-            <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1 scrollbar-none text-xs">
+            <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1 scrollbar-none touch-pan-x text-xs">
               {['all', 'Chest', 'Back', 'Legs', 'Shoulders', 'Arms', 'Abs / Core'].map((muscle) => {
                 const isSelected = selectedMuscle.toLowerCase() === muscle.toLowerCase();
                 return (
@@ -606,7 +606,7 @@ export default function Library() {
             </div>
 
             {/* Sub-Filters: Equipment & Mechanics & Aura Toggles */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none text-[11px] flex-wrap">
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none touch-pan-x text-[11px] flex-wrap">
               {/* Equipment Dropdown / Pills */}
               <div className="flex items-center gap-1 bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-xl p-1">
                 <span className="text-[10px] font-bold text-slate-400 dark:text-neutral-500 uppercase px-2">Equipment:</span>
@@ -707,7 +707,7 @@ export default function Library() {
                 return (
                   <div
                     key={ex.id}
-                    className="bg-white dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800/90 rounded-2xl sm:rounded-3xl p-4 sm:p-5 flex flex-col justify-between space-y-3.5 hover:border-slate-300 dark:hover:border-neutral-700 transition-all shadow-sm dark:shadow-xl relative group"
+                    style={{ contain: "layout style" }}
                   >
                     {/* Upper Content Group */}
                     <div className="space-y-3">

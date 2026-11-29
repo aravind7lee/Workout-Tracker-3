@@ -46,6 +46,25 @@ import Dominance from "../assets/Dominance.jpg";
 import Again from "../assets/Again.png";
 
 
+// Isolated clock & quote rotators prevent full-page Home re-renders
+const LiveClock = React.memo(() => {
+  const [time, setTime] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setTime(new Date()), 15000);
+    return () => clearInterval(id);
+  }, []);
+  return time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+});
+
+const RecoveryQuote = React.memo(({ quotes }) => {
+  const [idx, setIdx] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setIdx((p) => (p + 1) % quotes.length), 6000);
+    return () => clearInterval(id);
+  }, [quotes.length]);
+  return quotes[idx];
+});
+
 // Parallax Section Component
 const ParallaxSection = ({
   id,
@@ -277,12 +296,16 @@ export default function Home() {
 
   // Optimized state management
   const [notification, setNotification] = useState(null);
-  const [currentTime, setCurrentTime] = useState(new Date());
   const [activeFeature, setActiveFeature] = useState(0);
   const [isVisible, setIsVisible] = useState({});
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(() => {
+    try {
+      return !sessionStorage.getItem("grindx_boot_done");
+    } catch {
+      return true;
+    }
+  });
   const [refreshTrigger, setRefreshTrigger] = useState(0);
-  const [recoveryQuoteIndex, setRecoveryQuoteIndex] = useState(0);
   const observerRef = useRef(null);
   const mountedRef = useRef(true);
   const timersRef = useRef({});
@@ -513,14 +536,8 @@ export default function Home() {
   );
   const showRestDay = true; // Always show Rest Day & Recovery sections to everyone as requested
 
-  // Optimized timer management
   useEffect(() => {
     mountedRef.current = true;
-    timersRef.current.time = setInterval(() => {
-      if (mountedRef.current) {
-        setCurrentTime(new Date());
-      }
-    }, 5000);
     return () => {
       mountedRef.current = false;
       Object.values(timersRef.current).forEach((timer) => clearInterval(timer));
@@ -560,23 +577,7 @@ export default function Home() {
     };
   }, []);
 
-  // Optimized feature rotation
-  useEffect(() => {
-    timersRef.current.features = setInterval(() => {
-      if (mountedRef.current) {
-        setActiveFeature((prev) => (prev + 1) % features.length);
-      }
-    }, 5000);
-    timersRef.current.quotes = setInterval(() => {
-      if (mountedRef.current) {
-        setRecoveryQuoteIndex((prev) => (prev + 1) % recoveryQuotes.length);
-      }
-    }, 5000);
-    return () => {
-      if (timersRef.current.features) clearInterval(timersRef.current.features);
-      if (timersRef.current.quotes) clearInterval(timersRef.current.quotes);
-    };
-  }, [features.length, recoveryQuotes.length]);
+
 
   // Optimized event listeners
   useEffect(() => {
@@ -682,6 +683,9 @@ export default function Home() {
 
   // Loading completion handler
   const handleLoadingComplete = useCallback(() => {
+    try {
+      sessionStorage.setItem("grindx_boot_done", "1");
+    } catch {}
     setIsLoading(false);
   }, []);
 
@@ -1119,10 +1123,7 @@ export default function Home() {
                     className:
                       "text-[10px] sm:text-xs text-white font-mono bg-black px-1.5 py-0.5 sm:px-2 sm:py-1 border border-neutral-900",
                   },
-                  currentTime.toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  }),
+                  /*#__PURE__*/ React.createElement(LiveClock, null),
                 ),
               ),
               /*#__PURE__*/ React.createElement(
@@ -2151,7 +2152,7 @@ export default function Home() {
                         "text-sm sm:text-xl italic text-zinc-400 font-medium transition-opacity duration-500",
                     },
                     '"',
-                    recoveryQuotes[recoveryQuoteIndex],
+                    /*#__PURE__*/ React.createElement(RecoveryQuote, { quotes: recoveryQuotes }),
                     '"',
                   ),
                   /*#__PURE__*/ React.createElement("div", {

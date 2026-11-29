@@ -2,7 +2,7 @@ import { User, Edit3, ThumbsUp, Briefcase, GraduationCap, Shield, Sparkles } fro
 import "./utils/comprehensiveErrorHandler"; // Must be first to catch all errors
 // XP Points System Removed - Cache Bust v1.0
 import "./utils/immediateCleanup"; // Clean fake workouts immediately
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, lazy, Suspense } from "react";
 import {
   Routes,
   Route,
@@ -12,30 +12,14 @@ import {
   useNavigate,
   useParams,
 } from "react-router-dom";
+import { MotionConfig } from "framer-motion";
 import { ThemeProvider } from "./context/ThemeContext";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { RealTimeProvider } from "./context/RealTimeContext";
 import { WorkoutCompletionProvider } from "./context/WorkoutCompletionContext";
 import Home from "./pages/Home";
-import Dashboard from "./pages/Dashboard";
-import Library from "./pages/Library";
-import LibrarySimple from "./pages/LibrarySimple";
-import Analytics from "./pages/Analytics";
-import Nutrition from "./pages/Nutrition";
-import PlansBuilder from "./pages/PlansBuilder";
-import MyPlans from "./pages/MyPlans";
-import EditPlan from "./pages/EditPlan";
-import WorkoutSession from "./pages/WorkoutSession";
-import Profile from "./pages/Profile";
-import Settings from "./pages/Settings";
-import Forum from "./pages/Forum";
-import Contact from "./pages/Contact";
-import StartWorkout from "./pages/StartWorkout";
-import Workouts from "./pages/Workouts";
-import WorkoutDetails from "./pages/WorkoutDetails";
-import WorkoutsTest from "./pages/WorkoutsTest";
-import WorkoutsFixed from "./pages/WorkoutsFixed";
-import WorkoutsComplete from "./pages/WorkoutsComplete";
+import Register from "./pages/Register";
+import Login from "./pages/Login";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import MobileBottomNav from "./components/MobileBottomNav";
@@ -45,19 +29,42 @@ import ThemeErrorBoundary from "./components/ThemeErrorBoundary";
 import WorkoutCompletionHandler from "./components/WorkoutCompletionHandler";
 import PRNotification from "./components/PRNotification";
 import ScrollToTop from "./components/ScrollToTop";
-import Register from "./pages/Register";
-import Login from "./pages/Login";
-import Onboarding from "./pages/Onboarding";
-import LegendsAndInfluencers from "./pages/LegendsAndInfluencers";
-import WorkoutSplits from "./pages/WorkoutSplits";
-import CustomSplitBuilder from "./pages/CustomSplitBuilder";
-import YourWorkoutSplits from "./pages/YourWorkoutSplits";
-import EditSplit from "./pages/EditSplit";
-import StreakHistory from "./pages/StreakHistory";
-import Achievements from "./pages/Achievements";
 import AchievementToast from "./components/AchievementToast";
-import ProgressReport from "./pages/ProgressReport";
-import WorkoutTimelinePage from "./pages/WorkoutTimelinePage";
+
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Library = lazy(() => import("./pages/Library"));
+const Analytics = lazy(() => import("./pages/Analytics"));
+const Nutrition = lazy(() => import("./pages/Nutrition"));
+const PlansBuilder = lazy(() => import("./pages/PlansBuilder"));
+const MyPlans = lazy(() => import("./pages/MyPlans"));
+const EditPlan = lazy(() => import("./pages/EditPlan"));
+const WorkoutSession = lazy(() => import("./pages/WorkoutSession"));
+const Profile = lazy(() => import("./pages/Profile"));
+const Settings = lazy(() => import("./pages/Settings"));
+const Forum = lazy(() => import("./pages/Forum"));
+const Contact = lazy(() => import("./pages/Contact"));
+const StartWorkout = lazy(() => import("./pages/StartWorkout"));
+const Workouts = lazy(() => import("./pages/Workouts"));
+const WorkoutDetails = lazy(() => import("./pages/WorkoutDetails"));
+const Onboarding = lazy(() => import("./pages/Onboarding"));
+const LegendsAndInfluencers = lazy(() => import("./pages/LegendsAndInfluencers"));
+const WorkoutSplits = lazy(() => import("./pages/WorkoutSplits"));
+const CustomSplitBuilder = lazy(() => import("./pages/CustomSplitBuilder"));
+const YourWorkoutSplits = lazy(() => import("./pages/YourWorkoutSplits"));
+const EditSplit = lazy(() => import("./pages/EditSplit"));
+const StreakHistory = lazy(() => import("./pages/StreakHistory"));
+const Achievements = lazy(() => import("./pages/Achievements"));
+const ProgressReport = lazy(() => import("./pages/ProgressReport"));
+const WorkoutTimelinePage = lazy(() => import("./pages/WorkoutTimelinePage"));
+
+const PageLoader = () => (
+  <div className="min-h-[60vh] flex items-center justify-center animate-page-enter">
+    <div className="flex flex-col items-center gap-3">
+      <div className="w-8 h-8 rounded-full border-2 border-red-600 border-t-transparent animate-spin" />
+      <span className="text-xs font-bold uppercase tracking-widest text-zinc-400">Loading...</span>
+    </div>
+  </div>
+);
 import BackToDashboard from "./components/BackToDashboard";
 import chromeErrorHandler from "./utils/chromeErrorHandler";
 import "./utils/finalErrorCleanup"; // Stop continuous API calls
@@ -906,49 +913,55 @@ export default function App() {
     console.log("🛡️ Chrome error handler initialized");
   }, []);
   return /*#__PURE__*/ React.createElement(
-    ChromeErrorBoundary,
-    null,
+    MotionConfig,
+    { reducedMotion: "user" },
     /*#__PURE__*/ React.createElement(
-      ErrorBoundary,
+      ChromeErrorBoundary,
       null,
       /*#__PURE__*/ React.createElement(
-        ThemeErrorBoundary,
+        ErrorBoundary,
         null,
         /*#__PURE__*/ React.createElement(
-          ThemeProvider,
+          ThemeErrorBoundary,
           null,
           /*#__PURE__*/ React.createElement(
-            AuthProvider,
+            ThemeProvider,
             null,
-            /*#__PURE__*/ React.createElement(OnboardingGate, null),
             /*#__PURE__*/ React.createElement(
-              RealTimeProvider,
+              AuthProvider,
               null,
+              /*#__PURE__*/ React.createElement(OnboardingGate, null),
               /*#__PURE__*/ React.createElement(
-                WorkoutCompletionProvider,
+                RealTimeProvider,
                 null,
                 /*#__PURE__*/ React.createElement(
-                  "div",
-                  {
-                    className: "min-h-screen",
-                  },
-                  /*#__PURE__*/ React.createElement(ScrollToTop, null),
-                  /*#__PURE__*/ React.createElement(OnboardingLauncher, null),
-                  /*#__PURE__*/ React.createElement(PRNotification, null),
-                  /*#__PURE__*/ React.createElement(AchievementToast, null),
-                  /*#__PURE__*/ React.createElement(Navbar, null),
+                  WorkoutCompletionProvider,
+                  null,
                   /*#__PURE__*/ React.createElement(
-                    WorkoutCompletionHandler,
-                    null,
-                  ),
-                  /*#__PURE__*/ React.createElement(
-                    "main",
+                    "div",
                     {
-                      className: "app-main pt-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto min-h-screen",
+                      className: "min-h-screen",
                     },
+                    /*#__PURE__*/ React.createElement(ScrollToTop, null),
+                    /*#__PURE__*/ React.createElement(OnboardingLauncher, null),
+                    /*#__PURE__*/ React.createElement(PRNotification, null),
+                    /*#__PURE__*/ React.createElement(AchievementToast, null),
+                    /*#__PURE__*/ React.createElement(Navbar, null),
                     /*#__PURE__*/ React.createElement(
-                      Routes,
+                      WorkoutCompletionHandler,
                       null,
+                    ),
+                    /*#__PURE__*/ React.createElement(
+                      "main",
+                      {
+                        className: "app-main pt-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto min-h-screen",
+                      },
+                      /*#__PURE__*/ React.createElement(
+                        Suspense,
+                        { fallback: /*#__PURE__*/ React.createElement(PageLoader, null) },
+                        /*#__PURE__*/ React.createElement(
+                          Routes,
+                          null,
                       /*#__PURE__*/ React.createElement(Route, {
                         path: "/",
                         element: /*#__PURE__*/ React.createElement(Home, null),
@@ -1187,6 +1200,7 @@ export default function App() {
                           null,
                         ),
                       }),
+                      ),
                     ),
                   ),
                   /*#__PURE__*/ React.createElement(Footer, null),
@@ -1197,6 +1211,7 @@ export default function App() {
           ),
         ),
       ),
+    ),
     ),
   );
 }

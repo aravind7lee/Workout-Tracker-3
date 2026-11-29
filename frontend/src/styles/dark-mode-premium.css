@@ -260,7 +260,7 @@
 @media (max-width: 768px) {
   .dark .card,
   .dark .modal {
-    backdrop-filter: blur(8px) !important;
+    backdrop-filter: none !important;
   }
   
   .dark .animate-pulse {

@@ -267,10 +267,16 @@
 /* Primary navbar: crisp light glass, persistent brand visibility, and an
    unmistakable active destination without crowding utility controls. */
 [data-theme="light"] .app-navbar {
-  background: rgba(255, 255, 255, 0.94) !important;
+  background: rgba(255, 255, 255, 0.96) !important;
   border-bottom: 1px solid rgba(24, 24, 27, 0.1) !important;
-  box-shadow: 0 10px 30px rgba(24, 24, 27, 0.08) !important;
-  backdrop-filter: blur(18px) saturate(145%) !important;
+  box-shadow: 0 6px 20px rgba(24, 24, 27, 0.08) !important;
+}
+
+@media (min-width: 768px) {
+  [data-theme="light"] .app-navbar {
+    background: rgba(255, 255, 255, 0.92) !important;
+    backdrop-filter: blur(12px) !important;
+  }
 }
 
 [data-theme="light"] .app-navbar-brand,
@@ -612,17 +618,42 @@ body.light-theme .app-navbar-profile-dropdown a:hover svg,
   align-items: center;
   justify-content: center;
   border-radius: 9999px !important;
-  background: rgba(24, 24, 27, 0.9) !important;
+  background: #18181b !important;
   border: 1px solid #3f3f46 !important;
   color: #f8fafc !important;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22) !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28) !important;
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease, border-color 150ms ease !important;
+  cursor: pointer;
+}
+
+.theme-nav-toggle:active {
+  transform: scale(0.92);
+}
+
+.theme-nav-toggle-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit !important;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.theme-nav-toggle svg {
+  color: inherit !important;
+  stroke: currentColor;
 }
 
 [data-theme="light"] .theme-nav-toggle {
   background: #ffffff !important;
   border-color: #d4d4d8 !important;
   color: #d97706 !important;
-  box-shadow: 0 5px 18px rgba(24, 24, 27, 0.12) !important;
+  box-shadow: 0 4px 14px rgba(24, 24, 27, 0.12) !important;
+}
+
+[data-theme="light"] .theme-nav-toggle .theme-nav-toggle-icon,
+[data-theme="light"] .theme-nav-toggle svg {
+  color: #d97706 !important;
 }
 
 [data-theme="light"] .theme-nav-toggle:hover {

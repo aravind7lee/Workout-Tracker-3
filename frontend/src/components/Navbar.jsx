@@ -45,7 +45,8 @@ export default function Navbar() {
   // Keep the primary navigation persistently available; only its surface
   // changes after scrolling so users never lose access to app destinations.
   useMotionValueEvent(scrollY, "change", (latest) => {
-    setIsScrolled(latest > 20);
+    const next = latest > 20;
+    setIsScrolled((prev) => (prev === next ? prev : next));
   });
 
   // Handle body scroll lock when sidebar is open
@@ -108,10 +109,10 @@ export default function Navbar() {
 
   return (
     <motion.nav
-      className={`app-navbar fixed top-0 left-0 right-0 z-[100] transition-all duration-300 ${
+      className={`app-navbar fixed top-0 left-0 right-0 z-[100] transition-colors duration-200 ${
         isScrolled
-          ? "bg-zinc-950/95 backdrop-blur-xl border-b border-zinc-800/80 shadow-lg py-2"
-          : "bg-zinc-950/80 backdrop-blur-md border-b border-zinc-900 py-3"
+          ? "bg-zinc-950/[0.97] md:bg-zinc-950/95 md:backdrop-blur-md border-b border-zinc-800/80 shadow-lg py-2"
+          : "bg-zinc-950/95 md:bg-zinc-950/85 md:backdrop-blur-sm border-b border-zinc-900 py-3"
       }`}
     >
       <div className="w-full max-w-[1920px] mx-auto px-4 sm:px-6 md:px-8 lg:px-12">

@@ -26,7 +26,7 @@ body {
   background-image: none !important;
   color: #f8fafc !important;
   min-height: 100vh;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 .premium-card,

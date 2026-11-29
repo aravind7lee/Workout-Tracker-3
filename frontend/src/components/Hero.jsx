@@ -98,12 +98,7 @@ export default function Hero() {
     [0, 1],
     [1, reducedMotion || isMobile ? 1.05 : 1.32],
   );
-  const bgBlurVal = useTransform(
-    smooth,
-    [0, 0.75],
-    [0, reducedMotion || isMobile ? 0 : 20],
-  );
-  const bgFilter = useTransform(bgBlurVal, (v) => `blur(${v}px)`);
+
   const bgOpacity = useTransform(smooth, [0, 0.8], [1, isMobile ? 0.3 : 0]);
 
   // Overlay darkens as you scroll
@@ -135,13 +130,11 @@ export default function Hero() {
     hidden: {
       opacity: 0,
       y: isMobile ? 12 : 28,
-      filter: reducedMotion || isMobile ? "none" : "blur(6px)",
-    },
+   },
     visible: {
       opacity: 1,
       y: 0,
-      filter: reducedMotion || isMobile ? "none" : "blur(0px)",
-      transition: {
+     transition: {
         duration: isMobile ? 0.45 : 0.75,
         ease: [0.22, 1, 0.36, 1],
       },
@@ -170,12 +163,9 @@ export default function Hero() {
         className="absolute inset-0 w-full h-full"
         style={{
           scale: bgScale,
-          ...(isMobile ? {} : { filter: bgFilter }),
           opacity: bgOpacity,
           transformOrigin: "center center",
-          willChange: isMobile
-            ? "opacity, transform"
-            : "transform, filter, opacity",
+          willChange: "opacity, transform",
         }}
       >
         {/* LQIP blurred placeholder - removed after load for performance */}
