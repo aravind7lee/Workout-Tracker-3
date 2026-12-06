@@ -38,13 +38,12 @@ jobs:
           fi
           if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
             mkdir -p flutter_app/android/app
-            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '[:space:]' | base64 -d > flutter_app/android/app/google-services.json
-            echo "Injected google-services.json from GitHub secret."
+            python3 -c 'import base64, json, os; raw = os.environ.get("GOOGLE_SERVICES_JSON_BASE64", "").strip(); text = raw if raw.startswith("{") else base64.b64decode("".join(raw.split()) + "=" * ((-len("".join(raw.split()))) % 4)).decode("utf-8"); json.loads(text); open("flutter_app/android/app/google-services.json", "w", encoding="utf-8").write(text); print("Injected google-services.json from GitHub secret.")'
           else
             echo "Notice: GOOGLE_SERVICES_JSON_BASE64 secret not set; building without Firebase google-services.json."
           fi
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ]; then
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > /tmp/grindx-upload.jks
+            python3 -c 'import base64, os; c = "".join(os.environ.get("ANDROID_KEYSTORE_BASE64", "").split()); open("/tmp/grindx-upload.jks", "wb").write(base64.b64decode(c + "=" * ((-len(c)) % 4)))'
             printf 'storeFile=/tmp/grindx-upload.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
               "$ANDROID_KEYSTORE_PASSWORD" \
               "$ANDROID_KEY_ALIAS" \
