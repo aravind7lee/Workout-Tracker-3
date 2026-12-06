@@ -68,6 +68,10 @@ android {
         }
     }
 
+    val isBundleTask = gradle.startParameter.taskNames.any {
+        it.contains("bundle", ignoreCase = true)
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -78,6 +82,10 @@ android {
             )
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
+            } else if (!isBundleTask) {
+                // Keep Play .aab builds unsigned until upload keystore secrets are added,
+                // while signing sideload release APKs with debug key so phones can install them.
+                signingConfig = signingConfigs.getByName("debug")
             }
         }
     }
