@@ -1,0 +1,133 @@
+[
+  {
+    "id": 1,
+    "name": "Push/Pull/Legs (PPL)",
+    "category": [
+      "bulking",
+      "recomp",
+      "advanced"
+    ],
+    "frequency": "6 days/week",
+    "difficulty": "Intermediate-Advanced",
+    "duration": "60-90 min",
+    "description": "Classic 3-day split focusing on movement patterns",
+    "muscles": {
+      "Push Day": "Chest, Shoulders, Triceps",
+      "Pull Day": "Back, Biceps, Rear Delts",
+      "Leg Day": "Quadriceps, Hamstrings, Glutes, Calves"
+    },
+    "benefits": [
+      "High frequency training",
+      "Great for muscle growth",
+      "Balanced development"
+    ],
+    "bestFor": "Intermediate to advanced lifters looking for muscle growth",
+    "sampleWorkouts": {
+      "Push Day": [
+        "Bench Press: 4x6-8",
+        "Overhead Press: 3x8-10",
+        "Incline Dumbbell Press: 3x10-12",
+        "Lateral Raises: 3x12-15",
+        "Tricep Dips: 3x10-12",
+        "Tricep Pushdowns: 3x12-15"
+      ],
+      "Pull Day": [
+        "Deadlifts: 4x6-8",
+        "Pull-ups/Lat Pulldowns: 3x8-10",
+        "Barbell Rows: 3x8-10",
+        "Face Pulls: 3x12-15",
+        "Barbell Curls: 3x10-12",
+        "Hammer Curls: 3x12-15"
+      ],
+      "Leg Day": [
+        "Squats: 4x6-8",
+        "Romanian Deadlifts: 3x8-10",
+        "Bulgarian Split Squats: 3x10-12",
+        "Leg Curls: 3x12-15",
+        "Calf Raises: 4x15-20",
+        "Leg Press: 3x12-15"
+      ]
+    }
+  },
+  {
+    "id": 2,
+    "name": "Upper/Lower Split",
+    "category": [
+      "bulking",
+      "cutting",
+      "recomp"
+    ],
+    "frequency": "4 days/week",
+    "difficulty": "Beginner-Intermediate",
+    "duration": "60-75 min",
+    "description": "Simple 2-day split alternating upper and lower body",
+    "muscles": {
+      "Upper Day": "Chest, Back, Shoulders, Arms",
+      "Lower Day": "Legs, Glutes, Calves"
+    },
+    "benefits": [
+      "Good recovery time",
+      "Simple structure",
+      "Flexible scheduling"
+    ],
+    "bestFor": "Beginners to intermediate lifters with limited time",
+    "sampleWorkouts": {
+      "Upper Day": [
+        "Bench Press: 4x6-8",
+        "Barbell Rows: 4x6-8",
+        "Overhead Press: 3x8-10",
+        "Pull-ups: 3x8-10",
+        "Barbell Curls: 3x10-12",
+        "Tricep Extensions: 3x10-12"
+      ],
+      "Lower Day": [
+        "Squats: 4x6-8",
+        "Romanian Deadlifts: 3x8-10",
+        "Leg Press: 3x10-12",
+        "Leg Curls: 3x12-15",
+        "Calf Raises: 4x15-20",
+        "Glute Bridges: 3x12-15"
+      ]
+    }
+  },
+  {
+    "id": 3,
+    "name": "Full Body Split",
+    "category": [
+      "beginner",
+      "cutting",
+      "recomp"
+    ],
+    "frequency": "3 days/week",
+    "difficulty": "Beginner-Intermediate",
+    "duration": "60-90 min",
+    "description": "Train all major muscle groups in each session",
+    "muscles": {
+      "Each Session": "All major muscle groups - Chest, Back, Shoulders, Arms, Legs"
+    },
+    "benefits": [
+      "High frequency",
+      "Great for beginners",
+      "Time efficient"
+    ],
+    "bestFor": "Beginners or those with limited training days",
+    "sampleWorkouts": {
+      "Full Body A": [
+        "Squats: 3x8-10",
+        "Bench Press: 3x8-10",
+        "Barbell Rows: 3x8-10",
+        "Overhead Press: 2x10-12",
+        "Barbell Curls: 2x10-12",
+        "Tricep Extensions: 2x10-12"
+      ],
+      "Full Body B": [
+        "Deadlifts: 3x6-8",
+        "Incline Dumbbell Press: 3x8-10",
+        "Pull-ups: 3x8-10",
+        "Leg Press: 3x10-12",
+        "Lateral Raises: 2x12-15",
+        "Calf Raises: 3x15-20"
+      ]
+    }
+  }
+]

@@ -1,0 +1,1248 @@
+import 'dart:math' as math;
+import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../models/app_models.dart';
+import '../state/app_state.dart';
+import '../theme/app_theme.dart';
+
+class AnalyticsProfileScreen extends StatefulWidget {
+  const AnalyticsProfileScreen({super.key});
+
+  @override
+  State<AnalyticsProfileScreen> createState() => _AnalyticsProfileScreenState();
+}
+
+class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
+  static const List<String> _weekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+  Future<void> _openLogBodyMetricModal(AppState state) async {
+    final latestWeight = state.bodyMetrics.isNotEmpty
+        ? _formatNum(state.bodyMetrics.first.weight)
+        : '';
+    final weightCtrl = TextEditingController(text: latestWeight);
+    final bfCtrl = TextEditingController();
+    final notesCtrl = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    bool saving = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final inset = MediaQuery.of(ctx).viewInsets.bottom;
+            return Padding(
+              padding: EdgeInsets.fromLTRB(16, 14, 16, 20 + inset),
+              child: SingleChildScrollView(
+                child: Form(
+                  key: formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: Colors.grey.withValues(alpha: 0.4),
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Log Body Metric',
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: weightCtrl,
+                        keyboardType:
+                            const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(
+                          labelText: 'Body Weight (kg)',
+                          hintText: 'e.g. 74.5',
+                        ),
+                        validator: (v) {
+                          if (v == null || v.trim().isEmpty) return 'Enter weight';
+                          final w = double.tryParse(v.trim());
+                          if (w == null || w < 20 || w > 350) {
+                            return 'Enter valid weight (20-350 kg)';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      TextFormField(
+                        controller: bfCtrl,
+                        keyboardType:
+                            const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(
+                          labelText: 'Body Fat % (optional)',
+                          hintText: 'e.g. 15.2',
+                        ),
+                        validator: (v) {
+                          if (v == null || v.trim().isEmpty) return null;
+                          final bf = double.tryParse(v.trim());
+                          if (bf == null || bf < 2 || bf > 70) {
+                            return 'Enter valid body fat % (2-70)';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      TextFormField(
+                        controller: notesCtrl,
+                        maxLines: 2,
+                        decoration: const InputDecoration(
+                          labelText: 'Notes (optional)',
+                          hintText: 'Morning weigh-in, fasted...',
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: GrindColors.red,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          onPressed: saving
+                              ? null
+                              : () async {
+                                  if (!(formKey.currentState?.validate() ?? false)) return;
+                                  setSheetState(() => saving = true);
+                                  final now = DateTime.now();
+                                  final bfText = bfCtrl.text.trim();
+                                  final metric = BodyMetricRecord(
+                                    localId: 'bm-${now.millisecondsSinceEpoch}',
+                                    weight: double.parse(weightCtrl.text.trim()),
+                                    bodyFatPercentage:
+                                        bfText.isEmpty ? null : double.parse(bfText),
+                                    notes: notesCtrl.text.trim(),
+                                    date: now,
+                                  );
+                                  await state.logBodyMetric(metric);
+                                  if (!ctx.mounted) return;
+                                  Navigator.of(ctx).pop();
+                                  _showSnack('Logged ${_formatNum(metric.weight)} kg');
+                                },
+                          child: saving
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Text(
+                                  'Save Body Metric',
+                                  style: TextStyle(fontWeight: FontWeight.w800),
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    weightCtrl.dispose();
+    bfCtrl.dispose();
+    notesCtrl.dispose();
+  }
+
+  Future<void> _handleSyncNow(AppState state) async {
+    if (!state.isCloudUser) {
+      _showSnack('Offline guest mode: switch to a Cloud account to sync.');
+      return;
+    }
+    if (!state.isOnline) {
+      _showSnack('No internet connection. Pending items stay safe in SQLite.');
+      return;
+    }
+    await state.refreshAndSyncAll();
+    if (!mounted) return;
+    _showSnack('Sync complete (${state.pendingSyncCount} pending).');
+  }
+
+  Future<void> _handleLogout(AppState state) async {
+    await state.logout();
+    if (!mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
+  Future<void> _confirmClearLocalCache(AppState state) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text(
+          'Clear Local Cache?',
+          style: TextStyle(fontWeight: FontWeight.w900),
+        ),
+        content: const Text(
+          'This removes locally cached workouts, meals, body metrics, chats, PRs, and pending sync items on this device.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: GrindColors.red),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Clear Cache'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await state.clearLocalCache();
+    if (!mounted) return;
+    _showSnack('Local SQLite cache cleared.');
+  }
+
+  void _showSnack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
+    );
+  }
+
+  Color _cardColor(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+          ? GrindColors.darkCard
+          : GrindColors.lightCard;
+
+  Color _borderColor(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+          ? GrindColors.darkBorder
+          : GrindColors.lightBorder;
+
+  Color _mutedColor(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+          ? GrindColors.darkMuted
+          : GrindColors.lightMuted;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final hasParentScaffold = Scaffold.maybeOf(context) != null;
+
+    final prs = state.personalRecords.values.toList()
+      ..sort((a, b) => b.maxWeight.compareTo(a.maxWeight));
+
+    final listContent = ListView(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 28),
+      children: [
+        _buildOverviewStrip(context, state),
+        const SizedBox(height: 14),
+        _buildSevenDayWorkoutsChartCard(context, state),
+        const SizedBox(height: 14),
+        _buildBodyWeightTrendCard(context, state),
+        const SizedBox(height: 14),
+        _buildPrTrophyWallCard(context, prs),
+        const SizedBox(height: 14),
+        _buildProfileSettingsCard(context, state),
+      ],
+    );
+
+    if (hasParentScaffold) {
+      return Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 12, 2),
+            child: Row(
+              children: [
+                const Text(
+                  'ANALYTICS & PROFILE',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.7,
+                  ),
+                ),
+                const Spacer(),
+                TextButton.icon(
+                  onPressed: () => _openLogBodyMetricModal(state),
+                  icon: const Icon(Icons.monitor_weight_outlined, size: 18),
+                  label: const Text(
+                    'Log Weight',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(child: listContent),
+        ],
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('ANALYTICS & PROFILE'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: TextButton.icon(
+              onPressed: () => _openLogBodyMetricModal(state),
+              icon: const Icon(Icons.monitor_weight_outlined, size: 18),
+              label: const Text(
+                'Log Weight',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: listContent,
+    );
+  }
+
+  Widget _buildOverviewStrip(BuildContext context, AppState state) {
+    final vol = state.totalVolumeAllTime;
+    final volStr = vol >= 1000
+        ? '${(vol / 1000).toStringAsFixed(1)}k kg'
+        : '${vol.round()} kg';
+    return Row(
+      children: [
+        Expanded(
+          child: _buildStatChip(
+            context,
+            label: 'Workouts',
+            value: '${state.totalWorkouts}',
+            accent: GrindColors.red,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _buildStatChip(
+            context,
+            label: '7-Day',
+            value: '${state.weeklyWorkouts}',
+            accent: GrindColors.blue,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _buildStatChip(
+            context,
+            label: 'Streak',
+            value: '${state.currentStreakDays}d',
+            accent: GrindColors.amber,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _buildStatChip(
+            context,
+            label: 'Volume',
+            value: volStr,
+            accent: GrindColors.emerald,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStatChip(
+    BuildContext context, {
+    required String label,
+    required String value,
+    required Color accent,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      decoration: BoxDecoration(
+        color: _cardColor(context),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _borderColor(context)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: _mutedColor(context),
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w900,
+              color: accent,
+            ),
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSevenDayWorkoutsChartCard(BuildContext context, AppState state) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final days = List<DateTime>.generate(
+      7,
+      (i) => today.subtract(Duration(days: 6 - i)),
+    );
+    final counts = List<int>.filled(7, 0);
+
+    for (final w in state.workouts) {
+      final local = w.completedAt.toLocal();
+      final d = DateTime(local.year, local.month, local.day);
+      final diff = d.difference(days.first).inDays;
+      if (diff >= 0 && diff < 7) {
+        counts[diff] += 1;
+      }
+    }
+
+    final maxCount = counts.fold<int>(0, (prev, c) => math.max(prev, c));
+    final maxY = math.max(3, maxCount + 1).toDouble();
+    final interval = maxY <= 5 ? 1.0 : (maxY / 4).ceilToDouble();
+    final total7d = counts.fold<int>(0, (s, c) => s + c);
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  '7-DAY WORKOUTS',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.8,
+                  ),
+                ),
+                Text(
+                  '$total7d sessions',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: GrindColors.red,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              height: 190,
+              child: BarChart(
+                BarChartData(
+                  alignment: BarChartAlignment.spaceAround,
+                  minY: 0,
+                  maxY: maxY,
+                  gridData: FlGridData(
+                    show: true,
+                    drawVerticalLine: false,
+                    horizontalInterval: interval,
+                    getDrawingHorizontalLine: (_) => FlLine(
+                      color: _borderColor(context),
+                      strokeWidth: 1,
+                    ),
+                  ),
+                  borderData: FlBorderData(show: false),
+                  barTouchData: BarTouchData(
+                    enabled: true,
+                    touchTooltipData: BarTouchTooltipData(
+                      getTooltipColor: (_) => GrindColors.darkSurface,
+                      getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                        final idx = group.x.toInt().clamp(0, days.length - 1);
+                        final day = days[idx];
+                        final label = _weekdayNames[day.weekday - 1];
+                        return BarTooltipItem(
+                          '$label: ${rod.toY.round()}',
+                          const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 12,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  titlesData: FlTitlesData(
+                    show: true,
+                    topTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false),
+                    ),
+                    rightTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false),
+                    ),
+                    leftTitles: AxisTitles(
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        reservedSize: 28,
+                        interval: interval,
+                        getTitlesWidget: (value, meta) {
+                          if ((value - value.roundToDouble()).abs() > 0.01) {
+                            return const SizedBox.shrink();
+                          }
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: Text(
+                              value.round().toString(),
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: _mutedColor(context),
+                                fontWeight: FontWeight.w600,
+                              ),
+                              textAlign: TextAlign.right,
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    bottomTitles: AxisTitles(
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        reservedSize: 28,
+                        getTitlesWidget: (value, meta) {
+                          final idx = value.round();
+                          if (idx < 0 || idx >= days.length) {
+                            return const SizedBox.shrink();
+                          }
+                          final day = days[idx];
+                          final isToday = idx == 6;
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(
+                              _weekdayNames[day.weekday - 1],
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: isToday ? FontWeight.w900 : FontWeight.w600,
+                                color: isToday ? GrindColors.red : _mutedColor(context),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                  barGroups: List.generate(7, (i) {
+                    final count = counts[i];
+                    return BarChartGroupData(
+                      x: i,
+                      barRods: [
+                        BarChartRodData(
+                          toY: count.toDouble(),
+                          width: 18,
+                          color: count > 0
+                              ? GrindColors.red
+                              : GrindColors.red.withValues(alpha: 0.2),
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(6),
+                          ),
+                          backDrawRodData: BackgroundBarChartRodData(
+                            show: true,
+                            toY: maxY,
+                            color: _borderColor(context).withValues(alpha: 0.35),
+                          ),
+                        ),
+                      ],
+                    );
+                  }),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBodyWeightTrendCard(BuildContext context, AppState state) {
+    final sorted = List<BodyMetricRecord>.from(state.bodyMetrics)
+      ..sort((a, b) => a.date.compareTo(b.date));
+    final pts = sorted.length > 20 ? sorted.sublist(sorted.length - 20) : sorted;
+
+    final latest = pts.isNotEmpty ? pts.last : null;
+    final previous = pts.length >= 2 ? pts[pts.length - 2] : null;
+    final delta = (latest != null && previous != null)
+        ? (latest.weight - previous.weight)
+        : null;
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'BODY WEIGHT TREND',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.8,
+                      ),
+                    ),
+                    if (latest != null) ...[
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          Text(
+                            '${_formatNum(latest.weight)} kg',
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          if (latest.bodyFatPercentage != null) ...[
+                            const SizedBox(width: 8),
+                            Text(
+                              '• ${_formatNum(latest.bodyFatPercentage!)}% BF',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: _mutedColor(context),
+                              ),
+                            ),
+                          ],
+                          if (delta != null) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: (delta <= 0
+                                        ? GrindColors.emerald
+                                        : GrindColors.amber)
+                                    .withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                              child: Text(
+                                '${delta >= 0 ? '+' : ''}${delta.toStringAsFixed(1)} kg',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: delta <= 0
+                                      ? GrindColors.emerald
+                                      : GrindColors.amber,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: GrindColors.red,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: () => _openLogBodyMetricModal(state),
+                  icon: const Icon(Icons.add_rounded, size: 17),
+                  label: const Text(
+                    'Log Metric',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            if (pts.isEmpty)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surface,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: _borderColor(context)),
+                ),
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.show_chart_rounded,
+                      size: 36,
+                      color: _mutedColor(context),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'No body weight logs yet',
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Tap "Log Metric" to plot your weight and body fat trend.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12, color: _mutedColor(context)),
+                    ),
+                  ],
+                ),
+              )
+            else
+              _buildWeightLineChart(context, pts),
+            if (pts.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              const Text(
+                'RECENT ENTRIES',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.6,
+                ),
+              ),
+              const SizedBox(height: 8),
+              ...pts.reversed.take(3).map((m) {
+                final d = m.date.toLocal();
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.surface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: _borderColor(context)),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${_formatNum(m.weight)} kg${m.bodyFatPercentage != null ? ' • ${_formatNum(m.bodyFatPercentage!)}% BF' : ''}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13,
+                                ),
+                              ),
+                              if (m.notes.isNotEmpty)
+                                Text(
+                                  m.notes,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: _mutedColor(context),
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                            ],
+                          ),
+                        ),
+                        Text(
+                          '${d.day}/${d.month}/${d.year}',
+                          style: TextStyle(fontSize: 11, color: _mutedColor(context)),
+                        ),
+                        if (!m.synced) ...[
+                          const SizedBox(width: 6),
+                          const Icon(
+                            Icons.schedule_rounded,
+                            size: 14,
+                            color: GrindColors.amber,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                );
+              }),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWeightLineChart(BuildContext context, List<BodyMetricRecord> pts) {
+    final weights = pts.map((e) => e.weight).toList();
+    final minW = weights.reduce(math.min);
+    final maxW = weights.reduce(math.max);
+    final minY = math.max(0.0, (minW - 2).floorToDouble());
+    final rawMaxY = (maxW + 2).ceilToDouble();
+    final yInterval = math.max(1.0, ((rawMaxY - minY) / 4).ceilToDouble());
+    final maxY = minY + (yInterval * 4);
+
+    final spots = List<FlSpot>.generate(
+      pts.length,
+      (i) => FlSpot(i.toDouble(), pts[i].weight),
+    );
+
+    final minX = pts.length == 1 ? -0.5 : 0.0;
+    final maxX = pts.length == 1 ? 0.5 : (pts.length - 1).toDouble();
+    final xInterval = pts.length <= 5 ? 1.0 : ((pts.length - 1) / 4).ceilToDouble();
+
+    return SizedBox(
+      height: 195,
+      child: LineChart(
+        LineChartData(
+          minX: minX,
+          maxX: maxX,
+          minY: minY,
+          maxY: maxY,
+          gridData: FlGridData(
+            show: true,
+            drawVerticalLine: false,
+            horizontalInterval: yInterval,
+            getDrawingHorizontalLine: (_) => FlLine(
+              color: _borderColor(context),
+              strokeWidth: 1,
+            ),
+          ),
+          borderData: FlBorderData(show: false),
+          lineTouchData: LineTouchData(
+            enabled: true,
+            touchTooltipData: LineTouchTooltipData(
+              getTooltipColor: (_) => GrindColors.darkSurface,
+              getTooltipItems: (touchedSpots) {
+                return touchedSpots.map((spot) {
+                  final idx = spot.x.round().clamp(0, pts.length - 1);
+                  final d = pts[idx].date.toLocal();
+                  return LineTooltipItem(
+                    '${_formatNum(spot.y)} kg\n${d.day}/${d.month}',
+                    const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12,
+                    ),
+                  );
+                }).toList();
+              },
+            ),
+          ),
+          titlesData: FlTitlesData(
+            show: true,
+            topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+            rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+            leftTitles: AxisTitles(
+              sideTitles: SideTitles(
+                showTitles: true,
+                reservedSize: 40,
+                interval: yInterval,
+                getTitlesWidget: (value, meta) {
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: Text(
+                      value.round().toString(),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: _mutedColor(context),
+                        fontWeight: FontWeight.w600,
+                      ),
+                      textAlign: TextAlign.right,
+                    ),
+                  );
+                },
+              ),
+            ),
+            bottomTitles: AxisTitles(
+              sideTitles: SideTitles(
+                showTitles: true,
+                reservedSize: 28,
+                interval: xInterval,
+                getTitlesWidget: (value, meta) {
+                  if ((value - value.roundToDouble()).abs() > 0.01) {
+                    return const SizedBox.shrink();
+                  }
+                  final idx = value.round();
+                  if (idx < 0 || idx >= pts.length) {
+                    return const SizedBox.shrink();
+                  }
+                  final d = pts[idx].date.toLocal();
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      '${d.day}/${d.month}',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        color: _mutedColor(context),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+          lineBarsData: [
+            LineChartBarData(
+              spots: spots,
+              isCurved: pts.length > 2,
+              preventCurveOverShooting: true,
+              color: GrindColors.blue,
+              barWidth: 3,
+              isStrokeCapRound: true,
+              dotData: const FlDotData(show: true),
+              belowBarData: BarAreaData(
+                show: true,
+                color: GrindColors.blue.withValues(alpha: 0.14),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPrTrophyWallCard(
+    BuildContext context,
+    List<PersonalRecord> prs,
+  ) {
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Row(
+                  children: [
+                    Icon(
+                      Icons.emoji_events_rounded,
+                      size: 18,
+                      color: GrindColors.amber,
+                    ),
+                    SizedBox(width: 7),
+                    Text(
+                      'PR TROPHY WALL',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.8,
+                      ),
+                    ),
+                  ],
+                ),
+                Text(
+                  '${prs.length} records',
+                  style: TextStyle(fontSize: 12, color: _mutedColor(context)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (prs.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Center(
+                  child: Text(
+                    'Complete a weighted workout set to unlock your first PR trophy.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 13, color: _mutedColor(context)),
+                  ),
+                ),
+              )
+            else
+              ...List.generate(prs.length, (i) {
+                final pr = prs[i];
+                final d = pr.achievedAt.toLocal();
+                final isTop = i == 0;
+                return Padding(
+                  padding: EdgeInsets.only(bottom: i == prs.length - 1 ? 0 : 8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: isTop
+                          ? GrindColors.amber.withValues(alpha: 0.12)
+                          : Theme.of(context).colorScheme.surface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: isTop
+                            ? GrindColors.amber.withValues(alpha: 0.45)
+                            : _borderColor(context),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 15,
+                          backgroundColor: (isTop ? GrindColors.amber : GrindColors.red)
+                              .withValues(alpha: 0.18),
+                          child: Text(
+                            '#${i + 1}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w900,
+                              color: isTop ? GrindColors.amber : GrindColors.red,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                pr.exerciseName,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13.5,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              Text(
+                                '${d.day}/${d.month}/${d.year}',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: _mutedColor(context),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              '${_formatNum(pr.maxWeight)} kg',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w900,
+                                fontSize: 14,
+                                color: GrindColors.amber,
+                              ),
+                            ),
+                            Text(
+                              '${pr.maxReps} reps',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: _mutedColor(context),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProfileSettingsCard(BuildContext context, AppState state) {
+    final user = state.currentUser;
+    final isGuest = user?.isOfflineGuest ?? true;
+    final displayName = user?.name ?? 'Gym Athlete';
+    final displayEmail = user?.email ?? 'offline@grindx.local';
+    final initial =
+        displayName.trim().isNotEmpty ? displayName.trim()[0].toUpperCase() : 'G';
+    final pending = state.pendingSyncCount;
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'PROFILE & SETTINGS',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 0.8,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 24,
+                  backgroundColor: GrindColors.red.withValues(alpha: 0.16),
+                  child: Text(
+                    initial,
+                    style: const TextStyle(
+                      color: GrindColors.red,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        displayName,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        displayEmail,
+                        style: TextStyle(fontSize: 12, color: _mutedColor(context)),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: (isGuest ? GrindColors.amber : GrindColors.emerald)
+                              .withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(99),
+                          border: Border.all(
+                            color: (isGuest ? GrindColors.amber : GrindColors.emerald)
+                                .withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: Text(
+                          isGuest
+                              ? 'Offline Guest • Local SQLite'
+                              : 'Cloud Account • Sync Enabled',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            color: isGuest ? GrindColors.amber : GrindColors.emerald,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Divider(height: 1, color: _borderColor(context)),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              activeTrackColor: GrindColors.red,
+              secondary: Icon(
+                state.isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
+                color: GrindColors.red,
+              ),
+              title: const Text(
+                'Dark Mode',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+              ),
+              subtitle: Text(
+                state.isDark ? 'Dark palette active' : 'Light palette active',
+                style: TextStyle(fontSize: 12, color: _mutedColor(context)),
+              ),
+              value: state.isDark,
+              onChanged: (_) => state.toggleTheme(),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              height: 46,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: GrindColors.red,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: state.isSyncing ? null : () => _handleSyncNow(state),
+                icon: state.isSyncing
+                    ? const SizedBox(
+                        width: 17,
+                        height: 17,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.sync_rounded, size: 19),
+                label: Text(
+                  state.isSyncing
+                      ? 'Syncing...'
+                      : 'Sync Now ($pending pending)',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              height: 46,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  side: BorderSide(color: _borderColor(context)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: () => _handleLogout(state),
+                icon: Icon(
+                  isGuest ? Icons.cloud_upload_outlined : Icons.logout_rounded,
+                  size: 18,
+                ),
+                label: Text(
+                  isGuest ? 'Switch to Cloud Login' : 'Sign Out',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              height: 46,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: GrindColors.red,
+                  side: BorderSide(color: GrindColors.red.withValues(alpha: 0.45)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: () => _confirmClearLocalCache(state),
+                icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+                label: const Text(
+                  'Clear Local Cache',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _formatNum(double v) =>
+      v == v.roundToDouble() ? v.round().toString() : v.toStringAsFixed(1);
+}

@@ -1,0 +1,53 @@
+name: Build GRIND-X Flutter APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'flutter_app/**'
+      - '.github/workflows/build-flutter-apk.yml'
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Generate Android runner without touching lib or pubspec
+        run: |
+          if [ ! -d "flutter_app/android" ]; then
+            flutter create --org com.grindx --project-name grindx_app --platforms=android --no-pub /tmp/grindx_runner
+            cp -r /tmp/grindx_runner/android flutter_app/android
+            python3 -c "from pathlib import Path; mf=Path('flutter_app/android/app/src/main/AndroidManifest.xml'); txt=mf.read_text(); txt=txt.replace('<application', '<uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\"/>\n    <application', 1) if 'android.permission.INTERNET' not in txt else txt; mf.write_text(txt)"
+          fi
+
+      - name: Install dependencies and analyze
+        working-directory: flutter_app
+        run: |
+          flutter pub get
+          flutter analyze
+
+      - name: Build Debug & Release APKs
+        working-directory: flutter_app
+        run: |
+          flutter build apk --debug
+          flutter build apk --release
+
+      - name: Upload APK Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: grindx-flutter-apks
+          path: |
+            flutter_app/build/app/outputs/flutter-apk/app-debug.apk
+            flutter_app/build/app/outputs/flutter-apk/app-release.apk

@@ -7,7 +7,8 @@ import dotenv from 'dotenv';
 import http from 'http';
 import jwt from 'jsonwebtoken';
 import { Server as SocketIOServer } from 'socket.io';
-import { initializeRealtimeGateway } from './services/realtimeGateway.js';
+import { initializeRealtimeGateway, emitPublic, getOnlineUsersCount } from './services/realtimeGateway.js';
+import { normalizeRoomName, saveAndBroadcastChatMessage, toSocketRoomName } from './services/chatService.js';
 
 // Import routes
 import authRoutes from './routes/auth.js';
@@ -27,6 +28,7 @@ import sseRoutes from './routes/sse.js';
 import bodyMetricsRoutes from './routes/bodyMetrics.js';
 import achievementRoutes from './routes/achievements.js';
 import postRoutes from './routes/posts.js';
+import chatRoutes from './routes/chat.js';
 
 // Import rate limiters
 import { generalLimiter, settingsLimiter, authLimiter } from './middleware/rateLimiter.js';
@@ -123,6 +125,7 @@ app.use('/api/sse', sseRoutes);
 app.use('/api/body-metrics', bodyMetricsRoutes);
 app.use('/api/achievements', achievementRoutes);
 app.use('/api/posts', postRoutes);
+app.use('/api/chat', chatRoutes);
 
 // Enhanced preflight handling
 app.use((req, res, next) => {
@@ -299,11 +302,88 @@ connectDB()
         return next(new Error('Invalid authentication token'));
       }
     });
+    const connectedUserSockets = new Map();
+    const sendAck = (ack, payload) => {
+      if (typeof ack === 'function') ack(payload);
+    };
+    const handleChatRoomMembership = (socket, rawPayload, rawAck, action) => {
+      const ack = typeof rawPayload === 'function' ? rawPayload : rawAck;
+      const payload = typeof rawPayload === 'function' ? {} : rawPayload;
+      const room = normalizeRoomName(payload?.room);
+      if (!room) {
+        return sendAck(ack, { success: false, message: 'Valid room name is required.' });
+      }
+      socket[action](toSocketRoomName(room));
+      return sendAck(ack, { success: true, room });
+    };
+
+    initializeRealtimeGateway(io, {
+      getOnlineUsersCount: () => connectedUserSockets.size
+    });
+
     io.on('connection', (socket) => {
       socket.join(`user:${socket.userId}`);
+      socket.join(toSocketRoomName('general'));
+
+      const userSockets = connectedUserSockets.get(socket.userId) || new Set();
+      userSockets.add(socket.id);
+      connectedUserSockets.set(socket.userId, userSockets);
+
       socket.emit('realtime:ready', { type: 'realtime:ready', timestamp: new Date().toISOString() });
+      emitPublic('chat:online_count', { count: getOnlineUsersCount() });
+
+      socket.on('chat:join', (payload, ack) => handleChatRoomMembership(socket, payload, ack, 'join'));
+      socket.on('chat:leave', (payload, ack) => handleChatRoomMembership(socket, payload, ack, 'leave'));
+
+      socket.on('chat:send', async (rawPayload, rawAck) => {
+        const ack = typeof rawPayload === 'function' ? rawPayload : rawAck;
+        const payload = typeof rawPayload === 'function' ? {} : rawPayload;
+        try {
+          const { message, deduplicated } = await saveAndBroadcastChatMessage({
+            senderId: socket.userId,
+            room: payload?.room,
+            message: payload?.message,
+            messageType: payload?.messageType,
+            attachment: payload?.attachment,
+            clientMessageId: payload?.clientMessageId,
+            senderName: payload?.senderName
+          });
+          sendAck(ack, { success: true, data: message, message, deduplicated });
+        } catch (error) {
+          sendAck(ack, {
+            success: false,
+            message: error.statusCode ? error.message : 'Unable to send chat message'
+          });
+        }
+      });
+
+      socket.on('chat:typing', (payload = {}) => {
+        const room = normalizeRoomName(payload?.room, { defaultRoom: 'general' });
+        if (!room) return;
+        const userName = typeof payload?.userName === 'string' && payload.userName.trim()
+          ? payload.userName.trim()
+          : undefined;
+        socket.to(toSocketRoomName(room)).emit('chat:typing', {
+          type: 'chat:typing',
+          room,
+          userId: socket.userId,
+          ...(userName ? { userName } : {}),
+          isTyping: Boolean(payload?.isTyping),
+          timestamp: new Date().toISOString()
+        });
+      });
+
+      socket.on('disconnect', () => {
+        const sockets = connectedUserSockets.get(socket.userId);
+        if (sockets) {
+          sockets.delete(socket.id);
+          if (sockets.size === 0) {
+            connectedUserSockets.delete(socket.userId);
+          }
+        }
+        emitPublic('chat:online_count', { count: getOnlineUsersCount() });
+      });
     });
-    initializeRealtimeGateway(io);
 
     server.listen(PORT, () => {
       console.log(`🚀 Server running on port ${PORT}`);

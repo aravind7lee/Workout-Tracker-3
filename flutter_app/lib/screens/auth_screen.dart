@@ -1,0 +1,605 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../state/app_state.dart';
+import '../theme/app_theme.dart';
+import 'main_shell.dart';
+
+class AuthScreen extends StatefulWidget {
+  final VoidCallback? onAuthenticated;
+
+  const AuthScreen({super.key, this.onAuthenticated});
+
+  @override
+  State<AuthScreen> createState() => _AuthScreenState();
+}
+
+class _AuthScreenState extends State<AuthScreen> {
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
+  final TextEditingController _offlineNameController = TextEditingController();
+
+  bool _isRegister = false;
+  bool _obscurePassword = true;
+  bool _isLoadingCloud = false;
+  bool _isLoadingOffline = false;
+
+  bool get _isBusy => _isLoadingCloud || _isLoadingOffline;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
+    _offlineNameController.dispose();
+    super.dispose();
+  }
+
+  void _navigateOnSuccess() {
+    if (!mounted) return;
+    if (widget.onAuthenticated != null) {
+      widget.onAuthenticated!();
+      return;
+    }
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(builder: (_) => const MainShell()),
+    );
+  }
+
+  void _showErrorSnackBar(Object error) {
+    if (!mounted) return;
+    final raw = error.toString().replaceFirst('Exception: ', '').trim();
+    final message = raw.isEmpty ? 'Authentication failed. Please try again.' : raw;
+
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          backgroundColor: GrindColors.redDark,
+          content: Row(
+            children: [
+              const Icon(Icons.error_outline_rounded, color: Colors.white, size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  message,
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+  }
+
+  Future<void> _submitCloudAuth() async {
+    if (_isBusy) return;
+    FocusScope.of(context).unfocus();
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
+    final appState = context.read<AppState>();
+    setState(() => _isLoadingCloud = true);
+    try {
+      if (_isRegister) {
+        await appState.registerCloud(
+          _nameController.text,
+          _emailController.text,
+          _passwordController.text,
+        );
+      } else {
+        await appState.loginCloud(
+          _emailController.text,
+          _passwordController.text,
+        );
+      }
+      _navigateOnSuccess();
+    } catch (error) {
+      _showErrorSnackBar(error);
+    } finally {
+      if (mounted) {
+        setState(() => _isLoadingCloud = false);
+      }
+    }
+  }
+
+  Future<void> _continueOffline() async {
+    if (_isBusy) return;
+    FocusScope.of(context).unfocus();
+
+    final appState = context.read<AppState>();
+    setState(() => _isLoadingOffline = true);
+    try {
+      await appState.continueOffline(name: _offlineNameController.text);
+      _navigateOnSuccess();
+    } catch (error) {
+      _showErrorSnackBar(error);
+    } finally {
+      if (mounted) {
+        setState(() => _isLoadingOffline = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appState = context.watch<AppState>();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textColor = isDark ? GrindColors.darkText : GrindColors.lightText;
+    final mutedColor = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
+    final borderColor = isDark ? GrindColors.darkBorder : GrindColors.lightBorder;
+    final surfaceColor = isDark ? GrindColors.darkSurface : GrindColors.lightBg;
+
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _buildHeader(isDark, textColor, mutedColor, borderColor, appState.isOnline),
+                  const SizedBox(height: 22),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildModeToggle(surfaceColor, borderColor, mutedColor),
+                          const SizedBox(height: 18),
+                          Form(
+                            key: _formKey,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (_isRegister) ...[
+                                  TextFormField(
+                                    controller: _nameController,
+                                    enabled: !_isBusy,
+                                    textInputAction: TextInputAction.next,
+                                    textCapitalization: TextCapitalization.words,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Athlete Name',
+                                      hintText: 'Alex Mercer',
+                                      prefixIcon: Icon(Icons.person_outline_rounded),
+                                    ),
+                                    validator: (value) {
+                                      if (!_isRegister) return null;
+                                      final trimmed = (value ?? '').trim();
+                                      if (trimmed.length < 2) {
+                                        return 'Enter your athlete name (min 2 chars)';
+                                      }
+                                      return null;
+                                    },
+                                  ),
+                                  const SizedBox(height: 14),
+                                ],
+                                TextFormField(
+                                  controller: _emailController,
+                                  enabled: !_isBusy,
+                                  keyboardType: TextInputType.emailAddress,
+                                  textInputAction: TextInputAction.next,
+                                  autocorrect: false,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Email Address',
+                                    hintText: 'athlete@grindx.app',
+                                    prefixIcon: Icon(Icons.email_outlined),
+                                  ),
+                                  validator: (value) {
+                                    final trimmed = (value ?? '').trim();
+                                    if (trimmed.isEmpty || !trimmed.contains('@') || !trimmed.contains('.')) {
+                                      return 'Enter a valid email address';
+                                    }
+                                    return null;
+                                  },
+                                ),
+                                const SizedBox(height: 14),
+                                TextFormField(
+                                  controller: _passwordController,
+                                  enabled: !_isBusy,
+                                  obscureText: _obscurePassword,
+                                  textInputAction: TextInputAction.done,
+                                  onFieldSubmitted: (_) => _submitCloudAuth(),
+                                  decoration: InputDecoration(
+                                    labelText: 'Password',
+                                    hintText: '••••••••',
+                                    prefixIcon: const Icon(Icons.lock_outline_rounded),
+                                    suffixIcon: IconButton(
+                                      onPressed: _isBusy
+                                          ? null
+                                          : () => setState(() => _obscurePassword = !_obscurePassword),
+                                      icon: Icon(
+                                        _obscurePassword
+                                            ? Icons.visibility_outlined
+                                            : Icons.visibility_off_outlined,
+                                      ),
+                                      tooltip: _obscurePassword ? 'Show password' : 'Hide password',
+                                    ),
+                                  ),
+                                  validator: (value) {
+                                    final pwd = value ?? '';
+                                    if (pwd.length < 6) {
+                                      return 'Password must be at least 6 characters';
+                                    }
+                                    return null;
+                                  },
+                                ),
+                                const SizedBox(height: 18),
+                                SizedBox(
+                                  height: 50,
+                                  child: FilledButton(
+                                    onPressed: _isBusy ? null : _submitCloudAuth,
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: GrindColors.red,
+                                      foregroundColor: Colors.white,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(14),
+                                      ),
+                                    ),
+                                    child: _isLoadingCloud
+                                        ? const SizedBox(
+                                            width: 22,
+                                            height: 22,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2.4,
+                                              color: Colors.white,
+                                            ),
+                                          )
+                                        : Row(
+                                            mainAxisAlignment: MainAxisAlignment.center,
+                                            children: [
+                                              Icon(
+                                                _isRegister
+                                                    ? Icons.person_add_alt_1_rounded
+                                                    : Icons.cloud_done_outlined,
+                                                size: 19,
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Text(
+                                                _isRegister ? 'Create Cloud Account' : 'Sign In with Cloud Sync',
+                                                style: const TextStyle(
+                                                  fontSize: 15,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(child: Divider(color: borderColor)),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Text(
+                          'OR TRAIN OFFLINE',
+                          style: TextStyle(
+                            color: mutedColor,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.1,
+                          ),
+                        ),
+                      ),
+                      Expanded(child: Divider(color: borderColor)),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  _buildOfflineCard(isDark, textColor, mutedColor),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader(
+    bool isDark,
+    Color textColor,
+    Color mutedColor,
+    Color borderColor,
+    bool isOnline,
+  ) {
+    return Column(
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: borderColor),
+              ),
+              child: Image.asset(
+                'assets/images/logo.png',
+                fit: BoxFit.contain,
+                errorBuilder: (_, __, ___) => const Icon(
+                  Icons.fitness_center_rounded,
+                  color: GrindColors.red,
+                  size: 28,
+                ),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'GRIND-X',
+                  style: TextStyle(
+                    color: textColor,
+                    fontSize: 24,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1.2,
+                  ),
+                ),
+                Text(
+                  'Cloud Sync & Offline Gym Tracker',
+                  style: TextStyle(
+                    color: mutedColor,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+        if (!isOnline) ...[
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: GrindColors.amber.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: GrindColors.amber.withValues(alpha: 0.45)),
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.wifi_off_rounded, size: 15, color: GrindColors.amber),
+                SizedBox(width: 6),
+                Text(
+                  'No Signal Detected — Offline Gym Mode Ready',
+                  style: TextStyle(
+                    color: GrindColors.amber,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildModeToggle(
+    Color surfaceColor,
+    Color borderColor,
+    Color mutedColor,
+  ) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: surfaceColor,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: borderColor),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _ModeTabButton(
+              label: 'Login',
+              selected: !_isRegister,
+              mutedColor: mutedColor,
+              onTap: _isBusy
+                  ? null
+                  : () {
+                      setState(() {
+                        _isRegister = false;
+                        _formKey.currentState?.reset();
+                      });
+                    },
+            ),
+          ),
+          Expanded(
+            child: _ModeTabButton(
+              label: 'Register',
+              selected: _isRegister,
+              mutedColor: mutedColor,
+              onTap: _isBusy
+                  ? null
+                  : () {
+                      setState(() {
+                        _isRegister = true;
+                        _formKey.currentState?.reset();
+                      });
+                    },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOfflineCard(bool isDark, Color textColor, Color mutedColor) {
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: GrindColors.amber.withValues(alpha: isDark ? 0.45 : 0.6),
+          width: 1.3,
+        ),
+      ),
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(9),
+                decoration: BoxDecoration(
+                  color: GrindColors.amber.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.offline_bolt_rounded,
+                  color: GrindColors.amber,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Offline Gym Mode',
+                      style: TextStyle(
+                        color: textColor,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Log sets, PRs & meals locally on-device anytime.',
+                      style: TextStyle(
+                        color: mutedColor,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _offlineNameController,
+            enabled: !_isBusy,
+            textCapitalization: TextCapitalization.words,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _continueOffline(),
+            decoration: const InputDecoration(
+              labelText: 'Athlete Name (Optional)',
+              hintText: 'Gym Athlete',
+              prefixIcon: Icon(Icons.badge_outlined),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Material(
+            color: GrindColors.amber.withValues(alpha: isDark ? 0.18 : 0.15),
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              onTap: _isBusy ? null : _continueOffline,
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: GrindColors.amber.withValues(alpha: 0.55),
+                  ),
+                ),
+                child: _isLoadingOffline
+                    ? const Center(
+                        child: SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.4,
+                            color: GrindColors.amber,
+                          ),
+                        ),
+                      )
+                    : Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(
+                            Icons.fitness_center_rounded,
+                            color: GrindColors.amber,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          Flexible(
+                            child: Text(
+                              'Continue Offline in Gym (No Internet Needed)',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: isDark ? GrindColors.amber : const Color(0xFFB45309),
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ModeTabButton extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final Color mutedColor;
+  final VoidCallback? onTap;
+
+  const _ModeTabButton({
+    required this.label,
+    required this.selected,
+    required this.mutedColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(vertical: 11),
+        decoration: BoxDecoration(
+          color: selected ? GrindColors.red : Colors.transparent,
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: selected ? Colors.white : mutedColor,
+            fontSize: 14,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
+    );
+  }
+}
