@@ -35,14 +35,23 @@ jobs:
       - name: Install dependencies and analyze
         working-directory: flutter_app
         run: |
-          flutter pub get
-          flutter analyze
+          flutter pub get 2>&1 | tee pub_get.log
+          flutter analyze --no-pub 2>&1 | tee analyze.log
 
       - name: Build Debug & Release APKs
         working-directory: flutter_app
         run: |
           flutter build apk --debug
           flutter build apk --release
+
+      - name: Upload Diagnostic Logs on Failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-build-diagnostics
+          path: |
+            flutter_app/pub_get.log
+            flutter_app/analyze.log
 
       - name: Upload APK Artifacts
         uses: actions/upload-artifact@v4

@@ -5,6 +5,13 @@ import 'package:provider/provider.dart';
 import '../models/app_models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import 'explore_extras_screens.dart';
+import 'fitness_hub_screens.dart';
+import 'library_screen.dart';
+import 'onboarding_screen.dart';
+import 'plans_splits_screen.dart';
+import 'profile_settings_screen.dart';
+import 'workouts_history_details_screen.dart';
 
 class AnalyticsProfileScreen extends StatefulWidget {
   const AnalyticsProfileScreen({super.key});
@@ -252,6 +259,10 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
       children: [
         _buildOverviewStrip(context, state),
         const SizedBox(height: 14),
+        _buildIntelligenceCoachCard(context, state),
+        const SizedBox(height: 14),
+        _buildExplorerHubCard(context, state),
+        const SizedBox(height: 14),
         _buildSevenDayWorkoutsChartCard(context, state),
         const SizedBox(height: 14),
         _buildBodyWeightTrendCard(context, state),
@@ -396,6 +407,254 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
             overflow: TextOverflow.ellipsis,
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildIntelligenceCoachCard(BuildContext context, AppState state) {
+    final intel = state.intelligenceData;
+    final focus = intel?['todayFocus'] is Map
+        ? Map<String, dynamic>.from(intel!['todayFocus'] as Map)
+        : <String, dynamic>{};
+    final focusTitle = (focus['title'] ?? 'Push / Strength Focus').toString();
+    final focusReason = (focus['reason'] ?? 'Recommended training focus from your workout history').toString();
+    final overloadList = (intel?['progressiveOverload'] as List? ?? const [])
+        .map((e) => e.toString())
+        .where((e) => e.trim().isNotEmpty)
+        .take(3)
+        .toList();
+    final recoveryTip = (intel?['recoveryTip'] ?? 'Maintain 7-8h sleep & progressive overload targets.').toString();
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(
+                    color: GrindColors.red.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.psychology_rounded, color: GrindColors.red, size: 18),
+                ),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text(
+                    'FITNESS INTELLIGENCE COACH',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 0.7),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Refresh Intelligence',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => state.loadIntelligence(),
+                  icon: const Icon(Icons.refresh_rounded, size: 19),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surface,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: _borderColor(context)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    "Today's Focus: $focusTitle",
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    focusReason,
+                    style: TextStyle(fontSize: 12, color: _mutedColor(context)),
+                  ),
+                ],
+              ),
+            ),
+            if (overloadList.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                'PROGRESSIVE OVERLOAD TARGETS',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 0.6,
+                  color: _mutedColor(context),
+                ),
+              ),
+              const SizedBox(height: 6),
+              ...overloadList.map(
+                (tip) => Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.trending_up_rounded, size: 15, color: GrindColors.emerald),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          tip,
+                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
+            Text(
+              recoveryTip,
+              style: TextStyle(fontSize: 12, color: _mutedColor(context), fontStyle: FontStyle.italic),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildExplorerHubCard(BuildContext context, AppState state) {
+    void push(Widget page) {
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+    }
+
+    final unlocked = state.achievements.where((a) => a.unlocked).length;
+    final tiles = <({
+      String title,
+      String subtitle,
+      IconData icon,
+      Color color,
+      VoidCallback onTap,
+    })>[
+      (
+        title: 'Streak History & Check-In',
+        subtitle: state.streakCheckedInToday
+            ? '${state.currentStreakDays}d active today'
+            : 'Tap to log today check-in',
+        icon: Icons.local_fire_department_rounded,
+        color: GrindColors.amber,
+        onTap: () => push(const StreakHistoryScreen()),
+      ),
+      (
+        title: 'Achievements & Trophies',
+        subtitle: '$unlocked / ${state.achievements.length} badges unlocked',
+        icon: Icons.military_tech_rounded,
+        color: GrindColors.emerald,
+        onTap: () => push(const AchievementsScreen()),
+      ),
+      (
+        title: 'Weekly & Monthly Report',
+        subtitle: 'Volume, macros, muscle balance & deltas',
+        icon: Icons.assessment_rounded,
+        color: GrindColors.blue,
+        onTap: () => push(const ProgressReportScreen()),
+      ),
+      (
+        title: 'Workout History & Timeline',
+        subtitle: '${state.workouts.length} logged sessions • details & share',
+        icon: Icons.history_rounded,
+        color: GrindColors.red,
+        onTap: () => push(const WorkoutsHistoryScreen()),
+      ),
+      (
+        title: 'Fitness Profile & TDEE Setup',
+        subtitle: state.currentUser?.onboardingCompleted == true
+            ? 'Review or recalculate calories & split'
+            : 'Complete 4-step fitness profile wizard',
+        icon: Icons.auto_awesome_rounded,
+        color: GrindColors.amber,
+        onTap: () => push(const OnboardingScreen()),
+      ),
+      (
+        title: 'Profile Editor & App Settings',
+        subtitle: 'Units, rest timer, notifications & JSON backup',
+        icon: Icons.settings_rounded,
+        color: GrindColors.blue,
+        onTap: () => push(
+          AppSettingsScreen(
+            onOpenOnboarding: () => push(const OnboardingScreen()),
+          ),
+        ),
+      ),
+      (
+        title: 'Legends & Champs',
+        subtitle: 'Arnold, CBum, Ronnie & 5 more + clone splits',
+        icon: Icons.emoji_events_rounded,
+        color: GrindColors.red,
+        onTap: () => push(const LegendsScreen()),
+      ),
+      (
+        title: 'Global Search',
+        subtitle: 'Search 170+ exercises, foods, plans, splits & champs',
+        icon: Icons.search_rounded,
+        color: GrindColors.emerald,
+        onTap: () => push(
+          GlobalSearchScreen(
+            onSelectExercise: (ex) => push(ExerciseDetailScreen(exercise: ex)),
+            onSelectWorkout: (w) => push(WorkoutDetailsScreen(workoutLocalId: w.localId)),
+            onOpenPlans: () => push(const PlansSplitsScreen()),
+            onOpenLegends: () => push(const LegendsScreen()),
+          ),
+        ),
+      ),
+      (
+        title: 'Support & Offline Guide',
+        subtitle: 'Live backend health check, feedback & FAQs',
+        icon: Icons.support_agent_rounded,
+        color: GrindColors.blue,
+        onTap: () => push(const ContactSupportScreen()),
+      ),
+    ];
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'FITNESS HUB & TOOLS',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 0.8),
+            ),
+            const SizedBox(height: 10),
+            for (var i = 0; i < tiles.length; i++) ...[
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                onTap: tiles[i].onTap,
+                leading: Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: tiles[i].color.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Icon(tiles[i].icon, color: tiles[i].color, size: 20),
+                ),
+                title: Text(
+                  tiles[i].title,
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                ),
+                subtitle: Text(
+                  tiles[i].subtitle,
+                  style: TextStyle(fontSize: 11.5, color: _mutedColor(context)),
+                ),
+                trailing: Icon(Icons.chevron_right_rounded, color: _mutedColor(context)),
+              ),
+              if (i != tiles.length - 1) Divider(height: 1, color: _borderColor(context)),
+            ],
+          ],
+        ),
       ),
     );
   }

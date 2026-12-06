@@ -17,6 +17,8 @@ class SocketService {
   void Function(Map<String, dynamic> data)? onCommunityPostLiked;
   void Function(Map<String, dynamic> data)? onCommunityPostCommented;
   void Function(Map<String, dynamic> data)? onCommunityPostDeleted;
+  void Function(Map<String, dynamic> data)? onAchievementUnlocked;
+  void Function(Map<String, dynamic> data)? onStreakUpdated;
   void Function(String event)? onDataSyncSignal;
 
   void connect(String token) {
@@ -83,6 +85,14 @@ class SocketService {
     });
     socket.on('community:post_deleted', (data) {
       if (data is Map) onCommunityPostDeleted?.call(Map<String, dynamic>.from(data));
+    });
+
+    socket.on('achievement_unlocked', (data) {
+      if (data is Map) onAchievementUnlocked?.call(Map<String, dynamic>.from(data));
+    });
+
+    socket.on('streak_updated', (data) {
+      if (data is Map) onStreakUpdated?.call(Map<String, dynamic>.from(data));
     });
 
     for (final evt in ['workout_updated', 'nutrition_updated', 'profile_updated']) {

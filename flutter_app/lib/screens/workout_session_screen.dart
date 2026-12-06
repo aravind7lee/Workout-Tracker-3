@@ -10,9 +10,14 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 
 class WorkoutSessionScreen extends StatefulWidget {
-  const WorkoutSessionScreen({super.key, this.initialPlan});
+  const WorkoutSessionScreen({
+    super.key,
+    this.initialPlan,
+    this.initialExercise,
+  });
 
   final WorkoutPlanRecord? initialPlan;
+  final ExerciseItem? initialExercise;
 
   @override
   State<WorkoutSessionScreen> createState() => _WorkoutSessionScreenState();
@@ -42,7 +47,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
     'Mobility',
   ];
 
-  static const List<int> _restPresets = [60, 90, 120];
+  static const List<int> _baseRestPresets = [60, 90, 120];
 
   final TextEditingController _titleController = TextEditingController();
   final List<_ActiveExerciseEntry> _activeExercises = [];
@@ -58,6 +63,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
 
   // Rest countdown timer
   Timer? _restTimer;
+  List<int> _restPresets = const [60, 90, 120];
   int _restPresetSeconds = 60;
   int _restRemainingSeconds = 60;
   bool _restRunning = false;
@@ -67,12 +73,56 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.initialPlan != null) {
-      _applyPlan(widget.initialPlan!, notifyUser: false);
+    final appState = context.read<AppState>();
+    final defaultRest = appState.settings.defaultRestSeconds.clamp(15, 600);
+    _restPresetSeconds = defaultRest;
+    _restRemainingSeconds = defaultRest;
+    _restPresets = (<int>{..._baseRestPresets, defaultRest}.toList()..sort());
+
+    final plan = widget.initialPlan;
+    final initialEx = widget.initialExercise;
+    if (plan != null) {
+      _applyPlan(plan, notifyUser: false);
+    } else if (initialEx != null) {
+      _preloadInitialExercise(initialEx, appState.personalRecords[initialEx.name]);
     } else {
       _titleController.text = 'Strength Workout';
     }
     _startElapsedTicker();
+  }
+
+  void _preloadInitialExercise(ExerciseItem ex, PersonalRecord? pr) {
+    _titleController.text = '${ex.name} Session';
+    _selectedMuscle = _matchOption(
+      ex.muscleGroup,
+      _muscleCategories,
+      fallback: 'Full Body',
+    );
+    _selectedCategory = _matchOption(
+      ex.type,
+      _workoutCategories,
+      fallback: 'Strength',
+    );
+    final parsed = _parseSetsAndReps(ex.sets);
+    final defaultWeight = pr?.maxWeight ??
+        (ex.equipment.toLowerCase() == 'bodyweight' ? 0.0 : 20.0);
+    final sets = List.generate(
+      parsed.setsCount,
+      (_) => _EditableSetEntry(
+        weight: defaultWeight,
+        reps: parsed.reps,
+        restSeconds: _restPresetSeconds,
+        completed: false,
+      ),
+    );
+    _activeExercises.add(
+      _ActiveExerciseEntry(
+        exerciseName: ex.name,
+        muscle: ex.muscleGroup,
+        category: _selectedCategory,
+        sets: sets,
+      ),
+    );
   }
 
   @override
@@ -749,7 +799,8 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
                         children: [
                           Expanded(
                             child: DropdownButtonFormField<String>(
-                              value: _selectedMuscle,
+                              key: ValueKey('muscle-$_selectedMuscle'),
+                              initialValue: _selectedMuscle,
                               isExpanded: true,
                               decoration: const InputDecoration(
                                 labelText: 'Muscle Focus',
@@ -779,7 +830,8 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
                           const SizedBox(width: 10),
                           Expanded(
                             child: DropdownButtonFormField<String>(
-                              value: _selectedCategory,
+                              key: ValueKey('cat-$_selectedCategory'),
+                              initialValue: _selectedCategory,
                               isExpanded: true,
                               decoration: const InputDecoration(
                                 labelText: 'Category',
@@ -897,10 +949,12 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
                 ...List.generate(_activeExercises.length, (exIndex) {
                   final ex = _activeExercises[exIndex];
                   final pr = state.personalRecords[ex.exerciseName];
+                  final prevHint = state.previousPerformanceHint(ex.exerciseName);
                   return _ActiveExerciseCard(
                     key: ValueKey(ex.uid),
                     entry: ex,
                     personalRecord: pr,
+                    previousHint: prevHint,
                     onRemoveExercise: () => _removeExercise(exIndex),
                     onAddSet: () => _addSetToExercise(exIndex),
                     onRemoveSet: (setIndex) =>
@@ -1265,6 +1319,7 @@ class _ActiveExerciseCard extends StatelessWidget {
     super.key,
     required this.entry,
     required this.personalRecord,
+    required this.previousHint,
     required this.onRemoveExercise,
     required this.onAddSet,
     required this.onRemoveSet,
@@ -1273,6 +1328,7 @@ class _ActiveExerciseCard extends StatelessWidget {
 
   final _ActiveExerciseEntry entry;
   final PersonalRecord? personalRecord;
+  final String? previousHint;
   final VoidCallback onRemoveExercise;
   final VoidCallback onAddSet;
   final ValueChanged<int> onRemoveSet;
@@ -1283,6 +1339,8 @@ class _ActiveExerciseCard extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final border = isDark ? GrindColors.darkBorder : GrindColors.lightBorder;
     final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
+    final pr = personalRecord;
+    final hint = previousHint;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -1326,9 +1384,9 @@ class _ActiveExerciseCard extends StatelessWidget {
                               color: GrindColors.blue,
                             ),
                           ),
-                          if (personalRecord != null)
+                          if (pr != null)
                             Text(
-                              'PR: ${_formatWeight(personalRecord!.maxWeight)} kg × ${personalRecord!.maxReps}',
+                              'PR: ${_formatWeight(pr.maxWeight)} kg × ${pr.maxReps}',
                               style: const TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
@@ -1337,6 +1395,43 @@ class _ActiveExerciseCard extends StatelessWidget {
                             ),
                         ],
                       ),
+                      if (hint != null) ...[
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: GrindColors.amber.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(99),
+                            border: Border.all(
+                              color: GrindColors.amber.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.history_rounded,
+                                size: 13,
+                                color: GrindColors.amber,
+                              ),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  hint,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    color: GrindColors.amber,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -1916,7 +2011,7 @@ class _ExercisePickerModalState extends State<_ExercisePickerModal> {
   }
 }
 
-class _WorkoutCompletionDialog extends StatelessWidget {
+class _WorkoutCompletionDialog extends StatefulWidget {
   const _WorkoutCompletionDialog({
     required this.session,
     required this.completedSets,
@@ -1932,6 +2027,65 @@ class _WorkoutCompletionDialog extends StatelessWidget {
   final bool isCloudSynced;
   final bool isCloudUser;
   final List<PersonalRecord> unlockedPrs;
+
+  @override
+  State<_WorkoutCompletionDialog> createState() =>
+      _WorkoutCompletionDialogState();
+}
+
+class _WorkoutCompletionDialogState extends State<_WorkoutCompletionDialog> {
+  bool _sharing = false;
+  bool _shared = false;
+
+  String _buildCommunityPostText() {
+    final s = widget.session;
+    final buf = StringBuffer()
+      ..writeln('Crushed "${s.title}" on GRIND-X!')
+      ..writeln(
+        '${s.durationMinutes} min • ${_formatWeight(s.totalVolume)} kg volume • ${widget.completedSets} sets • ~${s.calories} kcal',
+      );
+    if (widget.unlockedPrs.isNotEmpty) {
+      final prSummary = widget.unlockedPrs
+          .map((p) =>
+              '${p.exerciseName} (${_formatWeight(p.maxWeight)} kg × ${p.maxReps})')
+          .join(', ');
+      buf.writeln('New PRs: $prSummary');
+    }
+    buf.write('Streak: ${widget.streakDays} day${widget.streakDays == 1 ? '' : 's'} strong!');
+    return buf.toString();
+  }
+
+  Future<void> _shareToCommunity() async {
+    if (_sharing || _shared) return;
+    setState(() => _sharing = true);
+    final state = context.read<AppState>();
+    try {
+      await state.createCommunityPost(_buildCommunityPostText(), 'PRs');
+      if (!mounted) return;
+      setState(() {
+        _sharing = false;
+        _shared = true;
+      });
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              state.isCloudUser && state.isOnline
+                  ? 'Workout shared to Community Feed!'
+                  : 'Workout post saved offline & queued for Community Feed!',
+            ),
+          ),
+        );
+    } catch (e) {
+      if (mounted) {
+        setState(() => _sharing = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not share workout: $e')),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1966,7 +2120,7 @@ class _WorkoutCompletionDialog extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              session.title,
+              widget.session.title,
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 14,
@@ -1982,22 +2136,22 @@ class _WorkoutCompletionDialog extends StatelessWidget {
               children: [
                 _SummaryStatChip(
                   label: 'Duration',
-                  value: '${session.durationMinutes} min',
+                  value: '${widget.session.durationMinutes} min',
                   color: GrindColors.blue,
                 ),
                 _SummaryStatChip(
                   label: 'Volume',
-                  value: '${_formatWeight(session.totalVolume)} kg',
+                  value: '${_formatWeight(widget.session.totalVolume)} kg',
                   color: GrindColors.emerald,
                 ),
                 _SummaryStatChip(
                   label: 'Sets',
-                  value: '$completedSets',
+                  value: '${widget.completedSets}',
                   color: GrindColors.red,
                 ),
                 _SummaryStatChip(
                   label: 'Calories',
-                  value: '~${session.calories} kcal',
+                  value: '~${widget.session.calories} kcal',
                   color: GrindColors.amber,
                 ),
               ],
@@ -2020,7 +2174,7 @@ class _WorkoutCompletionDialog extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    '$streakDays day active streak!',
+                    '${widget.streakDays} day active streak!',
                     style: const TextStyle(
                       fontWeight: FontWeight.w800,
                       color: GrindColors.amber,
@@ -2029,7 +2183,7 @@ class _WorkoutCompletionDialog extends StatelessWidget {
                 ],
               ),
             ),
-            if (unlockedPrs.isNotEmpty) ...[
+            if (widget.unlockedPrs.isNotEmpty) ...[
               const SizedBox(height: 12),
               Container(
                 width: double.infinity,
@@ -2054,7 +2208,7 @@ class _WorkoutCompletionDialog extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    ...unlockedPrs.map(
+                    ...widget.unlockedPrs.map(
                       (pr) => Padding(
                         padding: const EdgeInsets.only(bottom: 3),
                         child: Text(
@@ -2072,9 +2226,9 @@ class _WorkoutCompletionDialog extends StatelessWidget {
             ],
             const SizedBox(height: 12),
             Text(
-              isCloudSynced
+              widget.isCloudSynced
                   ? 'Saved locally & synced to cloud'
-                  : (isCloudUser
+                  : (widget.isCloudUser
                       ? 'Saved offline — queued for cloud sync'
                       : 'Saved locally on device (Offline mode)'),
               style: TextStyle(fontSize: 11.5, color: muted),
@@ -2084,20 +2238,63 @@ class _WorkoutCompletionDialog extends StatelessWidget {
         ),
       ),
       actions: [
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(),
-          style: FilledButton.styleFrom(
-            backgroundColor: GrindColors.red,
-            foregroundColor: Colors.white,
-            minimumSize: const Size.fromHeight(44),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            OutlinedButton.icon(
+              onPressed: (_sharing || _shared) ? null : _shareToCommunity,
+              icon: _sharing
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Icon(
+                      _shared
+                          ? Icons.check_circle_rounded
+                          : Icons.share_rounded,
+                      size: 18,
+                      color: _shared ? GrindColors.emerald : GrindColors.red,
+                    ),
+              label: Text(
+                _shared
+                    ? 'Shared to Community!'
+                    : 'Share Workout to Community',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: _shared ? GrindColors.emerald : null,
+                ),
+              ),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(44),
+                side: BorderSide(
+                  color: _shared
+                      ? GrindColors.emerald.withValues(alpha: 0.6)
+                      : GrindColors.red.withValues(alpha: 0.5),
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
             ),
-          ),
-          child: const Text(
-            'Done',
-            style: TextStyle(fontWeight: FontWeight.w800),
-          ),
+            const SizedBox(height: 8),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(),
+              style: FilledButton.styleFrom(
+                backgroundColor: GrindColors.red,
+                foregroundColor: Colors.white,
+                minimumSize: const Size.fromHeight(44),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Text(
+                'Done',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
         ),
       ],
     );

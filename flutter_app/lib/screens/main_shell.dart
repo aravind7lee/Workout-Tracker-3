@@ -5,10 +5,14 @@ import '../theme/app_theme.dart';
 import 'analytics_profile_screen.dart';
 import 'auth_screen.dart';
 import 'chats_community_screen.dart';
+import 'explore_extras_screens.dart';
 import 'home_dashboard_screen.dart';
 import 'library_screen.dart';
 import 'nutrition_screen.dart';
+import 'onboarding_screen.dart';
 import 'plans_splits_screen.dart';
+import 'profile_settings_screen.dart';
+import 'workouts_history_details_screen.dart';
 import 'workout_session_screen.dart';
 
 class MainShell extends StatefulWidget {
@@ -43,7 +47,56 @@ class _MainShellState extends State<MainShell> {
 
   void _openAnalytics() {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => AnalyticsProfileScreen()),
+      MaterialPageRoute<void>(builder: (_) => const AnalyticsProfileScreen()),
+    );
+  }
+
+  void _openGlobalSearch() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (navCtx) => GlobalSearchScreen(
+          onSelectExercise: (ex) {
+            Navigator.of(navCtx).push(
+              MaterialPageRoute<void>(builder: (_) => ExerciseDetailScreen(exercise: ex)),
+            );
+          },
+          onSelectWorkout: (w) {
+            Navigator.of(navCtx).push(
+              MaterialPageRoute<void>(
+                builder: (_) => WorkoutDetailsScreen(workoutLocalId: w.localId),
+              ),
+            );
+          },
+          onOpenPlans: () {
+            Navigator.of(navCtx).push(
+              MaterialPageRoute<void>(builder: (_) => const PlansSplitsScreen()),
+            );
+          },
+          onOpenNutrition: () {
+            Navigator.of(navCtx).pop();
+            _navigateToTab(3);
+          },
+          onOpenLegends: () {
+            Navigator.of(navCtx).push(
+              MaterialPageRoute<void>(builder: (_) => const LegendsScreen()),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  void _openSettings() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (navCtx) => AppSettingsScreen(
+          onOpenOnboarding: () {
+            Navigator.of(navCtx).push(
+              MaterialPageRoute<void>(builder: (_) => const OnboardingScreen()),
+            );
+          },
+        ),
+      ),
     );
   }
 
@@ -157,6 +210,11 @@ class _MainShellState extends State<MainShell> {
           ),
           actions: [
             IconButton(
+              onPressed: _openGlobalSearch,
+              tooltip: 'Global Search',
+              icon: const Icon(Icons.search_rounded),
+            ),
+            IconButton(
               onPressed: state.toggleTheme,
               tooltip: isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode',
               icon: Icon(
@@ -167,6 +225,11 @@ class _MainShellState extends State<MainShell> {
               onPressed: _openPlans,
               tooltip: 'Plans & Splits',
               icon: const Icon(Icons.calendar_view_week_rounded),
+            ),
+            IconButton(
+              onPressed: _openSettings,
+              tooltip: 'Settings & Profile Setup',
+              icon: const Icon(Icons.settings_outlined),
             ),
             Padding(
               padding: const EdgeInsets.only(right: 10, left: 2),

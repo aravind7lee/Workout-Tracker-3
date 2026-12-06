@@ -15,118 +15,181 @@ class LocalDb {
     final path = p.join(dir, 'grindx_offline_v1.db');
     _db = await openDatabase(
       path,
-      version: 1,
+      version: 2,
       onCreate: (db, version) async {
-        await db.execute('''
-          CREATE TABLE kv_store (
-            k TEXT PRIMARY KEY,
-            v TEXT NOT NULL
-          )
-        ''');
-        await db.execute('''
-          CREATE TABLE workouts (
-            local_id TEXT PRIMARY KEY,
-            remote_id TEXT,
-            title TEXT NOT NULL,
-            category TEXT NOT NULL,
-            muscle TEXT NOT NULL,
-            duration_minutes INTEGER NOT NULL,
-            calories INTEGER NOT NULL,
-            total_volume REAL NOT NULL,
-            exercises_json TEXT NOT NULL,
-            completed_at TEXT NOT NULL,
-            synced INTEGER NOT NULL DEFAULT 0
-          )
-        ''');
-        await db.execute('''
-          CREATE TABLE plans (
-            local_id TEXT PRIMARY KEY,
-            remote_id TEXT,
-            name TEXT NOT NULL,
-            description TEXT NOT NULL,
-            category TEXT NOT NULL,
-            exercises_json TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            synced INTEGER NOT NULL DEFAULT 0
-          )
-        ''');
-        await db.execute('''
-          CREATE TABLE meals (
-            local_id TEXT PRIMARY KEY,
-            remote_id TEXT,
-            name TEXT NOT NULL,
-            calories REAL NOT NULL,
-            protein REAL NOT NULL,
-            carbs REAL NOT NULL,
-            fat REAL NOT NULL,
-            meal_type TEXT NOT NULL,
-            consumed_at TEXT NOT NULL,
-            synced INTEGER NOT NULL DEFAULT 0
-          )
-        ''');
-        await db.execute('''
-          CREATE TABLE body_metrics (
-            local_id TEXT PRIMARY KEY,
-            remote_id TEXT,
-            weight REAL NOT NULL,
-            body_fat REAL,
-            notes TEXT NOT NULL,
-            recorded_at TEXT NOT NULL,
-            synced INTEGER NOT NULL DEFAULT 0
-          )
-        ''');
-        await db.execute('''
-          CREATE TABLE personal_records (
-            exercise_name TEXT PRIMARY KEY,
-            max_weight REAL NOT NULL,
-            max_reps INTEGER NOT NULL,
-            achieved_at TEXT NOT NULL
-          )
-        ''');
-        await db.execute('''
-          CREATE TABLE favorites (
-            exercise_name TEXT PRIMARY KEY
-          )
-        ''');
-        await db.execute('''
-          CREATE TABLE chat_messages (
-            local_id TEXT PRIMARY KEY,
-            remote_id TEXT,
-            room TEXT NOT NULL,
-            sender_id TEXT NOT NULL,
-            sender_name TEXT NOT NULL,
-            message TEXT NOT NULL,
-            message_type TEXT NOT NULL DEFAULT 'text',
-            created_at TEXT NOT NULL,
-            pending INTEGER NOT NULL DEFAULT 0
-          )
-        ''');
-        await db.execute('''
-          CREATE TABLE community_posts (
-            local_id TEXT PRIMARY KEY,
-            remote_id TEXT,
-            author_name TEXT NOT NULL,
-            category TEXT NOT NULL,
-            content TEXT NOT NULL,
-            likes_count INTEGER NOT NULL DEFAULT 0,
-            liked_by_me INTEGER NOT NULL DEFAULT 0,
-            comments_json TEXT NOT NULL DEFAULT '[]',
-            created_at TEXT NOT NULL,
-            pending INTEGER NOT NULL DEFAULT 0
-          )
-        ''');
-        await db.execute('''
-          CREATE TABLE sync_queue (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            entity_type TEXT NOT NULL,
-            local_id TEXT NOT NULL,
-            payload_json TEXT NOT NULL,
-            created_at TEXT NOT NULL
-          )
-        ''');
+        await _createV1Tables(db);
+        await _createV2Tables(db);
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await _createV2Tables(db);
+        }
       },
     );
     return _db!;
+  }
+
+  Future<void> _createV1Tables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS kv_store (
+        k TEXT PRIMARY KEY,
+        v TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS workouts (
+        local_id TEXT PRIMARY KEY,
+        remote_id TEXT,
+        title TEXT NOT NULL,
+        category TEXT NOT NULL,
+        muscle TEXT NOT NULL,
+        duration_minutes INTEGER NOT NULL,
+        calories INTEGER NOT NULL,
+        total_volume REAL NOT NULL,
+        exercises_json TEXT NOT NULL,
+        completed_at TEXT NOT NULL,
+        synced INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS plans (
+        local_id TEXT PRIMARY KEY,
+        remote_id TEXT,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL,
+        category TEXT NOT NULL,
+        exercises_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        synced INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS meals (
+        local_id TEXT PRIMARY KEY,
+        remote_id TEXT,
+        name TEXT NOT NULL,
+        calories REAL NOT NULL,
+        protein REAL NOT NULL,
+        carbs REAL NOT NULL,
+        fat REAL NOT NULL,
+        meal_type TEXT NOT NULL,
+        consumed_at TEXT NOT NULL,
+        synced INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS body_metrics (
+        local_id TEXT PRIMARY KEY,
+        remote_id TEXT,
+        weight REAL NOT NULL,
+        body_fat REAL,
+        notes TEXT NOT NULL,
+        recorded_at TEXT NOT NULL,
+        synced INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS personal_records (
+        exercise_name TEXT PRIMARY KEY,
+        max_weight REAL NOT NULL,
+        max_reps INTEGER NOT NULL,
+        achieved_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS favorites (
+        exercise_name TEXT PRIMARY KEY
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS chat_messages (
+        local_id TEXT PRIMARY KEY,
+        remote_id TEXT,
+        room TEXT NOT NULL,
+        sender_id TEXT NOT NULL,
+        sender_name TEXT NOT NULL,
+        message TEXT NOT NULL,
+        message_type TEXT NOT NULL DEFAULT 'text',
+        created_at TEXT NOT NULL,
+        pending INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS community_posts (
+        local_id TEXT PRIMARY KEY,
+        remote_id TEXT,
+        author_name TEXT NOT NULL,
+        category TEXT NOT NULL,
+        content TEXT NOT NULL,
+        likes_count INTEGER NOT NULL DEFAULT 0,
+        liked_by_me INTEGER NOT NULL DEFAULT 0,
+        comments_json TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL,
+        pending INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS sync_queue (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        entity_type TEXT NOT NULL,
+        local_id TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )
+    ''');
+  }
+
+  Future<void> _createV2Tables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS custom_splits (
+        local_id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL,
+        category TEXT NOT NULL,
+        schedule_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS hydration_logs (
+        date_key TEXT PRIMARY KEY,
+        amount_ml INTEGER NOT NULL DEFAULT 0,
+        target_ml INTEGER NOT NULL DEFAULT 3000
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS meal_templates (
+        local_id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        meal_type TEXT NOT NULL,
+        calories REAL NOT NULL,
+        protein REAL NOT NULL,
+        carbs REAL NOT NULL,
+        fat REAL NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS exercise_reviews (
+        local_id TEXT PRIMARY KEY,
+        remote_id TEXT,
+        exercise_id TEXT NOT NULL,
+        author TEXT NOT NULL,
+        rating INTEGER NOT NULL,
+        comment TEXT NOT NULL,
+        helpful INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        pending INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    try {
+      await db.execute("ALTER TABLE workouts ADD COLUMN notes TEXT NOT NULL DEFAULT ''");
+    } catch (_) {}
+    try {
+      await db.execute('ALTER TABLE workouts ADD COLUMN is_public INTEGER NOT NULL DEFAULT 0');
+    } catch (_) {}
+    try {
+      await db.execute("ALTER TABLE community_posts ADD COLUMN author_id TEXT NOT NULL DEFAULT ''");
+    } catch (_) {}
   }
 
   Future<void> setKV(String key, String value) async {
@@ -161,6 +224,8 @@ class LocalDb {
             .toList(),
         completedAt: DateTime.tryParse(r['completed_at'] as String) ?? DateTime.now(),
         synced: (r['synced'] as int) == 1,
+        isPublic: (r['is_public'] as int? ?? 0) == 1,
+        notes: (r['notes'] as String?) ?? '',
       );
     }).toList();
   }
@@ -181,6 +246,8 @@ class LocalDb {
         'exercises_json': jsonEncode(w.exercises.map((e) => e.toJson()).toList()),
         'completed_at': w.completedAt.toIso8601String(),
         'synced': w.synced ? 1 : 0,
+        'is_public': w.isPublic ? 1 : 0,
+        'notes': w.notes,
       },
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
@@ -235,7 +302,47 @@ class LocalDb {
     await d.delete('plans', where: 'local_id = ?', whereArgs: [localId]);
   }
 
-  // ---- MEALS ----
+  // ---- CUSTOM SPLITS ----
+  Future<List<CustomSplitRecord>> getCustomSplits() async {
+    final d = await db;
+    final rows = await d.query('custom_splits', orderBy: 'updated_at DESC');
+    return rows.map((r) {
+      final schedRaw = jsonDecode(r['schedule_json'] as String) as List;
+      return CustomSplitRecord(
+        localId: r['local_id'] as String,
+        name: r['name'] as String,
+        description: r['description'] as String,
+        category: r['category'] as String,
+        schedule: schedRaw
+            .map((e) => CustomSplitDaySchedule.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList(),
+        updatedAt: DateTime.tryParse(r['updated_at'] as String) ?? DateTime.now(),
+      );
+    }).toList();
+  }
+
+  Future<void> upsertCustomSplit(CustomSplitRecord split) async {
+    final d = await db;
+    await d.insert(
+      'custom_splits',
+      {
+        'local_id': split.localId,
+        'name': split.name,
+        'description': split.description,
+        'category': split.category,
+        'schedule_json': jsonEncode(split.schedule.map((s) => s.toJson()).toList()),
+        'updated_at': split.updatedAt.toIso8601String(),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> deleteCustomSplit(String localId) async {
+    final d = await db;
+    await d.delete('custom_splits', where: 'local_id = ?', whereArgs: [localId]);
+  }
+
+  // ---- MEALS & TEMPLATES & HYDRATION ----
   Future<List<MealLogRecord>> getMeals() async {
     final d = await db;
     final rows = await d.query('meals', orderBy: 'consumed_at DESC');
@@ -280,6 +387,70 @@ class LocalDb {
     await d.delete('meals', where: 'local_id = ?', whereArgs: [localId]);
   }
 
+  Future<List<MealTemplateRecord>> getMealTemplates() async {
+    final d = await db;
+    final rows = await d.query('meal_templates');
+    return rows
+        .map((r) => MealTemplateRecord(
+              localId: r['local_id'] as String,
+              name: r['name'] as String,
+              mealType: r['meal_type'] as String,
+              calories: (r['calories'] as num).toDouble(),
+              protein: (r['protein'] as num).toDouble(),
+              carbs: (r['carbs'] as num).toDouble(),
+              fat: (r['fat'] as num).toDouble(),
+            ))
+        .toList();
+  }
+
+  Future<void> upsertMealTemplate(MealTemplateRecord t) async {
+    final d = await db;
+    await d.insert(
+      'meal_templates',
+      {
+        'local_id': t.localId,
+        'name': t.name,
+        'meal_type': t.mealType,
+        'calories': t.calories,
+        'protein': t.protein,
+        'carbs': t.carbs,
+        'fat': t.fat,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> deleteMealTemplate(String localId) async {
+    final d = await db;
+    await d.delete('meal_templates', where: 'local_id = ?', whereArgs: [localId]);
+  }
+
+  Future<HydrationRecord> getHydration(String dateKey) async {
+    final d = await db;
+    final rows = await d.query('hydration_logs', where: 'date_key = ?', whereArgs: [dateKey], limit: 1);
+    if (rows.isEmpty) {
+      return HydrationRecord(dateKey: dateKey);
+    }
+    return HydrationRecord(
+      dateKey: dateKey,
+      amountMl: (rows.first['amount_ml'] as num?)?.toInt() ?? 0,
+      targetMl: (rows.first['target_ml'] as num?)?.toInt() ?? 3000,
+    );
+  }
+
+  Future<void> upsertHydration(HydrationRecord record) async {
+    final d = await db;
+    await d.insert(
+      'hydration_logs',
+      {
+        'date_key': record.dateKey,
+        'amount_ml': record.amountMl,
+        'target_ml': record.targetMl,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
   // ---- BODY METRICS ----
   Future<List<BodyMetricRecord>> getBodyMetrics() async {
     final d = await db;
@@ -314,7 +485,7 @@ class LocalDb {
     );
   }
 
-  // ---- PRs & FAVORITES ----
+  // ---- PRs, FAVORITES & REVIEWS ----
   Future<Map<String, PersonalRecord>> getPersonalRecords() async {
     final d = await db;
     final rows = await d.query('personal_records');
@@ -361,6 +532,49 @@ class LocalDb {
     }
   }
 
+  Future<List<ExerciseReviewRecord>> getReviews(String exerciseId) async {
+    final d = await db;
+    final rows = await d.query(
+      'exercise_reviews',
+      where: 'exercise_id = ?',
+      whereArgs: [exerciseId],
+      orderBy: 'created_at DESC',
+      limit: 50,
+    );
+    return rows
+        .map((r) => ExerciseReviewRecord(
+              localId: r['local_id'] as String,
+              remoteId: r['remote_id'] as String?,
+              exerciseId: r['exercise_id'] as String,
+              author: r['author'] as String,
+              rating: r['rating'] as int,
+              comment: r['comment'] as String,
+              helpful: r['helpful'] as int,
+              createdAt: DateTime.tryParse(r['created_at'] as String) ?? DateTime.now(),
+              pending: (r['pending'] as int) == 1,
+            ))
+        .toList();
+  }
+
+  Future<void> upsertReview(ExerciseReviewRecord review) async {
+    final d = await db;
+    await d.insert(
+      'exercise_reviews',
+      {
+        'local_id': review.localId,
+        'remote_id': review.remoteId,
+        'exercise_id': review.exerciseId,
+        'author': review.author,
+        'rating': review.rating,
+        'comment': review.comment,
+        'helpful': review.helpful,
+        'created_at': review.createdAt.toIso8601String(),
+        'pending': review.pending ? 1 : 0,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
   // ---- CHAT MESSAGES ----
   Future<List<ChatMessageRecord>> getChatMessages(String room) async {
     final d = await db;
@@ -405,6 +619,15 @@ class LocalDb {
     );
   }
 
+  Future<void> deleteChatMessage(String localOrRemoteId) async {
+    final d = await db;
+    await d.delete(
+      'chat_messages',
+      where: 'local_id = ? OR remote_id = ?',
+      whereArgs: [localOrRemoteId, localOrRemoteId],
+    );
+  }
+
   // ---- COMMUNITY POSTS ----
   Future<List<CommunityPostRecord>> getCommunityPosts() async {
     final d = await db;
@@ -414,6 +637,7 @@ class LocalDb {
       return CommunityPostRecord(
         localId: r['local_id'] as String,
         remoteId: r['remote_id'] as String?,
+        authorId: (r['author_id'] as String?) ?? '',
         authorName: r['author_name'] as String,
         category: r['category'] as String,
         content: r['content'] as String,
@@ -435,6 +659,7 @@ class LocalDb {
       {
         'local_id': post.localId,
         'remote_id': post.remoteId,
+        'author_id': post.authorId,
         'author_name': post.authorName,
         'category': post.category,
         'content': post.content,
@@ -452,6 +677,15 @@ class LocalDb {
         'pending': post.pending ? 1 : 0,
       },
       conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> deleteCommunityPost(String localOrRemoteId) async {
+    final d = await db;
+    await d.delete(
+      'community_posts',
+      where: 'local_id = ? OR remote_id = ?',
+      whereArgs: [localOrRemoteId, localOrRemoteId],
     );
   }
 
@@ -487,10 +721,14 @@ class LocalDb {
     for (final table in [
       'workouts',
       'plans',
+      'custom_splits',
       'meals',
+      'hydration_logs',
+      'meal_templates',
       'body_metrics',
       'personal_records',
       'favorites',
+      'exercise_reviews',
       'chat_messages',
       'community_posts',
       'sync_queue',

@@ -4,6 +4,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../data/legends_data.dart';
 import '../models/app_models.dart';
 import '../services/api_service.dart';
 import '../services/local_db.dart';
@@ -16,6 +17,7 @@ class AppState extends ChangeNotifier {
 
   ThemeMode _themeMode = ThemeMode.dark;
   UserProfile? _currentUser;
+  UserSettingsRecord _settings = const UserSettingsRecord();
   String? _token;
   bool _initialized = false;
   bool _isOnline = true;
@@ -31,11 +33,22 @@ class AppState extends ChangeNotifier {
 
   List<WorkoutSessionRecord> _workouts = [];
   List<WorkoutPlanRecord> _plans = [];
+  List<CustomSplitRecord> _customSplits = [];
+  Set<int> _favoriteSplitIds = {};
   List<MealLogRecord> _meals = [];
+  List<MealTemplateRecord> _mealTemplates = [];
   NutritionTargets _nutritionTargets = const NutritionTargets();
+  HydrationRecord _todayHydration = HydrationRecord(dateKey: _dateKeyFor(DateTime.now()));
   List<BodyMetricRecord> _bodyMetrics = [];
   Map<String, PersonalRecord> _personalRecords = {};
   Set<String> _favorites = {};
+  final Map<String, List<ExerciseReviewRecord>> _reviewsByExercise = {};
+
+  List<AchievementRecord> _achievements = [];
+  Map<String, dynamic>? _intelligenceData;
+  Map<String, dynamic>? _todaysSuggestion;
+  WeeklyProgressReportRecord? _weeklyReport;
+  Set<String> _streakCheckInDates = {};
 
   final Map<String, List<ChatMessageRecord>> _chatByRoom = {
     'general': [],
@@ -51,8 +64,10 @@ class AppState extends ChangeNotifier {
   ThemeMode get themeMode => _themeMode;
   bool get isDark => _themeMode == ThemeMode.dark;
   UserProfile? get currentUser => _currentUser;
+  UserSettingsRecord get settings => _settings;
   bool get isLoggedIn => _currentUser != null;
-  bool get isCloudUser => _currentUser != null && !_currentUser!.isOfflineGuest && (_token?.isNotEmpty ?? false);
+  bool get isCloudUser =>
+      _currentUser != null && !_currentUser!.isOfflineGuest && (_token?.isNotEmpty ?? false);
   bool get initialized => _initialized;
   bool get isOnline => _isOnline;
   bool get socketConnected => _socketConnected;
@@ -66,15 +81,32 @@ class AppState extends ChangeNotifier {
   List<Map<String, dynamic>> get splitsCatalog => _splitsCatalog;
   List<WorkoutSessionRecord> get workouts => _workouts;
   List<WorkoutPlanRecord> get plans => _plans;
+  List<CustomSplitRecord> get customSplits => _customSplits;
+  Set<int> get favoriteSplitIds => _favoriteSplitIds;
   List<MealLogRecord> get meals => _meals;
+  List<MealTemplateRecord> get mealTemplates => _mealTemplates;
   NutritionTargets get nutritionTargets => _nutritionTargets;
+  HydrationRecord get todayHydration => _todayHydration;
   List<BodyMetricRecord> get bodyMetrics => _bodyMetrics;
   Map<String, PersonalRecord> get personalRecords => _personalRecords;
   Set<String> get favorites => _favorites;
   List<CommunityPostRecord> get communityPosts => _communityPosts;
+  List<AchievementRecord> get achievements => _achievements;
+  Map<String, dynamic>? get intelligenceData => _intelligenceData;
+  Map<String, dynamic>? get todaysSuggestion => _todaysSuggestion;
+  WeeklyProgressReportRecord? get weeklyReport => _weeklyReport;
+  Set<String> get streakCheckInDates => _streakCheckInDates;
+
+  List<ExerciseReviewRecord> reviewsForExercise(String exerciseId) =>
+      _reviewsByExercise[exerciseId] ?? const [];
 
   List<ChatMessageRecord> messagesForRoom(String room) => _chatByRoom[room] ?? const [];
   List<String> typingForRoom(String room) => (_typingUsersByRoom[room] ?? const {}).toList();
+
+  static String _dateKeyFor(DateTime dt) {
+    final l = dt.toLocal();
+    return '${l.year}-${l.month.toString().padLeft(2, '0')}-${l.day.toString().padLeft(2, '0')}';
+  }
 
   Future<void> bootstrap() async {
     if (_initialized) return;
@@ -101,6 +133,7 @@ class AppState extends ChangeNotifier {
     await _loadBundledAssets();
     await _loadFromLocalDb();
     await _seedStarterPlansIfEmpty();
+    _recomputeOfflineDerivedInsights();
 
     _wireSocketListeners();
     await _initConnectivity();
@@ -136,7 +169,10 @@ class AppState extends ChangeNotifier {
   Future<void> _loadFromLocalDb() async {
     _workouts = await _db.getWorkouts();
     _plans = await _db.getPlans();
+    _customSplits = await _db.getCustomSplits();
     _meals = await _db.getMeals();
+    _mealTemplates = await _db.getMealTemplates();
+    _todayHydration = await _db.getHydration(_dateKeyFor(DateTime.now()));
     _bodyMetrics = await _db.getBodyMetrics();
     _personalRecords = await _db.getPersonalRecords();
     _favorites = await _db.getFavorites();
@@ -152,6 +188,32 @@ class AppState extends ChangeNotifier {
       try {
         _nutritionTargets = NutritionTargets.fromJson(jsonDecode(targetsRaw) as Map<String, dynamic>);
       } catch (_) {}
+    }
+
+    final settingsRaw = await _db.getKV('user_settings');
+    if (settingsRaw != null) {
+      try {
+        _settings = UserSettingsRecord.fromJson(jsonDecode(settingsRaw) as Map<String, dynamic>);
+      } catch (_) {}
+    }
+
+    final favSplitsRaw = await _db.getKV('favorite_split_ids');
+    if (favSplitsRaw != null) {
+      try {
+        final decoded = jsonDecode(favSplitsRaw) as List;
+        _favoriteSplitIds = decoded.map((e) => (e as num).toInt()).toSet();
+      } catch (_) {}
+    }
+
+    final checkInsRaw = await _db.getKV('streak_checkin_dates');
+    if (checkInsRaw != null) {
+      try {
+        final decoded = jsonDecode(checkInsRaw) as List;
+        _streakCheckInDates = decoded.map((e) => e.toString()).toSet();
+      } catch (_) {}
+    }
+    for (final w in _workouts) {
+      _streakCheckInDates.add(_dateKeyFor(w.completedAt));
     }
   }
 
@@ -219,7 +281,9 @@ class AppState extends ChangeNotifier {
       final msg = ChatMessageRecord.fromJson(raw);
       await _db.upsertChatMessage(msg);
       final list = List<ChatMessageRecord>.from(_chatByRoom[msg.room] ?? const []);
-      final idx = list.indexWhere((m) => m.localId == msg.localId || (msg.remoteId != null && m.remoteId == msg.remoteId));
+      final idx = list.indexWhere(
+        (m) => m.localId == msg.localId || (msg.remoteId != null && m.remoteId == msg.remoteId),
+      );
       if (idx >= 0) {
         list[idx] = msg;
       } else {
@@ -232,6 +296,7 @@ class AppState extends ChangeNotifier {
     _socket.onChatDeleted = (raw) async {
       final room = (raw['room'] ?? 'general').toString();
       final msgId = (raw['messageId'] ?? '').toString();
+      await _db.deleteChatMessage(msgId);
       final list = List<ChatMessageRecord>.from(_chatByRoom[room] ?? const []);
       list.removeWhere((m) => m.remoteId == msgId || m.localId == msgId);
       _chatByRoom[room] = list;
@@ -256,7 +321,25 @@ class AppState extends ChangeNotifier {
     _socket.onCommunityPostLiked = (_) => unawaited(loadCommunityPosts());
     _socket.onCommunityPostCommented = (_) => unawaited(loadCommunityPosts());
     _socket.onCommunityPostDeleted = (_) => unawaited(loadCommunityPosts());
+    _socket.onAchievementUnlocked = (_) => unawaited(loadAchievements());
+    _socket.onStreakUpdated = (raw) {
+      if (_currentUser != null && raw['currentStreak'] is num) {
+        _currentUser = _currentUser!.copyWith(
+          currentStreak: (raw['currentStreak'] as num).toInt(),
+          longestStreak: (raw['longestStreak'] as num?)?.toInt() ?? _currentUser!.longestStreak,
+          totalCheckIns: (raw['totalCheckIns'] as num?)?.toInt() ?? _currentUser!.totalCheckIns,
+        );
+        unawaited(_persistCurrentUser());
+        notifyListeners();
+      }
+    };
     _socket.onDataSyncSignal = (_) => unawaited(refreshAndSyncAll());
+  }
+
+  Future<void> _persistCurrentUser() async {
+    if (_currentUser == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('auth_user', jsonEncode(_currentUser!.toJson()));
   }
 
   // ---- THEME ----
@@ -273,9 +356,10 @@ class AppState extends ChangeNotifier {
     _token = null;
     _api.setToken(null);
     _socket.disconnect();
+    await _persistCurrentUser();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('auth_user', jsonEncode(_currentUser!.toJson()));
     await prefs.remove('auth_token');
+    _recomputeOfflineDerivedInsights();
     notifyListeners();
   }
 
@@ -297,7 +381,7 @@ class AppState extends ChangeNotifier {
     _api.setToken(token);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('auth_token', token);
-    await prefs.setString('auth_user', jsonEncode(_currentUser!.toJson()));
+    await _persistCurrentUser();
     _socket.connect(token);
     notifyListeners();
     unawaited(refreshAndSyncAll());
@@ -312,6 +396,265 @@ class AppState extends ChangeNotifier {
     await prefs.remove('auth_token');
     await prefs.remove('auth_user');
     notifyListeners();
+  }
+
+  // ---- PROFILE, ONBOARDING & SETTINGS ----
+  Future<void> updateUserProfile(UserProfile updated) async {
+    _currentUser = updated;
+    await _persistCurrentUser();
+    notifyListeners();
+
+    final payload = {
+      'name': updated.name,
+      'email': updated.email,
+      if (updated.profileImage != null) 'profileImage': updated.profileImage,
+      'currentStreak': updated.currentStreak,
+      'longestStreak': updated.longestStreak,
+    };
+    if (isCloudUser && _isOnline) {
+      try {
+        await _api.updateProfile(payload);
+        await updateUserSettings(_settings);
+      } catch (_) {
+        await _db.enqueueSync('profile', updated.id, payload);
+      }
+    } else if (isCloudUser) {
+      await _db.enqueueSync('profile', updated.id, payload);
+    }
+    _pendingSyncCount = await _db.getSyncQueueCount();
+    notifyListeners();
+  }
+
+  Future<void> updateUserSettings(UserSettingsRecord next) async {
+    _settings = next;
+    await _db.setKV('user_settings', jsonEncode(next.toJson()));
+    notifyListeners();
+
+    if (isCloudUser && _isOnline) {
+      final user = _currentUser;
+      final body = {
+        if (user != null)
+          'profile': {
+            'name': user.name,
+            'email': user.email,
+            'phone': user.phone,
+            'location': user.location,
+          },
+        if (user != null)
+          'fitnessGoals': {
+            'goal': user.goal,
+            'activityLevel': user.activityLevel,
+            'targetWeight': user.targetWeightKg,
+            'weeklyGoal': user.trainingFrequency,
+            'trainingFrequency': user.trainingFrequency,
+            'experienceLevel': user.experienceLevel,
+          },
+        'notifications': {
+          'emailNotifications': next.emailNotifications,
+          'pushNotifications': next.pushNotifications,
+          'workoutReminders': next.workoutReminders,
+          'mealReminders': next.mealReminders,
+          'achievementAlerts': next.achievementAlerts,
+        },
+        'privacy': {'profileVisibility': next.profileVisibility},
+        'preferences': {
+          'theme': isDark ? 'dark' : 'light',
+          'language': next.language,
+          'units': next.units,
+          'timeFormat': next.timeFormat,
+        },
+        'data': {
+          'autoBackup': true,
+          'syncAcrossDevices': next.autoSync,
+        },
+      };
+      unawaited(_api.updateSettings(body).catchError((_) => <String, dynamic>{}));
+    }
+  }
+
+  /// Offline + Online TDEE/Macro computation using Mifflin-St Jeor (exact backend mirror)
+  static ({int bmr, int tdee, NutritionTargets targets, String recommendedSplit}) calculateFitnessPlan({
+    required double weightKg,
+    required double heightCm,
+    required int age,
+    required String gender,
+    required String activityLevel,
+    required String goal,
+    required int trainingFrequency,
+  }) {
+    final gOffset = gender == 'female' ? -161.0 : (gender == 'male' ? 5.0 : -78.0);
+    final bmr = (10 * weightKg + 6.25 * heightCm - 5 * age + gOffset).round();
+    const multMap = {
+      'sedentary': 1.2,
+      'light': 1.375,
+      'moderate': 1.55,
+      'very': 1.725,
+      'extra': 1.9,
+    };
+    final tdee = (bmr * (multMap[activityLevel] ?? 1.55)).round();
+    var targetCal = tdee.toDouble();
+    if (goal == 'deficit') {
+      targetCal = (tdee - 450).clamp(1300, 4800).toDouble();
+    } else if (goal == 'bulk' || goal == 'strength') {
+      targetCal = (tdee + 300).clamp(1500, 5200).toDouble();
+    } else if (goal == 'recomposition') {
+      targetCal = (tdee - 150).clamp(1400, 4800).toDouble();
+    }
+    final protein = (weightKg * (goal == 'deficit' ? 2.1 : 1.9)).roundToDouble();
+    final fat = ((targetCal * 0.27) / 9).roundToDouble();
+    final carbs = ((targetCal - (protein * 4 + fat * 9)) / 4).clamp(60, 700).roundToDouble();
+
+    final split = trainingFrequency >= 6
+        ? 'Push / Pull / Legs (6-Day)'
+        : trainingFrequency >= 4
+            ? 'Upper / Lower Split (4-Day)'
+            : 'Full Body Strength (3-Day)';
+
+    return (
+      bmr: bmr,
+      tdee: tdee,
+      targets: NutritionTargets(
+        calories: targetCal,
+        protein: protein,
+        carbs: carbs,
+        fat: fat,
+        goalType: goal,
+      ),
+      recommendedSplit: split,
+    );
+  }
+
+  Future<void> completeOnboarding({
+    required String goal,
+    required String activityLevel,
+    required String experienceLevel,
+    required int trainingFrequency,
+    required int age,
+    required String gender,
+    required double heightCm,
+    required double currentWeightKg,
+    double? targetWeightKg,
+    double? bodyFatPercentage,
+  }) async {
+    final calc = calculateFitnessPlan(
+      weightKg: currentWeightKg,
+      heightCm: heightCm,
+      age: age,
+      gender: gender,
+      activityLevel: activityLevel,
+      goal: goal,
+      trainingFrequency: trainingFrequency,
+    );
+
+    if (_currentUser != null) {
+      _currentUser = _currentUser!.copyWith(
+        onboardingCompleted: true,
+        goal: goal,
+        activityLevel: activityLevel,
+        experienceLevel: experienceLevel,
+        trainingFrequency: trainingFrequency,
+        age: age,
+        gender: gender,
+        heightCm: heightCm,
+        currentWeightKg: currentWeightKg,
+        targetWeightKg: targetWeightKg,
+        bodyFatPercentage: bodyFatPercentage,
+      );
+      await _persistCurrentUser();
+    }
+
+    await updateNutritionTargets(calc.targets);
+    await logBodyMetric(
+      BodyMetricRecord(
+        localId: 'onb-bm-${DateTime.now().millisecondsSinceEpoch}',
+        weight: currentWeightKg,
+        bodyFatPercentage: bodyFatPercentage,
+        notes: 'Fitness profile setup',
+        date: DateTime.now(),
+      ),
+    );
+
+    final onboardingPayload = {
+      'goal': goal,
+      'activityLevel': activityLevel,
+      'experienceLevel': experienceLevel,
+      'trainingFrequency': trainingFrequency,
+      'fitnessGoals': {
+        'goal': goal,
+        'activityLevel': activityLevel,
+        'experienceLevel': experienceLevel,
+        'trainingFrequency': trainingFrequency,
+        if (targetWeightKg != null) 'targetWeight': targetWeightKg,
+      },
+      'metrics': {
+        'age': age,
+        'gender': gender,
+        'height': heightCm,
+        'currentWeight': currentWeightKg,
+        if (targetWeightKg != null) 'targetWeight': targetWeightKg,
+        if (bodyFatPercentage != null) 'bodyFatPercentage': bodyFatPercentage,
+      },
+    };
+
+    if (isCloudUser && _isOnline) {
+      try {
+        await _api.submitOnboarding(onboardingPayload);
+        await refreshAndSyncAll();
+      } catch (_) {
+        await _db.enqueueSync('onboarding', 'onboarding-profile', onboardingPayload);
+      }
+    } else if (isCloudUser) {
+      await _db.enqueueSync('onboarding', 'onboarding-profile', onboardingPayload);
+    }
+    _pendingSyncCount = await _db.getSyncQueueCount();
+    _recomputeOfflineDerivedInsights();
+    notifyListeners();
+  }
+
+  // ---- STREAK CHECK-IN ----
+  bool get streakCheckedInToday => _streakCheckInDates.contains(_dateKeyFor(DateTime.now()));
+
+  Future<String> checkInStreakDaily() async {
+    final todayKey = _dateKeyFor(DateTime.now());
+    _streakCheckInDates.add(todayKey);
+    await _db.setKV('streak_checkin_dates', jsonEncode(_streakCheckInDates.toList()));
+
+    if (isCloudUser && _isOnline) {
+      try {
+        final res = await _api.checkInStreak();
+        if (_currentUser != null && res['currentStreak'] is num) {
+          _currentUser = _currentUser!.copyWith(
+            currentStreak: (res['currentStreak'] as num).toInt(),
+            longestStreak: (res['longestStreak'] as num?)?.toInt() ?? _currentUser!.longestStreak,
+            totalCheckIns: (res['totalCheckIns'] as num?)?.toInt() ?? _streakCheckInDates.length,
+            lastStreakCheckIn: DateTime.now(),
+          );
+          await _persistCurrentUser();
+        }
+        _recomputeOfflineDerivedInsights();
+        notifyListeners();
+        return (res['message'] ?? 'Daily streak logged!').toString();
+      } catch (_) {
+        await _db.enqueueSync('streak_checkin', todayKey, {'date': DateTime.now().toIso8601String()});
+      }
+    } else if (isCloudUser) {
+      await _db.enqueueSync('streak_checkin', todayKey, {'date': DateTime.now().toIso8601String()});
+    }
+
+    final streak = currentStreakDays;
+    if (_currentUser != null) {
+      _currentUser = _currentUser!.copyWith(
+        currentStreak: streak,
+        longestStreak: streak > _currentUser!.longestStreak ? streak : _currentUser!.longestStreak,
+        totalCheckIns: _streakCheckInDates.length,
+        lastStreakCheckIn: DateTime.now(),
+      );
+      await _persistCurrentUser();
+    }
+    _pendingSyncCount = await _db.getSyncQueueCount();
+    _recomputeOfflineDerivedInsights();
+    notifyListeners();
+    return 'Day $streak Streak Checked In!';
   }
 
   // ---- DASHBOARD STATS COMPUTED LOCALLY (100% OFFLINE CAPABLE) ----
@@ -333,10 +676,19 @@ class AppState extends ChangeNotifier {
   }
 
   int get currentStreakDays {
-    if (_workouts.isEmpty) return 0;
-    final dayKeys = _workouts
-        .map((w) => DateTime(w.completedAt.year, w.completedAt.month, w.completedAt.day))
-        .toSet();
+    final dayKeys = <DateTime>{};
+    for (final w in _workouts) {
+      dayKeys.add(DateTime(w.completedAt.year, w.completedAt.month, w.completedAt.day));
+    }
+    for (final k in _streakCheckInDates) {
+      final parsed = DateTime.tryParse(k);
+      if (parsed != null) {
+        dayKeys.add(DateTime(parsed.year, parsed.month, parsed.day));
+      }
+    }
+    if (dayKeys.isEmpty) {
+      return _currentUser?.currentStreak ?? 0;
+    }
     var cursor = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
     if (!dayKeys.contains(cursor)) {
       cursor = cursor.subtract(const Duration(days: 1));
@@ -346,18 +698,18 @@ class AppState extends ChangeNotifier {
       streak++;
       cursor = cursor.subtract(const Duration(days: 1));
     }
-    return streak;
+    return streak > (_currentUser?.currentStreak ?? 0)
+        ? streak
+        : (_currentUser?.currentStreak ?? streak);
   }
 
   double get totalVolumeAllTime => _workouts.fold(0.0, (s, w) => s + w.totalVolume);
 
-  Map<String, double> get todayNutritionTotals {
-    final now = DateTime.now();
+  Map<String, double> nutritionTotalsForDate(DateTime date) {
     double cal = 0, pro = 0, carb = 0, fat = 0;
     for (final m in _meals) {
-      if (m.consumedAt.year == now.year &&
-          m.consumedAt.month == now.month &&
-          m.consumedAt.day == now.day) {
+      final local = m.consumedAt.toLocal();
+      if (local.year == date.year && local.month == date.month && local.day == date.day) {
         cal += m.calories;
         pro += m.protein;
         carb += m.carbs;
@@ -367,17 +719,76 @@ class AppState extends ChangeNotifier {
     return {'calories': cal, 'protein': pro, 'carbs': carb, 'fat': fat};
   }
 
-  // ---- LOGGING ACTIONS (OFFLINE-FIRST + QUEUE) ----
+  Map<String, double> get todayNutritionTotals => nutritionTotalsForDate(DateTime.now());
+
+  List<MealLogRecord> mealsForDate(DateTime date) => _meals.where((m) {
+        final local = m.consumedAt.toLocal();
+        return local.year == date.year && local.month == date.month && local.day == date.day;
+      }).toList();
+
+  /// Returns latest logged weight/reps summary for an exercise directly from local SQLite history.
+  String? previousPerformanceHint(String exerciseName) {
+    final target = exerciseName.trim().toLowerCase();
+    for (final w in _workouts) {
+      for (final ex in w.exercises) {
+        if (ex.exerciseName.trim().toLowerCase() == target && ex.sets.isNotEmpty) {
+          final best = ex.sets.reduce((a, b) => (a.weight * a.reps) >= (b.weight * b.reps) ? a : b);
+          final wStr = best.weight == best.weight.roundToDouble()
+              ? best.weight.round().toString()
+              : best.weight.toStringAsFixed(1);
+          return 'Last: ${wStr}kg x ${best.reps} (${ex.sets.length} sets)';
+        }
+      }
+    }
+    final pr = _personalRecords[exerciseName];
+    if (pr != null) {
+      final wStr = pr.maxWeight == pr.maxWeight.roundToDouble()
+          ? pr.maxWeight.round().toString()
+          : pr.maxWeight.toStringAsFixed(1);
+      return 'PR: ${wStr}kg x ${pr.maxReps}';
+    }
+    return null;
+  }
+
+  List<({DateTime date, double bestWeight, double volume, int reps})> exerciseHistoryFor(
+    String exerciseName,
+  ) {
+    final target = exerciseName.trim().toLowerCase();
+    final pts = <({DateTime date, double bestWeight, double volume, int reps})>[];
+    for (final w in _workouts.reversed) {
+      for (final ex in w.exercises) {
+        if (ex.exerciseName.trim().toLowerCase() == target && ex.sets.isNotEmpty) {
+          double bestW = 0;
+          int bestR = 0;
+          double vol = 0;
+          for (final s in ex.sets) {
+            vol += s.weight * s.reps;
+            if (s.weight > bestW || (s.weight == bestW && s.reps > bestR)) {
+              bestW = s.weight;
+              bestR = s.reps;
+            }
+          }
+          pts.add((date: w.completedAt, bestWeight: bestW, volume: vol, reps: bestR));
+        }
+      }
+    }
+    return pts;
+  }
+
+  // ---- WORKOUT LOGGING, UPDATING, DELETING ----
   Future<void> logWorkout(WorkoutSessionRecord session) async {
     await _db.upsertWorkout(session);
     _workouts = [session, ..._workouts];
+    _streakCheckInDates.add(_dateKeyFor(session.completedAt));
+    await _db.setKV('streak_checkin_dates', jsonEncode(_streakCheckInDates.toList()));
 
-    // Update PRs locally immediately
     for (final ex in session.exercises) {
       for (final s in ex.sets) {
         if (!s.completed || s.weight <= 0) continue;
         final existing = _personalRecords[ex.exerciseName];
-        if (existing == null || s.weight > existing.maxWeight || (s.weight == existing.maxWeight && s.reps > existing.maxReps)) {
+        if (existing == null ||
+            s.weight > existing.maxWeight ||
+            (s.weight == existing.maxWeight && s.reps > existing.maxReps)) {
           final pr = PersonalRecord(
             exerciseName: ex.exerciseName,
             maxWeight: s.weight,
@@ -394,17 +805,8 @@ class AppState extends ChangeNotifier {
       try {
         final res = await _api.createWorkout(session.toApiPayload());
         final remote = WorkoutSessionRecord.fromJson(Map<String, dynamic>.from((res['workout'] as Map?) ?? {}));
-        await _db.upsertWorkout(WorkoutSessionRecord(
-          localId: session.localId,
+        await _db.upsertWorkout(session.copyWith(
           remoteId: remote.remoteId,
-          title: session.title,
-          category: session.category,
-          muscle: session.muscle,
-          durationMinutes: session.durationMinutes,
-          calories: session.calories,
-          totalVolume: session.totalVolume,
-          exercises: session.exercises,
-          completedAt: session.completedAt,
           synced: true,
         ));
         _workouts = await _db.getWorkouts();
@@ -416,6 +818,41 @@ class AppState extends ChangeNotifier {
     }
 
     _pendingSyncCount = await _db.getSyncQueueCount();
+    _recomputeOfflineDerivedInsights();
+    notifyListeners();
+  }
+
+  Future<void> updateWorkoutSession(WorkoutSessionRecord updated) async {
+    await _db.upsertWorkout(updated);
+    _workouts = await _db.getWorkouts();
+    if (isCloudUser && _isOnline && updated.remoteId != null) {
+      try {
+        await _api.updateWorkout(updated.remoteId!, updated.toApiPayload());
+        await _db.upsertWorkout(updated.copyWith(synced: true));
+        _workouts = await _db.getWorkouts();
+      } catch (_) {}
+    }
+    _recomputeOfflineDerivedInsights();
+    notifyListeners();
+  }
+
+  Future<void> toggleWorkoutVisibility(WorkoutSessionRecord w) async {
+    final next = !w.isPublic;
+    await _db.upsertWorkout(w.copyWith(isPublic: next));
+    _workouts = await _db.getWorkouts();
+    notifyListeners();
+    if (isCloudUser && _isOnline && w.remoteId != null) {
+      unawaited(_api.toggleWorkoutVisibility(w.remoteId!).catchError((_) => next));
+    }
+  }
+
+  Future<void> deleteWorkoutSession(WorkoutSessionRecord w) async {
+    await _db.deleteWorkout(w.localId);
+    _workouts = await _db.getWorkouts();
+    if (isCloudUser && _isOnline && w.remoteId != null) {
+      unawaited(_api.deleteWorkout(w.remoteId!).catchError((_) {}));
+    }
+    _recomputeOfflineDerivedInsights();
     notifyListeners();
   }
 
@@ -435,41 +872,54 @@ class AppState extends ChangeNotifier {
           exerciseName: exercise.name,
           muscle: exercise.muscleGroup,
           category: exercise.type,
-          sets: [ExerciseSetLog(reps: reps, weight: weight, restSeconds: 60)],
+          sets: [ExerciseSetLog(reps: reps, weight: weight, restSeconds: _settings.defaultRestSeconds)],
         ),
       ],
     );
     await logWorkout(session);
   }
 
+  // ---- PLANS & CUSTOM SPLITS ----
   Future<void> savePlan(WorkoutPlanRecord plan) async {
+    final isEdit = plan.remoteId != null && plan.remoteId!.isNotEmpty;
     await _db.upsertPlan(plan);
     _plans = await _db.getPlans();
 
     if (isCloudUser && _isOnline) {
       try {
-        final res = await _api.createPlan(plan.toApiPayload());
+        final res = isEdit
+            ? await _api.updatePlan(plan.remoteId!, plan.toApiPayload())
+            : await _api.createPlan(plan.toApiPayload());
         final remote = WorkoutPlanRecord.fromJson(Map<String, dynamic>.from((res['plan'] as Map?) ?? {}));
-        await _db.upsertPlan(WorkoutPlanRecord(
-          localId: plan.localId,
-          remoteId: remote.remoteId,
-          name: plan.name,
-          description: plan.description,
-          category: plan.category,
-          exercises: plan.exercises,
-          updatedAt: plan.updatedAt,
-          synced: true,
-        ));
+        await _db.upsertPlan(plan.copyWith(remoteId: remote.remoteId ?? plan.remoteId, synced: true));
         _plans = await _db.getPlans();
       } catch (_) {
-        await _db.enqueueSync('plan', plan.localId, plan.toApiPayload());
+        await _db.enqueueSync(isEdit ? 'plan_update' : 'plan', plan.localId, {
+          ...plan.toApiPayload(),
+          if (plan.remoteId != null) '_id': plan.remoteId,
+        });
       }
     } else if (isCloudUser) {
-      await _db.enqueueSync('plan', plan.localId, plan.toApiPayload());
+      await _db.enqueueSync(isEdit ? 'plan_update' : 'plan', plan.localId, {
+        ...plan.toApiPayload(),
+        if (plan.remoteId != null) '_id': plan.remoteId,
+      });
     }
 
     _pendingSyncCount = await _db.getSyncQueueCount();
     notifyListeners();
+  }
+
+  Future<void> duplicatePlan(WorkoutPlanRecord plan) async {
+    final copy = WorkoutPlanRecord(
+      localId: 'plan-copy-${DateTime.now().millisecondsSinceEpoch}',
+      name: '${plan.name} (Copy)',
+      description: plan.description,
+      category: plan.category,
+      exercises: plan.exercises,
+      updatedAt: DateTime.now(),
+    );
+    await savePlan(copy);
   }
 
   Future<void> deletePlan(WorkoutPlanRecord plan) async {
@@ -481,6 +931,71 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> addExerciseToExistingPlan(WorkoutPlanRecord plan, ExerciseItem ex) async {
+    final alreadyExists = plan.exercises.any((e) => e.name.toLowerCase() == ex.name.toLowerCase());
+    if (alreadyExists) return;
+    final nextExercises = [
+      ...plan.exercises,
+      PlanExerciseItem(
+        name: ex.name,
+        sets: 3,
+        reps: '8-12',
+        weight: _personalRecords[ex.name]?.maxWeight ?? 0,
+        rest: _settings.defaultRestSeconds,
+        muscle: ex.muscleGroup,
+      ),
+    ];
+    await savePlan(plan.copyWith(exercises: nextExercises, updatedAt: DateTime.now(), synced: false));
+  }
+
+  Future<void> saveCustomSplit(CustomSplitRecord split) async {
+    await _db.upsertCustomSplit(split);
+    _customSplits = await _db.getCustomSplits();
+    notifyListeners();
+  }
+
+  Future<void> deleteCustomSplit(CustomSplitRecord split) async {
+    await _db.deleteCustomSplit(split.localId);
+    _customSplits = await _db.getCustomSplits();
+    notifyListeners();
+  }
+
+  Future<void> toggleFavoriteSplit(int splitId) async {
+    final next = !_favoriteSplitIds.contains(splitId);
+    if (next) {
+      _favoriteSplitIds.add(splitId);
+    } else {
+      _favoriteSplitIds.remove(splitId);
+    }
+    await _db.setKV('favorite_split_ids', jsonEncode(_favoriteSplitIds.toList()));
+    notifyListeners();
+    if (isCloudUser && _isOnline) {
+      unawaited(_api.toggleFavoriteSplit(splitId, next).catchError((_) {}));
+    }
+  }
+
+  Future<WorkoutPlanRecord> cloneLegendWorkoutToPlan(LegendProfile legend) async {
+    final plan = WorkoutPlanRecord(
+      localId: 'legend-${legend.id}-${DateTime.now().millisecondsSinceEpoch}',
+      name: '${legend.name} Signature Split',
+      description: '${legend.titleTag} (${legend.achievement}) — ${legend.quote}',
+      category: 'Hypertrophy',
+      updatedAt: DateTime.now(),
+      exercises: legend.sampleWorkout
+          .map((e) => PlanExerciseItem(
+                name: e.name,
+                sets: e.sets,
+                reps: e.reps,
+                rest: 90,
+                muscle: e.muscle,
+              ))
+          .toList(),
+    );
+    await savePlan(plan);
+    return plan;
+  }
+
+  // ---- MEALS, TEMPLATES & HYDRATION ----
   Future<void> logMeal(MealLogRecord meal) async {
     await _db.upsertMeal(meal);
     _meals = [meal, ..._meals];
@@ -510,6 +1025,7 @@ class AppState extends ChangeNotifier {
     }
 
     _pendingSyncCount = await _db.getSyncQueueCount();
+    _recomputeOfflineDerivedInsights();
     notifyListeners();
   }
 
@@ -519,6 +1035,53 @@ class AppState extends ChangeNotifier {
     if (isCloudUser && _isOnline && meal.remoteId != null) {
       unawaited(_api.deleteMeal(meal.remoteId!).catchError((_) {}));
     }
+    _recomputeOfflineDerivedInsights();
+    notifyListeners();
+  }
+
+  Future<void> saveMealTemplate(MealTemplateRecord template) async {
+    await _db.upsertMealTemplate(template);
+    _mealTemplates = await _db.getMealTemplates();
+    notifyListeners();
+  }
+
+  Future<void> deleteMealTemplate(MealTemplateRecord template) async {
+    await _db.deleteMealTemplate(template.localId);
+    _mealTemplates = await _db.getMealTemplates();
+    notifyListeners();
+  }
+
+  Future<void> addWaterMl(int deltaMl) async {
+    final key = _dateKeyFor(DateTime.now());
+    final nextAmount = (_todayHydration.amountMl + deltaMl).clamp(0, 12000);
+    _todayHydration = HydrationRecord(
+      dateKey: key,
+      amountMl: nextAmount,
+      targetMl: _todayHydration.targetMl,
+    );
+    await _db.upsertHydration(_todayHydration);
+    notifyListeners();
+  }
+
+  Future<void> setHydrationTargetMl(int targetMl) async {
+    final key = _dateKeyFor(DateTime.now());
+    _todayHydration = HydrationRecord(
+      dateKey: key,
+      amountMl: _todayHydration.amountMl,
+      targetMl: targetMl.clamp(1000, 8000),
+    );
+    await _db.upsertHydration(_todayHydration);
+    notifyListeners();
+  }
+
+  Future<void> resetTodayHydration() async {
+    final key = _dateKeyFor(DateTime.now());
+    _todayHydration = HydrationRecord(
+      dateKey: key,
+      amountMl: 0,
+      targetMl: _todayHydration.targetMl,
+    );
+    await _db.upsertHydration(_todayHydration);
     notifyListeners();
   }
 
@@ -557,6 +1120,7 @@ class AppState extends ChangeNotifier {
     }
 
     _pendingSyncCount = await _db.getSyncQueueCount();
+    _recomputeOfflineDerivedInsights();
     notifyListeners();
   }
 
@@ -569,6 +1133,349 @@ class AppState extends ChangeNotifier {
     }
     notifyListeners();
     await _db.setFavorite(exerciseName, next);
+  }
+
+  // ---- EXERCISE REVIEWS (OFFLINE + ONLINE) ----
+  Future<void> loadExerciseReviews(String exerciseId) async {
+    _reviewsByExercise[exerciseId] = await _db.getReviews(exerciseId);
+    notifyListeners();
+    if (!_isOnline) return;
+    try {
+      final list = await _api.fetchReviews(exerciseId);
+      for (final raw in list) {
+        final rev = ExerciseReviewRecord.fromJson(Map<String, dynamic>.from(raw as Map));
+        await _db.upsertReview(rev);
+      }
+      _reviewsByExercise[exerciseId] = await _db.getReviews(exerciseId);
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> submitExerciseReview(String exerciseId, int rating, String comment) async {
+    final author = _currentUser?.name ?? 'Gym Athlete';
+    final local = ExerciseReviewRecord(
+      localId: 'rev-${DateTime.now().millisecondsSinceEpoch}',
+      exerciseId: exerciseId,
+      author: author,
+      rating: rating.clamp(1, 5),
+      comment: comment.trim(),
+      createdAt: DateTime.now(),
+      pending: !isCloudUser || !_isOnline,
+    );
+    await _db.upsertReview(local);
+    _reviewsByExercise[exerciseId] = await _db.getReviews(exerciseId);
+    notifyListeners();
+
+    if (isCloudUser && _isOnline) {
+      try {
+        await _api.createReview(exerciseId, rating, comment.trim());
+        await loadExerciseReviews(exerciseId);
+      } catch (_) {
+        await _db.enqueueSync('review', local.localId, {
+          'exerciseId': exerciseId,
+          'rating': rating,
+          'comment': comment.trim(),
+        });
+      }
+    } else if (isCloudUser) {
+      await _db.enqueueSync('review', local.localId, {
+        'exerciseId': exerciseId,
+        'rating': rating,
+        'comment': comment.trim(),
+      });
+    }
+    _pendingSyncCount = await _db.getSyncQueueCount();
+    notifyListeners();
+  }
+
+  Future<void> voteReviewHelpful(ExerciseReviewRecord review) async {
+    final updated = ExerciseReviewRecord(
+      localId: review.localId,
+      remoteId: review.remoteId,
+      exerciseId: review.exerciseId,
+      author: review.author,
+      rating: review.rating,
+      comment: review.comment,
+      helpful: review.helpful + 1,
+      createdAt: review.createdAt,
+      pending: review.pending,
+    );
+    await _db.upsertReview(updated);
+    _reviewsByExercise[review.exerciseId] = await _db.getReviews(review.exerciseId);
+    notifyListeners();
+    if (isCloudUser && _isOnline && review.remoteId != null) {
+      unawaited(_api.markReviewHelpful(review.remoteId!).catchError((_) {}));
+    }
+  }
+
+  // ---- ACHIEVEMENTS, WEEKLY PROGRESS REPORT & FITNESS INTELLIGENCE ----
+  void _recomputeOfflineDerivedInsights() {
+    _achievements = _buildLocalAchievements();
+    _weeklyReport = _buildLocalReport('week');
+    _intelligenceData = _buildLocalIntelligence();
+    _todaysSuggestion ??= _buildOfflineTodaySuggestion();
+  }
+
+  List<AchievementRecord> _buildLocalAchievements() {
+    final totalW = _workouts.length;
+    final totalVol = totalVolumeAllTime.round();
+    final streak = currentStreakDays;
+    final totalMeals = _meals.length;
+    final prsCount = _personalRecords.length;
+
+    return [
+      AchievementRecord(
+        id: 'first-workout',
+        title: 'First Rep',
+        description: 'Complete your first logged workout session',
+        category: 'Consistency',
+        tier: 'Bronze',
+        unlocked: totalW >= 1,
+        progress: totalW.clamp(0, 1),
+        target: 1,
+      ),
+      AchievementRecord(
+        id: 'ten-workouts',
+        title: 'Iron Habit',
+        description: 'Complete 10 workout sessions',
+        category: 'Consistency',
+        tier: 'Silver',
+        unlocked: totalW >= 10,
+        progress: totalW.clamp(0, 10),
+        target: 10,
+      ),
+      AchievementRecord(
+        id: 'fifty-workouts',
+        title: 'Gym Regular',
+        description: 'Complete 50 workout sessions',
+        category: 'Consistency',
+        tier: 'Gold',
+        unlocked: totalW >= 50,
+        progress: totalW.clamp(0, 50),
+        target: 50,
+      ),
+      AchievementRecord(
+        id: 'streak-7',
+        title: 'Week Warrior',
+        description: 'Maintain a 7-day active training streak',
+        category: 'Streak',
+        tier: 'Silver',
+        unlocked: streak >= 7,
+        progress: streak.clamp(0, 7),
+        target: 7,
+      ),
+      AchievementRecord(
+        id: 'streak-30',
+        title: 'Unstoppable 30',
+        description: 'Reach a 30-day workout & check-in streak',
+        category: 'Streak',
+        tier: 'Platinum',
+        unlocked: streak >= 30,
+        progress: streak.clamp(0, 30),
+        target: 30,
+      ),
+      AchievementRecord(
+        id: 'volume-10k',
+        title: '10 Ton Club',
+        description: 'Lift 10,000 kg cumulative training volume',
+        category: 'Volume',
+        tier: 'Bronze',
+        unlocked: totalVol >= 10000,
+        progress: totalVol.clamp(0, 10000),
+        target: 10000,
+      ),
+      AchievementRecord(
+        id: 'volume-100k',
+        title: 'Heavy Iron Titan',
+        description: 'Lift 100,000 kg lifetime volume',
+        category: 'Volume',
+        tier: 'Gold',
+        unlocked: totalVol >= 100000,
+        progress: totalVol.clamp(0, 100000),
+        target: 100000,
+      ),
+      AchievementRecord(
+        id: 'pr-hunter',
+        title: 'PR Hunter',
+        description: 'Set personal records across 5 distinct exercises',
+        category: 'Strength',
+        tier: 'Silver',
+        unlocked: prsCount >= 5,
+        progress: prsCount.clamp(0, 5),
+        target: 5,
+      ),
+      AchievementRecord(
+        id: 'fuel-master',
+        title: 'Macro Tracker',
+        description: 'Log 15 meals in the Nutrition Tracker',
+        category: 'Nutrition',
+        tier: 'Bronze',
+        unlocked: totalMeals >= 15,
+        progress: totalMeals.clamp(0, 15),
+        target: 15,
+      ),
+    ];
+  }
+
+  WeeklyProgressReportRecord _buildLocalReport(String range) {
+    final days = range == 'month' ? 30 : 7;
+    final now = DateTime.now();
+    final cutoff = now.subtract(Duration(days: days));
+    final prevCutoff = cutoff.subtract(Duration(days: days));
+
+    final curWorkouts = _workouts.where((w) => w.completedAt.isAfter(cutoff)).toList();
+    final prevWorkouts =
+        _workouts.where((w) => w.completedAt.isAfter(prevCutoff) && !w.completedAt.isAfter(cutoff)).toList();
+    final curMeals = _meals.where((m) => m.consumedAt.isAfter(cutoff)).toList();
+    final prevMeals =
+        _meals.where((m) => m.consumedAt.isAfter(prevCutoff) && !m.consumedAt.isAfter(cutoff)).toList();
+
+    final curVol = curWorkouts.fold<double>(0, (s, w) => s + w.totalVolume);
+    final prevVol = prevWorkouts.fold<double>(0, (s, w) => s + w.totalVolume);
+    final curDur = curWorkouts.fold<int>(0, (s, w) => s + w.durationMinutes);
+    final curCalBurned = curWorkouts.fold<int>(0, (s, w) => s + w.calories);
+    final totalCalIn = curMeals.fold<double>(0, (s, m) => s + m.calories);
+    final totalProIn = curMeals.fold<double>(0, (s, m) => s + m.protein);
+    final prevProIn = prevMeals.fold<double>(0, (s, m) => s + m.protein);
+
+    String pct(double cur, double prev) {
+      if (prev <= 0) return cur > 0 ? '+100%' : '0%';
+      final p = (((cur - prev) / prev) * 100).round();
+      return '${p >= 0 ? '+' : ''}$p%';
+    }
+
+    final exFreq = <String, int>{};
+    final muscleFreq = <String, int>{};
+    for (final w in curWorkouts) {
+      for (final ex in w.exercises) {
+        exFreq[ex.exerciseName] = (exFreq[ex.exerciseName] ?? 0) + 1;
+        final m = ex.muscle.isEmpty ? 'Full Body' : ex.muscle;
+        muscleFreq[m] = (muscleFreq[m] ?? 0) + 1;
+      }
+    }
+    final topEx = exFreq.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    final mTotal = muscleFreq.values.fold<int>(0, (s, v) => s + v);
+    final mDist = mTotal == 0
+        ? <String, int>{}
+        : muscleFreq.map((k, v) => MapEntry(k, ((v / mTotal) * 100).round()));
+
+    final wMetrics = _bodyMetrics.where((b) => b.date.isAfter(cutoff)).toList()
+      ..sort((a, b) => a.date.compareTo(b.date));
+    final wDelta = wMetrics.length >= 2
+        ? double.parse((wMetrics.last.weight - wMetrics.first.weight).toStringAsFixed(1))
+        : 0.0;
+    final diffW = curWorkouts.length - prevWorkouts.length;
+
+    return WeeklyProgressReportRecord(
+      period: days == 30 ? 'Last 30 Days' : 'Last 7 Days',
+      range: range,
+      workoutsCompleted: curWorkouts.length,
+      totalVolume: curVol,
+      totalDuration: curDur,
+      caloriesBurned: curCalBurned,
+      mealsLogged: curMeals.length,
+      avgDailyCalories: (totalCalIn / days).round(),
+      avgDailyProtein: (totalProIn / days).round(),
+      weightChange: wDelta,
+      prsSet: _personalRecords.values.where((p) => p.achievedAt.isAfter(cutoff)).length,
+      streakDays: currentStreakDays,
+      topExercises: topEx.take(3).map((e) => e.key).toList(),
+      muscleDistribution: mDist,
+      deltaWorkouts: '${diffW >= 0 ? '+' : ''}$diffW',
+      deltaVolume: pct(curVol, prevVol),
+      deltaProtein: pct(totalProIn, prevProIn),
+    );
+  }
+
+  Map<String, dynamic> _buildOfflineTodaySuggestion() {
+    if (_plans.isNotEmpty) {
+      final p = _plans.first;
+      return {
+        'title': p.name,
+        'reason': 'Ready offline from your saved workout plans',
+        'estimatedDuration': (p.exercises.length * 10).clamp(25, 90),
+        'exercises': p.exercises.map((e) => e.name).toList(),
+      };
+    }
+    return {
+      'title': 'Push Day Strength',
+      'reason': 'Balanced compound upper-body push session',
+      'estimatedDuration': 45,
+      'exercises': ['Barbell Bench Press', 'Overhead Press', 'Incline Dumbbell Press'],
+    };
+  }
+
+  Map<String, dynamic> _buildLocalIntelligence() {
+    final muscleCounts = <String, int>{};
+    for (final w in _workouts.take(14)) {
+      for (final ex in w.exercises) {
+        final m = ex.muscle.trim().isEmpty ? 'Full Body' : ex.muscle;
+        muscleCounts[m] = (muscleCounts[m] ?? 0) + ex.sets.length;
+      }
+    }
+    final overloadHints = <String>[];
+    for (final pr in _personalRecords.values.take(3)) {
+      final nextW = (pr.maxWeight + 2.5);
+      overloadHints.add('${pr.exerciseName}: aim for ${nextW.toStringAsFixed(1)}kg x ${pr.maxReps} reps');
+    }
+    return {
+      'todayFocus': _todaysSuggestion ?? _buildOfflineTodaySuggestion(),
+      'progressiveOverload': overloadHints,
+      'muscleBalance': muscleCounts,
+      'recoveryTip': _workouts.isEmpty
+          ? 'Log your first session to unlock personalized overload & balance cues.'
+          : (weeklyWorkouts >= 5
+              ? 'High weekly volume detected (${weeklyWorkouts} sessions) — prioritize sleep & hydration today.'
+              : 'Recovery capacity looks strong — push for +1 rep or +2.5kg on compound lifts.'),
+    };
+  }
+
+  Future<void> loadAchievements() async {
+    _achievements = _buildLocalAchievements();
+    if (isCloudUser && _isOnline) {
+      try {
+        final list = await _api.fetchAchievements();
+        if (list.isNotEmpty) {
+          _achievements = list
+              .map((e) => AchievementRecord.fromJson(Map<String, dynamic>.from(e as Map)))
+              .toList();
+        }
+      } catch (_) {}
+    }
+    notifyListeners();
+  }
+
+  Future<WeeklyProgressReportRecord> loadWeeklyReport({String range = 'week'}) async {
+    _weeklyReport = _buildLocalReport(range);
+    if (isCloudUser && _isOnline) {
+      try {
+        final reportMap = await _api.fetchWeeklyReport(range: range);
+        if (reportMap.isNotEmpty) {
+          _weeklyReport = WeeklyProgressReportRecord.fromJson(reportMap);
+        }
+      } catch (_) {}
+    }
+    notifyListeners();
+    return _weeklyReport!;
+  }
+
+  Future<void> loadIntelligence() async {
+    _intelligenceData = _buildLocalIntelligence();
+    if (isCloudUser && _isOnline) {
+      try {
+        final todayRes = await _api.fetchTodaysWorkoutSuggestion();
+        if (todayRes['suggestion'] is Map) {
+          _todaysSuggestion = Map<String, dynamic>.from(todayRes['suggestion'] as Map);
+        }
+      } catch (_) {}
+      try {
+        final rec = await _api.fetchIntelligenceRecommendations();
+        if (rec.isNotEmpty) {
+          _intelligenceData = {..._buildLocalIntelligence(), ...rec};
+        }
+      } catch (_) {}
+    }
+    notifyListeners();
   }
 
   // ---- REAL-TIME CHAT & COMMUNITY ----
@@ -666,6 +1573,17 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  Future<void> deleteOwnChatMessage(ChatMessageRecord msg) async {
+    await _db.deleteChatMessage(msg.localId);
+    final list = List<ChatMessageRecord>.from(_chatByRoom[msg.room] ?? const []);
+    list.removeWhere((m) => m.localId == msg.localId || (msg.remoteId != null && m.remoteId == msg.remoteId));
+    _chatByRoom[msg.room] = list;
+    notifyListeners();
+    if (isCloudUser && _isOnline && msg.remoteId != null) {
+      unawaited(_api.deleteChatMessage(msg.remoteId!).catchError((_) {}));
+    }
+  }
+
   Future<void> loadCommunityPosts() async {
     _communityPosts = await _db.getCommunityPosts();
     notifyListeners();
@@ -689,6 +1607,7 @@ class AppState extends ChangeNotifier {
     final localId = 'post-${DateTime.now().millisecondsSinceEpoch}';
     final localPost = CommunityPostRecord(
       localId: localId,
+      authorId: user.id,
       authorName: user.name,
       category: category,
       content: trimmed,
@@ -714,6 +1633,15 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> deleteCommunityPost(CommunityPostRecord post) async {
+    await _db.deleteCommunityPost(post.localId);
+    _communityPosts = await _db.getCommunityPosts();
+    notifyListeners();
+    if (isCloudUser && _isOnline && post.remoteId != null) {
+      unawaited(_api.deletePost(post.remoteId!).catchError((_) {}));
+    }
+  }
+
   // ---- FLUSH SYNC QUEUE & REFRESH FROM CLOUD ----
   Future<void> refreshAndSyncAll() async {
     if (!isCloudUser || !_isOnline || _isSyncing) return;
@@ -734,6 +1662,12 @@ class AppState extends ChangeNotifier {
             case 'plan':
               await _api.createPlan(payload);
               break;
+            case 'plan_update':
+              final id = payload['_id']?.toString();
+              if (id != null && id.isNotEmpty) {
+                await _api.updatePlan(id, payload);
+              }
+              break;
             case 'meal':
               await _api.createMeal(payload);
               break;
@@ -746,12 +1680,43 @@ class AppState extends ChangeNotifier {
             case 'post':
               await _api.createPost((payload['content'] ?? '').toString(), (payload['category'] ?? 'General').toString());
               break;
+            case 'onboarding':
+              await _api.submitOnboarding(payload);
+              break;
+            case 'profile':
+              await _api.updateProfile(payload);
+              break;
+            case 'streak_checkin':
+              await _api.checkInStreak();
+              break;
+            case 'review':
+              await _api.createReview(
+                (payload['exerciseId'] ?? '').toString(),
+                (payload['rating'] as num?)?.toInt() ?? 5,
+                (payload['comment'] ?? '').toString(),
+              );
+              break;
           }
           await _db.removeSyncItem(rowId);
         } catch (_) {}
       }
 
-      // Refresh remote state cleanly into local SQLite
+      try {
+        final profileMap = await _api.getProfile();
+        if (profileMap.isNotEmpty) {
+          _currentUser = UserProfile.fromJson(profileMap);
+          await _persistCurrentUser();
+        }
+      } catch (_) {}
+
+      try {
+        final targetsMap = await _api.fetchNutritionTargets();
+        if (targetsMap.isNotEmpty) {
+          _nutritionTargets = NutritionTargets.fromJson(targetsMap);
+          await _db.setKV('nutrition_targets', jsonEncode(_nutritionTargets.toJson()));
+        }
+      } catch (_) {}
+
       try {
         final remoteWorkouts = await _api.fetchWorkouts();
         for (final raw in remoteWorkouts) {
@@ -788,9 +1753,20 @@ class AppState extends ChangeNotifier {
         }
       } catch (_) {}
 
+      try {
+        final remoteFavSplits = await _api.fetchFavoriteSplits();
+        if (remoteFavSplits.isNotEmpty) {
+          _favoriteSplitIds.addAll(remoteFavSplits);
+          await _db.setKV('favorite_split_ids', jsonEncode(_favoriteSplitIds.toList()));
+        }
+      } catch (_) {}
+
       await loadChatRoomMessages(_activeChatRoom);
       await loadCommunityPosts();
+      await loadAchievements();
+      await loadIntelligence();
       await _loadFromLocalDb();
+      _recomputeOfflineDerivedInsights();
     } finally {
       _isSyncing = false;
       _pendingSyncCount = await _db.getSyncQueueCount();
@@ -802,6 +1778,7 @@ class AppState extends ChangeNotifier {
     await _db.clearAllUserData();
     await _loadFromLocalDb();
     await _seedStarterPlansIfEmpty();
+    _recomputeOfflineDerivedInsights();
     notifyListeners();
   }
 

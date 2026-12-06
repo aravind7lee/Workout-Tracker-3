@@ -163,6 +163,136 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
     await _sendMessage(state, room, overrideText: msg, type: 'pr');
   }
 
+  Future<void> _shareLastWorkout(AppState state, String room) async {
+    if (state.workouts.isEmpty) {
+      _showSnack('Log a workout first to share your session.');
+      return;
+    }
+    final latest = state.workouts.first;
+    final summary = _formatWorkoutSummary(latest);
+    await _sendMessage(state, room, overrideText: summary, type: 'workout');
+  }
+
+  String _formatWorkoutSummary(WorkoutSessionRecord w) {
+    final volStr = _formatNumber(w.totalVolume);
+    final exList = w.exercises.isEmpty
+        ? 'General session'
+        : w.exercises
+                .take(4)
+                .map((e) => '${e.exerciseName} (${e.sets.length} sets)')
+                .join(', ') +
+            (w.exercises.length > 4 ? ' +${w.exercises.length - 4} more' : '');
+    return '${w.title} • ${w.durationMinutes} min • $volStr kg volume\nExercises: $exList';
+  }
+
+  String _buildWorkoutPostRecap(WorkoutSessionRecord w) {
+    final volStr = _formatNumber(w.totalVolume);
+    final lines = <String>[
+      'Workout Recap: ${w.title}',
+      '${w.durationMinutes} min • $volStr kg volume • ${w.calories} kcal',
+    ];
+    if (w.exercises.isNotEmpty) {
+      final preview = w.exercises.take(5).map((e) {
+        if (e.sets.isEmpty) return '• ${e.exerciseName}';
+        final best = e.sets.reduce(
+          (a, b) => (a.weight * a.reps) >= (b.weight * b.reps) ? a : b,
+        );
+        final bestStr = best.weight > 0
+            ? ' (top ${_formatNumber(best.weight)}kg x ${best.reps})'
+            : '';
+        return '• ${e.exerciseName}: ${e.sets.length} sets$bestStr';
+      }).join('\n');
+      lines.add(preview);
+      if (w.exercises.length > 5) {
+        lines.add('+${w.exercises.length - 5} more exercises');
+      }
+    }
+    return lines.join('\n');
+  }
+
+  void _attachLastWorkoutToPost(AppState state) {
+    if (state.workouts.isEmpty) {
+      _showSnack('Log a workout first to attach a recap.');
+      return;
+    }
+    final latest = state.workouts.first;
+    final recap = _buildWorkoutPostRecap(latest);
+    final existing = _postCtrl.text.trim();
+    var combined = existing.isEmpty ? recap : '$existing\n\n$recap';
+    if (combined.length > 500) {
+      combined = '${combined.substring(0, 497)}...';
+    }
+    setState(() {
+      _postCtrl.text = combined;
+      _postCtrl.selection = TextSelection.collapsed(offset: combined.length);
+    });
+    _showSnack('Attached "${latest.title}" recap to post.');
+  }
+
+  Future<void> _confirmDeleteChatMessage(
+    AppState state,
+    ChatMessageRecord msg,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text(
+          'Delete Message?',
+          style: TextStyle(fontWeight: FontWeight.w900),
+        ),
+        content: Text(
+          'Remove this message from ${_roomLabels[msg.room] ?? '#${msg.room}'}?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: GrindColors.red),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await state.deleteOwnChatMessage(msg);
+    _showSnack('Message deleted.');
+  }
+
+  Future<void> _confirmDeletePost(
+    AppState state,
+    CommunityPostRecord post,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text(
+          'Delete Post?',
+          style: TextStyle(fontWeight: FontWeight.w900),
+        ),
+        content: const Text(
+          'Are you sure you want to remove this community post?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: GrindColors.red),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await state.deleteCommunityPost(post);
+    _showSnack('Post deleted.');
+  }
+
   Future<void> _switchRoom(AppState state, String room) async {
     final previous = state.activeChatRoom;
     if (previous != room && _isCurrentlyTyping) {
@@ -684,7 +814,7 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                   itemBuilder: (context, index) {
                     final msg = messages[index];
                     final isMe = msg.senderId == currentUid;
-                    return _buildChatBubble(context, msg, isMe);
+                    return _buildChatBubble(context, state, msg, isMe);
                   },
                 ),
         ),
@@ -754,6 +884,25 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                         ),
                         onPressed: () => _shareLatestPr(state, room),
                       ),
+                      const SizedBox(width: 8),
+                      ActionChip(
+                        avatar: const Icon(
+                          Icons.fitness_center_rounded,
+                          size: 16,
+                          color: GrindColors.emerald,
+                        ),
+                        label: const Text('Share Last Workout'),
+                        backgroundColor: GrindColors.emerald.withValues(alpha: 0.12),
+                        side: BorderSide(
+                          color: GrindColors.emerald.withValues(alpha: 0.45),
+                        ),
+                        labelStyle: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: GrindColors.emerald,
+                        ),
+                        onPressed: () => _shareLastWorkout(state, room),
+                      ),
                     ],
                   ),
                 ),
@@ -796,69 +945,86 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
     );
   }
 
-  Widget _buildChatBubble(BuildContext context, ChatMessageRecord msg, bool isMe) {
+  Widget _buildChatBubble(
+    BuildContext context,
+    AppState state,
+    ChatMessageRecord msg,
+    bool isMe,
+  ) {
     final isPr = msg.messageType == 'pr';
-    final bubbleBg = isMe
-        ? GrindColors.red
-        : (isPr
-            ? GrindColors.amber.withValues(alpha: 0.14)
-            : _cardColor(context));
+    final isWorkout = msg.messageType == 'workout';
+
+    final Color bubbleBg;
+    final Color? borderColor;
+    if (isMe) {
+      bubbleBg = isWorkout ? const Color(0xFF14532D) : GrindColors.red;
+      borderColor = isWorkout
+          ? GrindColors.emerald.withValues(alpha: 0.55)
+          : (isPr ? GrindColors.amber.withValues(alpha: 0.65) : null);
+    } else if (isPr) {
+      bubbleBg = GrindColors.amber.withValues(alpha: 0.14);
+      borderColor = GrindColors.amber.withValues(alpha: 0.5);
+    } else if (isWorkout) {
+      bubbleBg = GrindColors.emerald.withValues(alpha: 0.12);
+      borderColor = GrindColors.emerald.withValues(alpha: 0.5);
+    } else {
+      bubbleBg = _cardColor(context);
+      borderColor = _borderColor(context);
+    }
+
     final textColor = isMe ? Colors.white : Theme.of(context).colorScheme.onSurface;
     final subColor = isMe ? Colors.white.withValues(alpha: 0.8) : _mutedColor(context);
 
-    return Align(
-      alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.of(context).size.width * 0.78,
+    final bubbleContent = Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+      decoration: BoxDecoration(
+        color: bubbleBg,
+        borderRadius: BorderRadius.only(
+          topLeft: const Radius.circular(16),
+          topRight: const Radius.circular(16),
+          bottomLeft: Radius.circular(isMe ? 16 : 4),
+          bottomRight: Radius.circular(isMe ? 4 : 16),
         ),
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 10),
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
-          decoration: BoxDecoration(
-            color: bubbleBg,
-            borderRadius: BorderRadius.only(
-              topLeft: const Radius.circular(16),
-              topRight: const Radius.circular(16),
-              bottomLeft: Radius.circular(isMe ? 16 : 4),
-              bottomRight: Radius.circular(isMe ? 4 : 16),
-            ),
-            border: isMe
-                ? null
-                : Border.all(
-                    color: isPr
-                        ? GrindColors.amber.withValues(alpha: 0.5)
-                        : _borderColor(context),
-                  ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        border: borderColor != null ? Border.all(color: borderColor) : null,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      msg.senderName,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: isMe ? Colors.white.withValues(alpha: 0.92) : GrindColors.red,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
+              Flexible(
+                child: Text(
+                  msg.senderName,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: isMe ? Colors.white.withValues(alpha: 0.92) : GrindColors.red,
                   ),
-                  if (isPr) ...[
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                      decoration: BoxDecoration(
-                        color: isMe
-                            ? Colors.white.withValues(alpha: 0.2)
-                            : GrindColors.amber.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(99),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (isPr) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: isMe
+                        ? Colors.white.withValues(alpha: 0.2)
+                        : GrindColors.amber.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.emoji_events_rounded,
+                        size: 10,
+                        color: isMe ? Colors.white : GrindColors.amber,
                       ),
-                      child: Text(
+                      const SizedBox(width: 3),
+                      Text(
                         'PR',
                         style: TextStyle(
                           fontSize: 10,
@@ -866,36 +1032,121 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                           color: isMe ? Colors.white : GrindColors.amber,
                         ),
                       ),
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                msg.message,
-                style: TextStyle(fontSize: 14, color: textColor, height: 1.32),
-              ),
-              const SizedBox(height: 5),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    _formatClock(msg.createdAt),
-                    style: TextStyle(fontSize: 10, color: subColor),
+                    ],
                   ),
-                  if (msg.pending) ...[
-                    const SizedBox(width: 5),
-                    Icon(
-                      Icons.schedule_rounded,
-                      size: 12,
-                      color: isMe ? Colors.white.withValues(alpha: 0.85) : GrindColors.amber,
-                    ),
-                  ],
-                ],
-              ),
+                ),
+              ] else if (isWorkout) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: isMe
+                        ? GrindColors.emerald.withValues(alpha: 0.28)
+                        : GrindColors.emerald.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.fitness_center_rounded,
+                        size: 10,
+                        color: isMe ? Colors.white : GrindColors.emerald,
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        'WORKOUT',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                          color: isMe ? Colors.white : GrindColors.emerald,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
+          const SizedBox(height: 5),
+          if (isWorkout)
+            Container(
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                color: isMe
+                    ? Colors.black.withValues(alpha: 0.18)
+                    : GrindColors.emerald.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: isMe
+                      ? Colors.white.withValues(alpha: 0.16)
+                      : GrindColors.emerald.withValues(alpha: 0.28),
+                ),
+              ),
+              child: Text(
+                msg.message,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: textColor,
+                  height: 1.35,
+                ),
+              ),
+            )
+          else
+            Text(
+              msg.message,
+              style: TextStyle(fontSize: 14, color: textColor, height: 1.32),
+            ),
+          const SizedBox(height: 5),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _formatClock(msg.createdAt),
+                style: TextStyle(fontSize: 10, color: subColor),
+              ),
+              if (msg.pending) ...[
+                const SizedBox(width: 5),
+                Icon(
+                  Icons.schedule_rounded,
+                  size: 12,
+                  color: isMe ? Colors.white.withValues(alpha: 0.85) : GrindColors.amber,
+                ),
+              ],
+              if (isMe) ...[
+                const SizedBox(width: 8),
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => _confirmDeleteChatMessage(state, msg),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+                    child: Icon(
+                      Icons.delete_outline_rounded,
+                      size: 14,
+                      color: Colors.white.withValues(alpha: 0.85),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+
+    return Align(
+      alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: MediaQuery.of(context).size.width * 0.78,
         ),
+        child: isMe
+            ? GestureDetector(
+                onLongPress: () => _confirmDeleteChatMessage(state, msg),
+                child: bubbleContent,
+              )
+            : bubbleContent,
       ),
     );
   }
@@ -921,13 +1172,54 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'CREATE POST',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 0.8,
-                    ),
+                  Row(
+                    children: [
+                      const Text(
+                        'CREATE POST',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.8,
+                        ),
+                      ),
+                      const Spacer(),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(999),
+                        onTap: () => _attachLastWorkoutToPost(state),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: GrindColors.emerald.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: GrindColors.emerald.withValues(alpha: 0.5),
+                            ),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.fitness_center_rounded,
+                                size: 13,
+                                color: GrindColors.emerald,
+                              ),
+                              SizedBox(width: 5),
+                              Text(
+                                'Attach Last Workout',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: GrindColors.emerald,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 10),
                   TextField(
@@ -1073,6 +1365,10 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
     final initial = post.authorName.trim().isNotEmpty
         ? post.authorName.trim()[0].toUpperCase()
         : 'G';
+    final currentUser = state.currentUser;
+    final isOwnPost = currentUser != null &&
+        ((post.authorId.isNotEmpty && post.authorId == currentUser.id) ||
+            post.authorName == currentUser.name);
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -1226,6 +1522,19 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                     ),
                   ),
                 ),
+                if (isOwnPost) ...[
+                  const Spacer(),
+                  IconButton(
+                    tooltip: 'Delete post',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => _confirmDeletePost(state, post),
+                    icon: Icon(
+                      Icons.delete_outline_rounded,
+                      size: 19,
+                      color: _mutedColor(context),
+                    ),
+                  ),
+                ],
               ],
             ),
           ],

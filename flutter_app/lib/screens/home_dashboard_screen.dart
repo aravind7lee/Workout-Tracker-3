@@ -3,6 +3,12 @@ import 'package:provider/provider.dart';
 import '../models/app_models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import 'explore_extras_screens.dart';
+import 'fitness_hub_screens.dart';
+import 'library_screen.dart';
+import 'onboarding_screen.dart';
+import 'profile_settings_screen.dart';
+import 'workouts_history_details_screen.dart';
 
 class HomeDashboardScreen extends StatelessWidget {
   final void Function(int tabIndex) onNavigateTab;
@@ -120,6 +126,11 @@ class HomeDashboardScreen extends StatelessWidget {
     final recentWorkouts = state.workouts.take(6).toList();
     final nutrition = state.todayNutritionTotals;
     final targets = state.nutritionTargets;
+    final showOnboardingBanner = state.currentUser?.onboardingCompleted != true;
+
+    void pushScreen(Widget screen) {
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+    }
 
     return RefreshIndicator(
       color: GrindColors.red,
@@ -138,21 +149,35 @@ class HomeDashboardScreen extends StatelessWidget {
             userName: userName,
             isDark: isDark,
           ),
+          if (showOnboardingBanner) ...[
+            const SizedBox(height: 14),
+            _buildOnboardingBanner(context, () => pushScreen(const OnboardingScreen())),
+          ],
+          const SizedBox(height: 14),
+          _buildTodayFocusAndStreakCard(
+            context: context,
+            state: state,
+            borderColor: borderColor,
+            textColor: textColor,
+            mutedColor: mutedColor,
+            onOpenStreak: () => pushScreen(const StreakHistoryScreen()),
+          ),
           const SizedBox(height: 18),
           _buildStatsGrid(state, textColor, mutedColor),
           const SizedBox(height: 22),
           _SectionHeader(
-            title: 'Quick Actions',
-            subtitle: 'Jump right into training or tracking',
+            title: 'Quick Actions & Explorer',
+            subtitle: 'Training, reports, legends, settings & support',
             textColor: textColor,
             mutedColor: mutedColor,
           ),
           const SizedBox(height: 12),
-          _buildQuickActionsRow(textColor, borderColor, cardColor),
+          _buildQuickActionsRow(context, textColor, borderColor, cardColor, pushScreen),
           const SizedBox(height: 22),
           _SectionHeader(
-            title: "Today's Nutrition",
-            subtitle: 'Calories & protein vs daily target',
+            title: "Today's Nutrition & Hydration",
+            subtitle:
+                '${state.todayHydration.amountMl} / ${state.todayHydration.targetMl} ml water',
             textColor: textColor,
             mutedColor: mutedColor,
             trailing: TextButton(
@@ -178,9 +203,9 @@ class HomeDashboardScreen extends StatelessWidget {
             textColor: textColor,
             mutedColor: mutedColor,
             trailing: TextButton(
-              onPressed: onOpenAnalytics,
+              onPressed: () => pushScreen(const WorkoutsHistoryScreen()),
               child: const Text(
-                'Analytics',
+                'View All',
                 style: TextStyle(color: GrindColors.red, fontWeight: FontWeight.w700),
               ),
             ),
@@ -192,11 +217,15 @@ class HomeDashboardScreen extends StatelessWidget {
             ...recentWorkouts.map(
               (w) => Padding(
                 padding: const EdgeInsets.only(bottom: 10),
-                child: _WorkoutHistoryCard(
-                  workout: w,
-                  formattedDate: _formatWorkoutDate(w.completedAt),
-                  textColor: textColor,
-                  mutedColor: mutedColor,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(18),
+                  onTap: () => pushScreen(WorkoutDetailsScreen(workoutLocalId: w.localId)),
+                  child: _WorkoutHistoryCard(
+                    workout: w,
+                    formattedDate: _formatWorkoutDate(w.completedAt),
+                    textColor: textColor,
+                    mutedColor: mutedColor,
+                  ),
                 ),
               ),
             ),
@@ -408,10 +437,193 @@ class HomeDashboardScreen extends StatelessWidget {
     );
   }
 
+  Widget _buildOnboardingBanner(BuildContext context, VoidCallback onOpenSetup) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            GrindColors.red.withValues(alpha: 0.22),
+            GrindColors.amber.withValues(alpha: 0.14),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: GrindColors.red.withValues(alpha: 0.45)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: GrindColors.red.withValues(alpha: 0.2),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(Icons.auto_awesome_rounded, color: GrindColors.red, size: 22),
+          ),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Complete Fitness Profile Setup',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
+                ),
+                SizedBox(height: 2),
+                Text(
+                  'Calculate personalized TDEE, macros & recommended split.',
+                  style: TextStyle(fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton(
+            onPressed: onOpenSetup,
+            style: FilledButton.styleFrom(
+              backgroundColor: GrindColors.red,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            child: const Text('Setup', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTodayFocusAndStreakCard({
+    required BuildContext context,
+    required AppState state,
+    required Color borderColor,
+    required Color textColor,
+    required Color mutedColor,
+    required VoidCallback onOpenStreak,
+  }) {
+    final intelFocus = state.intelligenceData?['todayFocus'];
+    final focusMap = intelFocus is Map
+        ? Map<String, dynamic>.from(intelFocus)
+        : (state.todaysSuggestion ?? <String, dynamic>{});
+    final title = (focusMap['title'] ?? 'Recommended Training Focus').toString();
+    final reason = (focusMap['reason'] ?? 'Ready offline from your training history').toString();
+    final checkedToday = state.streakCheckedInToday;
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: GrindColors.blue.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: const Text(
+                    "TODAY'S FOCUS",
+                    style: TextStyle(
+                      color: GrindColors.blue,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: onOpenStreak,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: (checkedToday ? GrindColors.emerald : GrindColors.amber)
+                          .withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: (checkedToday ? GrindColors.emerald : GrindColors.amber)
+                            .withValues(alpha: 0.45),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.local_fire_department_rounded,
+                          size: 14,
+                          color: checkedToday ? GrindColors.emerald : GrindColors.amber,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          checkedToday
+                              ? '${state.currentStreakDays}d Checked In'
+                              : 'Check In (${state.currentStreakDays}d)',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: checkedToday ? GrindColors.emerald : GrindColors.amber,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              title,
+              style: TextStyle(color: textColor, fontSize: 15.5, fontWeight: FontWeight.w900),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              reason,
+              style: TextStyle(color: mutedColor, fontSize: 12),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: () => onNavigateTab(2),
+                  icon: const Icon(Icons.play_arrow_rounded, size: 17),
+                  label: const Text('Train Now', style: TextStyle(fontWeight: FontWeight.w800)),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: GrindColors.red.withValues(alpha: 0.14),
+                    foregroundColor: GrindColors.red,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                if (!checkedToday)
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final msg = await state.checkInStreakDaily();
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+                      }
+                    },
+                    icon: const Icon(Icons.check_circle_outline_rounded, size: 16),
+                    label: const Text('Check In', style: TextStyle(fontWeight: FontWeight.w700)),
+                    style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildQuickActionsRow(
+    BuildContext context,
     Color textColor,
     Color borderColor,
     Color cardColor,
+    void Function(Widget screen) pushScreen,
   ) {
     final actions = <({String label, IconData icon, Color accent, VoidCallback onTap})>[
       (
@@ -427,22 +639,67 @@ class HomeDashboardScreen extends StatelessWidget {
         onTap: () => onNavigateTab(1),
       ),
       (
-        label: 'Live Chats',
-        icon: Icons.forum_rounded,
-        accent: GrindColors.emerald,
-        onTap: () => onNavigateTab(4),
-      ),
-      (
-        label: 'Nutrition',
-        icon: Icons.restaurant_rounded,
-        accent: GrindColors.amber,
-        onTap: () => onNavigateTab(3),
-      ),
-      (
         label: 'Plans & Splits',
         icon: Icons.calendar_view_week_rounded,
         accent: GrindColors.red,
         onTap: onOpenPlans,
+      ),
+      (
+        label: 'Workout History',
+        icon: Icons.history_rounded,
+        accent: GrindColors.emerald,
+        onTap: () => pushScreen(const WorkoutsHistoryScreen()),
+      ),
+      (
+        label: 'Progress Report',
+        icon: Icons.assessment_rounded,
+        accent: GrindColors.blue,
+        onTap: () => pushScreen(const ProgressReportScreen()),
+      ),
+      (
+        label: 'Achievements',
+        icon: Icons.military_tech_rounded,
+        accent: GrindColors.amber,
+        onTap: () => pushScreen(const AchievementsScreen()),
+      ),
+      (
+        label: 'Streak History',
+        icon: Icons.local_fire_department_rounded,
+        accent: GrindColors.amber,
+        onTap: () => pushScreen(const StreakHistoryScreen()),
+      ),
+      (
+        label: 'Legends & Champs',
+        icon: Icons.emoji_events_rounded,
+        accent: GrindColors.red,
+        onTap: () => pushScreen(const LegendsScreen()),
+      ),
+      (
+        label: 'Global Search',
+        icon: Icons.search_rounded,
+        accent: GrindColors.emerald,
+        onTap: () => pushScreen(
+          GlobalSearchScreen(
+            onSelectExercise: (ex) => pushScreen(ExerciseDetailScreen(exercise: ex)),
+            onSelectWorkout: (w) => pushScreen(WorkoutDetailsScreen(workoutLocalId: w.localId)),
+            onOpenPlans: onOpenPlans,
+            onOpenLegends: () => pushScreen(const LegendsScreen()),
+          ),
+        ),
+      ),
+      (
+        label: 'Profile & Settings',
+        icon: Icons.settings_rounded,
+        accent: GrindColors.blue,
+        onTap: () => pushScreen(
+          AppSettingsScreen(onOpenOnboarding: () => pushScreen(const OnboardingScreen())),
+        ),
+      ),
+      (
+        label: 'Support & Guide',
+        icon: Icons.support_agent_rounded,
+        accent: GrindColors.emerald,
+        onTap: () => pushScreen(const ContactSupportScreen()),
       ),
       (
         label: 'Analytics & PRs',
