@@ -1,12 +1,15 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 class ApiService {
   ApiService._();
   static final ApiService instance = ApiService._();
 
-  static const String baseUrl = 'https://workout-tracker-backend-wga7.onrender.com/api';
-  static const String socketUrl = 'https://workout-tracker-backend-wga7.onrender.com';
+  static const String baseUrl =
+      'https://workout-tracker-backend-wga7.onrender.com/api';
+  static const String socketUrl =
+      'https://workout-tracker-backend-wga7.onrender.com';
 
   String? _token;
   void Function(String newToken)? onTokenRefreshed;
@@ -20,7 +23,8 @@ class ApiService {
   Map<String, String> _headers() => {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
-        if (_token != null && _token!.isNotEmpty) 'Authorization': 'Bearer $_token',
+        if (_token != null && _token!.isNotEmpty)
+          'Authorization': 'Bearer $_token',
       };
 
   Future<dynamic> _request(
@@ -38,21 +42,33 @@ class ApiService {
         break;
       case 'POST':
         res = await http
-            .post(uri, headers: _headers(), body: body != null ? jsonEncode(body) : null)
+            .post(uri,
+                headers: _headers(),
+                body: body != null ? jsonEncode(body) : null)
             .timeout(timeout);
         break;
       case 'PUT':
         res = await http
-            .put(uri, headers: _headers(), body: body != null ? jsonEncode(body) : null)
+            .put(uri,
+                headers: _headers(),
+                body: body != null ? jsonEncode(body) : null)
             .timeout(timeout);
         break;
       case 'PATCH':
         res = await http
-            .patch(uri, headers: _headers(), body: body != null ? jsonEncode(body) : null)
+            .patch(uri,
+                headers: _headers(),
+                body: body != null ? jsonEncode(body) : null)
             .timeout(timeout);
         break;
       case 'DELETE':
-        res = await http.delete(uri, headers: _headers()).timeout(timeout);
+        res = await http
+            .delete(
+              uri,
+              headers: _headers(),
+              body: body != null ? jsonEncode(body) : null,
+            )
+            .timeout(timeout);
         break;
       default:
         throw UnsupportedError('Unsupported method $method');
@@ -68,18 +84,23 @@ class ApiService {
     if (res.statusCode >= 200 && res.statusCode < 300) {
       return decoded;
     }
-    final msg = decoded is Map ? (decoded['message'] ?? 'Request failed (${res.statusCode})') : 'Request failed';
+    final msg = decoded is Map
+        ? (decoded['message'] ?? 'Request failed (${res.statusCode})')
+        : 'Request failed';
     throw Exception(msg.toString());
   }
 
   // ---- AUTH ----
   Future<Map<String, dynamic>> login(String email, String password) async {
-    final res = await _request('POST', '/auth/login', body: {'email': email, 'password': password});
+    final res = await _request('POST', '/auth/login',
+        body: {'email': email, 'password': password});
     return Map<String, dynamic>.from(res as Map);
   }
 
-  Future<Map<String, dynamic>> register(String name, String email, String password) async {
-    final res = await _request('POST', '/auth/register', body: {'name': name, 'email': email, 'password': password});
+  Future<Map<String, dynamic>> register(
+      String name, String email, String password) async {
+    final res = await _request('POST', '/auth/register',
+        body: {'name': name, 'email': email, 'password': password});
     return Map<String, dynamic>.from(res as Map);
   }
 
@@ -89,9 +110,47 @@ class ApiService {
     return Map<String, dynamic>.from(res as Map);
   }
 
-  Future<Map<String, dynamic>> updateProfile(Map<String, dynamic> payload) async {
+  Future<Map<String, dynamic>> updateProfile(
+      Map<String, dynamic> payload) async {
     final res = await _request('PUT', '/users/profile', body: payload);
     return Map<String, dynamic>.from(res as Map);
+  }
+
+  Future<String> uploadImageToCloudinary(Uint8List bytes,
+      {String filename = 'profile.png'}) async {
+    final req = http.MultipartRequest(
+      'POST',
+      Uri.parse('https://api.cloudinary.com/v1_1/dtqahgnzn/image/upload'),
+    )
+      ..fields['upload_preset'] = 'workout_tracker'
+      ..fields['folder'] = 'profile_pictures'
+      ..files
+          .add(http.MultipartFile.fromBytes('file', bytes, filename: filename));
+
+    final streamed = await req.send().timeout(const Duration(seconds: 25));
+    final bodyText = await streamed.stream.bytesToString();
+    final decoded = jsonDecode(bodyText) as Map<String, dynamic>;
+    if (streamed.statusCode < 200 || streamed.statusCode >= 300) {
+      throw Exception(
+          (decoded['error']?['message'] ?? 'Cloudinary upload failed')
+              .toString());
+    }
+    final url = (decoded['secure_url'] ?? decoded['url'] ?? '').toString();
+    if (url.isEmpty) throw Exception('No URL returned from Cloudinary');
+    return url;
+  }
+
+  Future<Map<String, dynamic>> updateProfilePicture(String profileImage) async {
+    final res = await _request('PUT', '/users/profile-picture',
+        body: {'profileImage': profileImage});
+    return Map<String, dynamic>.from(res as Map);
+  }
+
+  Future<List<dynamic>> fetchUserActivity() async {
+    final res = await _request('GET', '/users/activity');
+    if (res is List) return res;
+    if (res is Map && res['activity'] is List) return res['activity'] as List;
+    return [];
   }
 
   Future<Map<String, dynamic>> getSettings() async {
@@ -99,18 +158,22 @@ class ApiService {
     return Map<String, dynamic>.from(res as Map);
   }
 
-  Future<Map<String, dynamic>> updateSettings(Map<String, dynamic> payload) async {
+  Future<Map<String, dynamic>> updateSettings(
+      Map<String, dynamic> payload) async {
     final res = await _request('PUT', '/users/settings', body: payload);
     return Map<String, dynamic>.from(res as Map);
   }
 
-  Future<Map<String, dynamic>> submitOnboarding(Map<String, dynamic> payload) async {
+  Future<Map<String, dynamic>> submitOnboarding(
+      Map<String, dynamic> payload) async {
     final res = await _request('POST', '/users/onboarding', body: payload);
     return Map<String, dynamic>.from(res as Map);
   }
 
-  Future<Map<String, dynamic>> recalculateTdee(Map<String, dynamic> payload) async {
-    final res = await _request('POST', '/users/recalculate-tdee', body: payload);
+  Future<Map<String, dynamic>> recalculateTdee(
+      Map<String, dynamic> payload) async {
+    final res =
+        await _request('POST', '/users/recalculate-tdee', body: payload);
     return Map<String, dynamic>.from(res as Map);
   }
 
@@ -139,12 +202,14 @@ class ApiService {
     return (res['workouts'] as List?) ?? [];
   }
 
-  Future<Map<String, dynamic>> createWorkout(Map<String, dynamic> payload) async {
+  Future<Map<String, dynamic>> createWorkout(
+      Map<String, dynamic> payload) async {
     final res = await _request('POST', '/workouts', body: payload);
     return Map<String, dynamic>.from(res as Map);
   }
 
-  Future<Map<String, dynamic>> updateWorkout(String id, Map<String, dynamic> payload) async {
+  Future<Map<String, dynamic>> updateWorkout(
+      String id, Map<String, dynamic> payload) async {
     final res = await _request('PUT', '/workouts/$id', body: payload);
     return Map<String, dynamic>.from(res as Map);
   }
@@ -163,15 +228,18 @@ class ApiService {
     return (res['prs'] as List?) ?? [];
   }
 
-  Future<Map<String, dynamic>> fetchPreviousPerformance(String exerciseName) async {
+  Future<Map<String, dynamic>> fetchPreviousPerformance(
+      String exerciseName) async {
     final encoded = Uri.encodeComponent(exerciseName);
-    final res = await _request('GET', '/workouts/previous-performance/$encoded');
+    final res =
+        await _request('GET', '/workouts/previous-performance/$encoded');
     return Map<String, dynamic>.from(res as Map);
   }
 
   Future<List<dynamic>> fetchExerciseProgression(String exerciseName) async {
     final encoded = Uri.encodeComponent(exerciseName);
-    final res = await _request('GET', '/analytics/exercise-progression/$encoded');
+    final res =
+        await _request('GET', '/analytics/exercise-progression/$encoded');
     return (res['data'] as List?) ?? [];
   }
 
@@ -186,7 +254,8 @@ class ApiService {
     return Map<String, dynamic>.from(res as Map);
   }
 
-  Future<Map<String, dynamic>> updatePlan(String id, Map<String, dynamic> payload) async {
+  Future<Map<String, dynamic>> updatePlan(
+      String id, Map<String, dynamic> payload) async {
     final res = await _request('PUT', '/plans/$id', body: payload);
     return Map<String, dynamic>.from(res as Map);
   }
@@ -207,13 +276,18 @@ class ApiService {
 
   Future<List<int>> fetchFavoriteSplits() async {
     final res = await _request('GET', '/users/favorites/splits');
-    final raw = (res['favoriteSplits'] as List?) ?? (res['favorites'] as List?) ?? [];
-    return raw.map((e) => (e as num?)?.toInt() ?? 0).where((v) => v > 0).toList();
+    final raw =
+        (res['favoriteSplits'] as List?) ?? (res['favorites'] as List?) ?? [];
+    return raw
+        .map((e) => (e as num?)?.toInt() ?? 0)
+        .where((v) => v > 0)
+        .toList();
   }
 
   Future<void> toggleFavoriteSplit(int splitId, bool isFavorite) async {
     if (isFavorite) {
-      await _request('POST', '/workout-splits/favorite', body: {'splitId': splitId});
+      await _request('POST', '/workout-splits/favorite',
+          body: {'splitId': splitId});
     } else {
       await _request('DELETE', '/workout-splits/favorite/$splitId');
     }
@@ -249,13 +323,20 @@ class ApiService {
     return (res['foods'] as List?) ?? (res['data'] as List?) ?? [];
   }
 
+  Future<Map<String, dynamic>> lookupFoodNutrition(String query) async {
+    final res =
+        await _request('POST', '/nutrition/lookup', body: {'query': query});
+    return Map<String, dynamic>.from((res['data'] as Map?) ?? res as Map);
+  }
+
   // ---- BODY METRICS ----
   Future<List<dynamic>> fetchBodyMetrics() async {
     final res = await _request('GET', '/body-metrics?limit=50');
     return (res['metrics'] as List?) ?? [];
   }
 
-  Future<Map<String, dynamic>> createBodyMetric(Map<String, dynamic> payload) async {
+  Future<Map<String, dynamic>> createBodyMetric(
+      Map<String, dynamic> payload) async {
     final res = await _request('POST', '/body-metrics', body: payload);
     return Map<String, dynamic>.from(res as Map);
   }
@@ -266,7 +347,8 @@ class ApiService {
     return (res['achievements'] as List?) ?? [];
   }
 
-  Future<Map<String, dynamic>> fetchWeeklyReport({String range = 'week'}) async {
+  Future<Map<String, dynamic>> fetchWeeklyReport(
+      {String range = 'week'}) async {
     final res = await _request('GET', '/analytics/weekly-report?range=$range');
     return Map<String, dynamic>.from((res['report'] as Map?) ?? {});
   }
@@ -283,7 +365,8 @@ class ApiService {
     return (res['data'] as List?) ?? [];
   }
 
-  Future<Map<String, dynamic>> createReview(String exerciseId, int rating, String comment) async {
+  Future<Map<String, dynamic>> createReview(
+      String exerciseId, int rating, String comment) async {
     final res = await _request('POST', '/reviews', body: {
       'exerciseId': exerciseId,
       'rating': rating,
@@ -297,12 +380,37 @@ class ApiService {
   }
 
   // ---- REAL-TIME CHAT & COMMUNITY ----
-  Future<List<dynamic>> fetchChatMessages(String room) async {
-    final res = await _request('GET', '/chat/messages?room=$room&limit=60');
-    return (res['messages'] as List?) ?? [];
+  Future<Map<String, dynamic>> fetchChatRooms() async {
+    final res = await _request('GET', '/chat/rooms');
+    return Map<String, dynamic>.from(res as Map);
   }
 
-  Future<Map<String, dynamic>> sendChatMessageRest(Map<String, dynamic> payload) async {
+  Future<Map<String, dynamic>> fetchChatMessagesPage(
+    String room, {
+    String? before,
+    int limit = 50,
+  }) async {
+    final params = <String, String>{
+      'room': room,
+      'limit': '$limit',
+      if (before != null && before.isNotEmpty) 'before': before,
+    };
+    final query = Uri(queryParameters: params).query;
+    final res = await _request('GET', '/chat/messages?$query');
+    final map = Map<String, dynamic>.from(res as Map);
+    return {
+      'messages': (map['messages'] as List?) ?? [],
+      'hasMore': map['hasMore'] == true,
+    };
+  }
+
+  Future<List<dynamic>> fetchChatMessages(String room) async {
+    final page = await fetchChatMessagesPage(room);
+    return (page['messages'] as List?) ?? [];
+  }
+
+  Future<Map<String, dynamic>> sendChatMessageRest(
+      Map<String, dynamic> payload) async {
     final res = await _request('POST', '/chat/messages', body: payload);
     return Map<String, dynamic>.from(res as Map);
   }
@@ -311,13 +419,51 @@ class ApiService {
     await _request('DELETE', '/chat/messages/$id');
   }
 
+  // ---- CARDIO & STEP TRACKING ----
+  Future<Map<String, dynamic>?> fetchCardioSummary({int days = 14}) async {
+    try {
+      final res = await _request('GET', '/cardio/summary?days=$days');
+      return Map<String, dynamic>.from(res as Map);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<Map<String, dynamic>?> upsertDailySteps(
+      Map<String, dynamic> payload) async {
+    try {
+      final res = await _request('POST', '/cardio/steps', body: payload);
+      return Map<String, dynamic>.from(res as Map);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<Map<String, dynamic>?> createCardioSession(
+      Map<String, dynamic> payload) async {
+    try {
+      final res = await _request('POST', '/cardio/sessions', body: payload);
+      return Map<String, dynamic>.from(res as Map);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> deleteCardioSession(String id) async {
+    try {
+      await _request('DELETE', '/cardio/sessions/$id');
+    } catch (_) {}
+  }
+
   Future<List<dynamic>> fetchPosts() async {
     final res = await _request('GET', '/posts?limit=40');
     return (res['posts'] as List?) ?? [];
   }
 
-  Future<Map<String, dynamic>> createPost(String content, String category) async {
-    final res = await _request('POST', '/posts', body: {'content': content, 'category': category});
+  Future<Map<String, dynamic>> createPost(
+      String content, String category) async {
+    final res = await _request('POST', '/posts',
+        body: {'content': content, 'category': category});
     return Map<String, dynamic>.from(res as Map);
   }
 
@@ -326,8 +472,10 @@ class ApiService {
     return Map<String, dynamic>.from(res as Map);
   }
 
-  Future<Map<String, dynamic>> commentOnPost(String postId, String content) async {
-    final res = await _request('POST', '/posts/$postId/comment', body: {'content': content});
+  Future<Map<String, dynamic>> commentOnPost(
+      String postId, String content) async {
+    final res = await _request('POST', '/posts/$postId/comment',
+        body: {'content': content});
     return Map<String, dynamic>.from(res as Map);
   }
 
@@ -335,12 +483,126 @@ class ApiService {
     await _request('DELETE', '/posts/$postId');
   }
 
+  // ---- PUSH NOTIFICATIONS (USER-SCOPED FCM) ----
+  Future<Map<String, dynamic>?> fetchNotificationStatus() async {
+    try {
+      final res = await _request('GET', '/notifications/status');
+      return Map<String, dynamic>.from(res as Map);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> registerFcmToken({
+    required String token,
+    required String platform,
+    String? deviceId,
+    String? deviceName,
+    String? appVersion,
+  }) async {
+    try {
+      final res = await _request('POST', '/notifications/tokens', body: {
+        'token': token,
+        'platform': platform,
+        if (deviceId != null && deviceId.isNotEmpty) 'deviceId': deviceId,
+        if (deviceName != null && deviceName.isNotEmpty)
+          'deviceName': deviceName,
+        if (appVersion != null && appVersion.isNotEmpty)
+          'appVersion': appVersion,
+      });
+      return res is Map && res['success'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> unregisterFcmToken({required String token}) async {
+    try {
+      final res = await _request(
+        'DELETE',
+        '/notifications/tokens',
+        body: {'token': token},
+        timeout: const Duration(seconds: 5),
+      );
+      return res is Map && res['success'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<Map<String, dynamic>> sendTestPushNotification() async {
+    final uri = Uri.parse('$baseUrl/notifications/test');
+    final res = await http
+        .post(uri, headers: _headers())
+        .timeout(const Duration(seconds: 15));
+    final decoded = res.body.isNotEmpty
+        ? Map<String, dynamic>.from(jsonDecode(res.body) as Map)
+        : <String, dynamic>{};
+    return {
+      'statusCode': res.statusCode,
+      ...decoded,
+    };
+  }
+
+  // ---- ACCOUNT DELETION & MODERATION (STORE COMPLIANCE) ----
+  Future<void> deleteAccount(String password) async {
+    await _request(
+      'DELETE',
+      '/users/account',
+      body: {'password': password},
+      timeout: const Duration(seconds: 25),
+    );
+  }
+
+  Future<void> reportModerationContent({
+    required String targetType,
+    required String targetId,
+    String? targetUserId,
+    required String reason,
+    String details = '',
+  }) async {
+    await _request(
+      'POST',
+      '/users/moderation/report',
+      body: {
+        'targetType': targetType,
+        'targetId': targetId,
+        if (targetUserId != null && targetUserId.isNotEmpty)
+          'targetUserId': targetUserId,
+        'reason': reason,
+        if (details.isNotEmpty) 'details': details,
+      },
+    );
+  }
+
+  Future<List<String>> fetchBlockedUsers() async {
+    final res = await _request('GET', '/users/moderation/blocked');
+    final raw = (res is Map ? res['blockedUserIds'] : null) as List? ?? const [];
+    return raw.map((e) => e.toString()).where((id) => id.isNotEmpty).toList();
+  }
+
+  Future<List<String>> blockUser(String userId) async {
+    final res = await _request(
+      'POST',
+      '/users/moderation/block',
+      body: {'userId': userId},
+    );
+    final raw = (res is Map ? res['blockedUserIds'] : null) as List? ?? const [];
+    return raw.map((e) => e.toString()).where((id) => id.isNotEmpty).toList();
+  }
+
+  Future<List<String>> unblockUser(String userId) async {
+    final res = await _request('DELETE', '/users/moderation/block/$userId');
+    final raw = (res is Map ? res['blockedUserIds'] : null) as List? ?? const [];
+    return raw.map((e) => e.toString()).where((id) => id.isNotEmpty).toList();
+  }
+
   // ---- HEALTH & SUPPORT ----
   Future<bool> checkHealth() async {
     try {
-      final res = await http
-          .get(Uri.parse('$baseUrl/health'), headers: {'Accept': 'application/json'})
-          .timeout(const Duration(seconds: 6));
+      final res = await http.get(Uri.parse('$baseUrl/health'), headers: {
+        'Accept': 'application/json'
+      }).timeout(const Duration(seconds: 6));
       return res.statusCode >= 200 && res.statusCode < 300;
     } catch (_) {
       return false;

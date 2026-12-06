@@ -5,6 +5,7 @@ import '../models/app_models.dart';
 import '../services/api_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/grindx_widgets.dart';
 
 // ============================================================================
 // 1. LEGENDS & INFLUENCERS SCREEN
@@ -241,7 +242,7 @@ class _LegendsScreenState extends State<LegendsScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('HALL OF LEGENDS')),
-      body: bodyContent,
+      body: GrindPageContainer(child: bodyContent),
     );
   }
 
@@ -1047,7 +1048,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('GLOBAL SEARCH')),
-      body: bodyContent,
+      body: GrindPageContainer(child: bodyContent),
     );
   }
 
@@ -2259,15 +2260,22 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
     final state = context.watch<AppState>();
     final hasParentScaffold = Scaffold.maybeOf(context) != null;
 
-    final listContent = ListView(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 28),
-      children: [
-        _buildHealthStatusCard(context, state),
-        const SizedBox(height: 14),
-        _buildSupportFormCard(context, state),
-        const SizedBox(height: 14),
-        _buildFaqAccordionCard(context),
-      ],
+    final listContent = GrindPageContainer(
+      child: ListView(
+        padding: EdgeInsets.fromLTRB(
+          GrindLayout.gutter(context),
+          12,
+          GrindLayout.gutter(context),
+          28,
+        ),
+        children: [
+          _buildHealthStatusCard(context, state),
+          const SizedBox(height: 14),
+          _buildSupportFormCard(context, state),
+          const SizedBox(height: 14),
+          _buildFaqAccordionCard(context),
+        ],
+      ),
     );
 
     if (hasParentScaffold) {
@@ -2321,15 +2329,18 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
           children: [
             Row(
               children: [
-                const Text(
-                  'BACKEND LIVE HEALTH STATUS',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 0.8,
+                const Expanded(
+                  child: Text(
+                    'BACKEND LIVE HEALTH STATUS',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.8,
+                    ),
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                const Spacer(),
+                const SizedBox(width: 8),
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
                     visualDensity: VisualDensity.compact,

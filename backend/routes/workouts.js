@@ -5,6 +5,7 @@ import User from '../models/User.js';
 import auth from '../middleware/auth.js';
 import { broadcastToUser } from './sse.js';
 import { check as checkAchievements } from '../services/achievementEngine.js';
+import { notifyWorkoutCompleted } from '../services/notificationService.js';
 
 const router = express.Router();
 
@@ -268,7 +269,7 @@ const inferMuscleGroup = (name = '', cat = '') => {
 router.post('/', auth, async (req, res) => {
   try {
     const userId = getUserId(req.user);
-    const { title, category, muscle, exercises, durationMinutes, calories, date, isPublic, status, startedAt } = req.body;
+    const { title, category, muscle, exercises, durationMinutes, calories, date, isPublic, status, startedAt, clientLocalId } = req.body;
     
     // Validation
     if (!title || typeof title !== 'string' || title.trim() === '') {
@@ -276,6 +277,21 @@ router.post('/', auth, async (req, res) => {
     }
 
     const validatedStatus = ['in-progress', 'completed', 'abandoned'].includes(status) ? status : 'completed';
+    const cleanClientLocalId = typeof clientLocalId === 'string' && clientLocalId.trim()
+      ? clientLocalId.trim().slice(0, 140)
+      : null;
+    if (cleanClientLocalId) {
+      const duplicateWorkout = await Workout.findOne({ user: userId, clientLocalId: cleanClientLocalId })
+        .populate('exercises.exercise');
+      if (duplicateWorkout) {
+        return res.status(200).json({
+          success: true,
+          workout: duplicateWorkout,
+          deduplicated: true,
+          message: 'Workout already saved'
+        });
+      }
+    }
     
     const parsedExercises = (Array.isArray(exercises) ? exercises : []).map(ex => {
       let exerciseId = null;
@@ -323,6 +339,7 @@ router.post('/', auth, async (req, res) => {
       status: validatedStatus,
       completed: validatedStatus === 'completed',
       startedAt: startedAt ? new Date(startedAt) : new Date(),
+      clientLocalId: cleanClientLocalId,
       completedAt: validatedStatus === 'completed' ? new Date() : null,
       exercises: parsedExercises,
       durationMinutes: Math.max(0, Number(durationMinutes) || 0),
@@ -402,6 +419,14 @@ router.post('/', auth, async (req, res) => {
       ? await checkAchievements(userId).catch((error) => { console.warn('Achievement check skipped after workout save:', error.message); return []; })
       : [];
     achievements.forEach((achievement) => broadcastToUser(userId, 'achievement_unlocked', { achievement }));
+    if (validatedStatus === 'completed') {
+      void notifyWorkoutCompleted({
+        userId,
+        workout: savedWorkout,
+        streakInfo,
+        achievements
+      }).catch((err) => console.warn('Workout push notification skipped:', err.message));
+    }
     res.status(201).json({ 
       success: true,
       workout: savedWorkout,

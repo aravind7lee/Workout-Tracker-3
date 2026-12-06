@@ -5,6 +5,7 @@ import auth from '../middleware/auth.js';
 import mongoose from 'mongoose';
 import { check as checkAchievements } from '../services/achievementEngine.js';
 import { emitToUser } from '../services/realtimeGateway.js';
+import { notifyAchievementsUnlocked } from '../services/notificationService.js';
 
 const router = express.Router();
 
@@ -74,6 +75,7 @@ router.post('/', auth, async (req, res) => {
     const achievements = await checkAchievements(req.user._id).catch((error) => { console.warn('Achievement check skipped after meal save:', error.message); return []; });
     emitToUser(req.user._id, 'meal_updated', { action: 'created', mealId: meal._id });
     achievements.forEach((achievement) => emitToUser(req.user._id, 'achievement_unlocked', { achievement }));
+    void notifyAchievementsUnlocked({ userId: req.user._id, achievements }).catch(() => {});
     res.status(201).json({ success: true, meal, achievements });
   } catch (error) {
     console.error('Error saving meal:', error);

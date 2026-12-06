@@ -9,6 +9,7 @@ import foodDatabase from '../services/foodDatabase.js';
 import { check as checkAchievements } from '../services/achievementEngine.js';
 import { calculateTDEE, calculateMacros } from '../services/tdeeCalculator.js';
 import { emitToUser } from '../services/realtimeGateway.js';
+import { notifyAchievementsUnlocked } from '../services/notificationService.js';
 
 const router = express.Router();
 
@@ -237,6 +238,7 @@ router.post('/meals', auth, async (req, res) => {
     const achievements = await checkAchievements(req.user.id).catch((error) => { console.warn('Achievement check skipped after meal save:', error.message); return []; });
     emitToUser(req.user.id, 'meal_updated', { action: 'created', mealId: meal._id });
     achievements.forEach((achievement) => emitToUser(req.user.id, 'achievement_unlocked', { achievement }));
+    void notifyAchievementsUnlocked({ userId: req.user.id, achievements }).catch(() => {});
     res.status(201).json({ success: true, data: mealResponse, achievements });
   } catch (error) {
     console.error('Add meal error:', error);

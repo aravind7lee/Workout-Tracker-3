@@ -107,6 +107,10 @@ const userSchema = new mongoose.Schema({
     }
   },
   notifications: {
+    achievementAlerts: {
+      type: Boolean,
+      default: true
+    },
     emailNotifications: {
       type: Boolean,
       default: true
@@ -223,6 +227,10 @@ const userSchema = new mongoose.Schema({
     type: [Number],
     default: []
   },
+  blockedUsers: [{
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  }],
   // Real-time Streak tracking
   currentStreak: {
     type: Number,

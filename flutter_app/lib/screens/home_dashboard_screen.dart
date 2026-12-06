@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../models/app_models.dart';
+import '../services/step_tracker_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/grindx_widgets.dart';
+import 'cardio_steps_screen.dart';
 import 'explore_extras_screens.dart';
 import 'fitness_hub_screens.dart';
 import 'library_screen.dart';
@@ -14,12 +18,14 @@ class HomeDashboardScreen extends StatelessWidget {
   final void Function(int tabIndex) onNavigateTab;
   final VoidCallback onOpenPlans;
   final VoidCallback onOpenAnalytics;
+  final VoidCallback? onOpenCardioSteps;
 
   const HomeDashboardScreen({
     super.key,
     required this.onNavigateTab,
     required this.onOpenPlans,
     required this.onOpenAnalytics,
+    this.onOpenCardioSteps,
   });
 
   static const List<String> _monthNames = [
@@ -57,11 +63,13 @@ class HomeDashboardScreen extends StatelessWidget {
     return buf.toString();
   }
 
-  String _formatVolume(double kg) {
-    if (kg >= 100000) {
-      return '${(kg / 1000).toStringAsFixed(1)}k';
+  String _formatVolume(double kg, {required bool isImperial}) {
+    final val = isImperial ? kg * 2.20462 : kg;
+    final unit = isImperial ? 'lb' : 'kg';
+    if (val >= 100000) {
+      return '${(val / 1000).toStringAsFixed(1)}k $unit';
     }
-    return _formatInt(kg.round());
+    return '${_formatInt(val.round())} $unit';
   }
 
   String _formatWorkoutDate(DateTime dt) {
@@ -71,9 +79,7 @@ class HomeDashboardScreen extends StatelessWidget {
     final timeStr =
         '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
 
-    if (dateOnly == today) {
-      return 'Today • $timeStr';
-    }
+    if (dateOnly == today) return 'Today • $timeStr';
     if (dateOnly == today.subtract(const Duration(days: 1))) {
       return 'Yesterday • $timeStr';
     }
@@ -97,7 +103,9 @@ class HomeDashboardScreen extends StatelessWidget {
         ..clearSnackBars()
         ..showSnackBar(
           const SnackBar(
-            content: Text('No internet connection. Pending logs will sync automatically once online.'),
+            content: Text(
+              'No internet connection. Pending logs will sync automatically once online.',
+            ),
           ),
         );
       return;
@@ -106,30 +114,32 @@ class HomeDashboardScreen extends StatelessWidget {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('Cloud sync complete.'),
-        ),
-      );
+      ..showSnackBar(const SnackBar(content: Text('Cloud sync complete.')));
   }
 
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final textColor = isDark ? GrindColors.darkText : GrindColors.lightText;
-    final mutedColor = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
-    final borderColor = isDark ? GrindColors.darkBorder : GrindColors.lightBorder;
-    final cardColor = isDark ? GrindColors.darkCard : GrindColors.lightCard;
+    final isImperial = state.settings.units == 'imperial';
+    final gutter = GrindLayout.gutter(context);
 
     final userName = state.currentUser?.name ?? 'Gym Athlete';
-    final recentWorkouts = state.workouts.take(6).toList();
+    final recentWorkouts = state.workouts.take(5).toList();
     final nutrition = state.todayNutritionTotals;
     final targets = state.nutritionTargets;
     final showOnboardingBanner = state.currentUser?.onboardingCompleted != true;
 
     void pushScreen(Widget screen) {
       Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+    }
+
+    void openCardio() {
+      if (onOpenCardioSteps != null) {
+        onOpenCardioSteps!();
+      } else {
+        pushScreen(const CardioStepsScreen());
+      }
     }
 
     return RefreshIndicator(
@@ -139,127 +149,108 @@ class HomeDashboardScreen extends StatelessWidget {
           await state.refreshAndSyncAll();
         }
       },
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-        children: [
-          _buildHeroBanner(
-            context: context,
-            state: state,
-            userName: userName,
-            isDark: isDark,
-          ),
-          if (showOnboardingBanner) ...[
+      child: GrindPageContainer(
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 28),
+          children: [
+            _buildAthleteHero(
+              context: context,
+              state: state,
+              userName: userName,
+              isDark: isDark,
+              openCardio: openCardio,
+            ),
+            if (showOnboardingBanner) ...[
+              const SizedBox(height: 14),
+              _buildOnboardingBanner(context, () => pushScreen(const OnboardingScreen())),
+            ],
             const SizedBox(height: 14),
-            _buildOnboardingBanner(context, () => pushScreen(const OnboardingScreen())),
-          ],
-          const SizedBox(height: 14),
-          _buildTodayFocusAndStreakCard(
-            context: context,
-            state: state,
-            borderColor: borderColor,
-            textColor: textColor,
-            mutedColor: mutedColor,
-            onOpenStreak: () => pushScreen(const StreakHistoryScreen()),
-          ),
-          const SizedBox(height: 18),
-          _buildStatsGrid(state, textColor, mutedColor),
-          const SizedBox(height: 22),
-          _SectionHeader(
-            title: 'Quick Actions & Explorer',
-            subtitle: 'Training, reports, legends, settings & support',
-            textColor: textColor,
-            mutedColor: mutedColor,
-          ),
-          const SizedBox(height: 12),
-          _buildQuickActionsRow(context, textColor, borderColor, cardColor, pushScreen),
-          const SizedBox(height: 22),
-          _SectionHeader(
-            title: "Today's Nutrition & Hydration",
-            subtitle:
-                '${state.todayHydration.amountMl} / ${state.todayHydration.targetMl} ml water',
-            textColor: textColor,
-            mutedColor: mutedColor,
-            trailing: TextButton(
-              onPressed: () => onNavigateTab(3),
-              child: const Text(
-                'Log Meal',
-                style: TextStyle(color: GrindColors.red, fontWeight: FontWeight.w700),
-              ),
+            _buildMovementAndCardioCard(
+              context: context,
+              state: state,
+              isImperial: isImperial,
+              openCardio: openCardio,
             ),
-          ),
-          const SizedBox(height: 8),
-          _buildNutritionSummaryCard(
-            nutrition: nutrition,
-            targets: targets,
-            textColor: textColor,
-            mutedColor: mutedColor,
-            borderColor: borderColor,
-          ),
-          const SizedBox(height: 22),
-          _SectionHeader(
-            title: 'Recent Workouts',
-            subtitle: '${state.workouts.length} logged locally & synced',
-            textColor: textColor,
-            mutedColor: mutedColor,
-            trailing: TextButton(
-              onPressed: () => pushScreen(const WorkoutsHistoryScreen()),
-              child: const Text(
-                'View All',
-                style: TextStyle(color: GrindColors.red, fontWeight: FontWeight.w700),
-              ),
+            const SizedBox(height: 14),
+            _buildTodayFocusAndStreakCard(
+              context: context,
+              state: state,
+              onOpenStreak: () => pushScreen(const StreakHistoryScreen()),
             ),
-          ),
-          const SizedBox(height: 8),
-          if (recentWorkouts.isEmpty)
-            _buildEmptyWorkoutsCard(textColor, mutedColor)
-          else
-            ...recentWorkouts.map(
-              (w) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(18),
-                  onTap: () => pushScreen(WorkoutDetailsScreen(workoutLocalId: w.localId)),
+            const SizedBox(height: 16),
+            _buildBentoMetricsGrid(context, state, isImperial),
+            const SizedBox(height: 22),
+            GrindSectionHeader(
+              title: 'Training & Explorer',
+              subtitle: 'Cardio, splits, exercise library, analytics & profile tools',
+            ),
+            const SizedBox(height: 10),
+            _buildQuickActionsRow(context, pushScreen, openCardio),
+            const SizedBox(height: 22),
+            GrindSectionHeader(
+              title: "Today's Nutrition & Hydration",
+              subtitle:
+                  '${state.todayHydration.amountMl} / ${state.todayHydration.targetMl} ml water',
+              actionLabel: 'Log Meal',
+              onActionTap: () => onNavigateTab(3),
+            ),
+            const SizedBox(height: 8),
+            _buildNutritionRingCard(
+              context: context,
+              nutrition: nutrition,
+              targets: targets,
+            ),
+            const SizedBox(height: 22),
+            GrindSectionHeader(
+              title: 'Recent Strength Workouts',
+              subtitle: '${state.workouts.length} sessions recorded',
+              actionLabel: 'History',
+              onActionTap: () => pushScreen(const WorkoutsHistoryScreen()),
+            ),
+            const SizedBox(height: 8),
+            if (recentWorkouts.isEmpty)
+              GrindEmptyState(
+                icon: Icons.fitness_center_rounded,
+                title: 'No workouts logged yet',
+                subtitle: 'Start a live session or quick-log sets — saves offline & online.',
+                actionLabel: 'Start Workout',
+                onAction: () => onNavigateTab(2),
+              )
+            else
+              ...recentWorkouts.map(
+                (w) => Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
                   child: _WorkoutHistoryCard(
                     workout: w,
                     formattedDate: _formatWorkoutDate(w.completedAt),
-                    textColor: textColor,
-                    mutedColor: mutedColor,
+                    isImperial: isImperial,
+                    onTap: () => pushScreen(WorkoutDetailsScreen(workoutLocalId: w.localId)),
                   ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildHeroBanner({
+  Widget _buildAthleteHero({
     required BuildContext context,
     required AppState state,
     required String userName,
     required bool isDark,
+    required VoidCallback openCardio,
   }) {
     final isCloudOnline = state.isCloudUser && state.isOnline;
-    final statusColor = isCloudOnline ? GrindColors.emerald : GrindColors.amber;
-    final statusLabel = isCloudOnline ? 'Live Sync' : 'Offline Mode';
-    final statusIcon = isCloudOnline ? Icons.cloud_done_rounded : Icons.wifi_off_rounded;
 
-    return Container(
+    return GrindSurfaceCard(
+      radius: GrindRadii.hero,
+      accentBorderColor: GrindColors.red.withValues(alpha: 0.42),
+      gradientColors: isDark
+          ? const [GrindColors.darkHeroCrimson, GrindColors.darkHeroSlate]
+          : const [GrindColors.darkCard, GrindColors.lightHeroSlate],
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: isDark
-              ? const [Color(0xFF1E1316), Color(0xFF141418)]
-              : const [Color(0xFF18181B), Color(0xFF27272A)],
-        ),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: GrindColors.red.withValues(alpha: 0.35),
-        ),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -271,23 +262,19 @@ class HomeDashboardScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${_greetingPrefix()},',
-                      style: const TextStyle(
-                        color: GrindColors.darkMuted,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
+                      '${_greetingPrefix().toUpperCase()} • ATHLETE HUB',
+                      style: GrindText.eyebrow(GrindColors.redBright),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 4),
                     Text(
                       userName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 22,
+                        fontSize: 24,
                         fontWeight: FontWeight.w900,
-                        letterSpacing: 0.2,
+                        letterSpacing: -0.2,
                       ),
                     ),
                   ],
@@ -300,33 +287,30 @@ class HomeDashboardScreen extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
-              _StatusPill(
-                icon: statusIcon,
-                label: statusLabel,
-                color: statusColor,
+              GrindStatusBadge(
+                label: isCloudOnline ? 'Live Sync' : 'Offline Ready',
+                icon: isCloudOnline ? Icons.cloud_done_rounded : Icons.wifi_off_rounded,
+                color: isCloudOnline ? GrindColors.emerald : GrindColors.amber,
+                compact: true,
               ),
               if (isCloudOnline && state.socketConnected)
-                _StatusPill(
+                GrindStatusBadge(
+                  label: '${state.onlineAthletes} Online',
                   icon: Icons.bolt_rounded,
-                  label: 'Socket • ${state.onlineAthletes} online',
-                  color: GrindColors.blue,
-                )
-              else if (isCloudOnline)
-                const _StatusPill(
-                  icon: Icons.sensors_rounded,
-                  label: 'Socket Connecting',
-                  color: GrindColors.blue,
+                  color: GrindColors.cyan,
+                  compact: true,
                 ),
               if (state.pendingSyncCount > 0)
-                _StatusPill(
+                GrindStatusBadge(
+                  label: '${state.pendingSyncCount} Queued',
                   icon: Icons.sync_problem_rounded,
-                  label: '${state.pendingSyncCount} pending',
                   color: GrindColors.amber,
+                  compact: true,
                 ),
             ],
           ),
@@ -339,34 +323,20 @@ class HomeDashboardScreen extends StatelessWidget {
                   style: FilledButton.styleFrom(
                     backgroundColor: GrindColors.red,
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
                   ),
                   icon: const Icon(Icons.play_arrow_rounded, size: 20),
-                  label: const Text(
-                    'Start Workout Session',
-                    style: TextStyle(fontWeight: FontWeight.w800),
-                  ),
+                  label: const Text('Start Workout'),
                 ),
               ),
               const SizedBox(width: 10),
               OutlinedButton.icon(
-                onPressed: onOpenPlans,
+                onPressed: openCardio,
                 style: OutlinedButton.styleFrom(
                   foregroundColor: Colors.white,
-                  side: BorderSide(color: Colors.white.withValues(alpha: 0.22)),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+                  side: BorderSide(color: GrindColors.cyan.withValues(alpha: 0.55)),
                 ),
-                icon: const Icon(Icons.view_agenda_outlined, size: 18),
-                label: const Text(
-                  'Splits',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
+                icon: const Icon(Icons.directions_run_rounded, size: 18, color: GrindColors.cyan),
+                label: const Text('Cardio'),
               ),
             ],
           ),
@@ -375,81 +345,117 @@ class HomeDashboardScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildStatsGrid(
-    AppState state,
-    Color textColor,
-    Color mutedColor,
-  ) {
-    return Column(
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: _StatTile(
-                label: 'Total Workouts',
-                value: _formatInt(state.totalWorkouts),
-                icon: Icons.fitness_center_rounded,
-                accent: GrindColors.red,
-                textColor: textColor,
-                mutedColor: mutedColor,
-              ),
+  Widget _buildMovementAndCardioCard({
+    required BuildContext context,
+    required AppState state,
+    required bool isImperial,
+    required VoidCallback openCardio,
+  }) {
+    final today = state.todayStepRecord;
+    final sensorStatus = state.stepSensorStatus;
+    final dist = isImperial ? today.distanceKm * 0.621371 : today.distanceKm;
+    final distUnit = isImperial ? 'mi' : 'km';
+
+    final sensorLabel = switch (sensorStatus) {
+      StepSensorStatus.active => 'Sensor Live',
+      StepSensorStatus.permissionRequired => 'Allow Sensor',
+      StepSensorStatus.permissionPermanentlyDenied => 'Settings Needed',
+      StepSensorStatus.unsupported => 'Manual Mode',
+      _ => 'Check Sensor',
+    };
+    final sensorColor = sensorStatus == StepSensorStatus.active
+        ? GrindColors.emerald
+        : GrindColors.amber;
+
+    return GrindSurfaceCard(
+      onTap: openCardio,
+      radius: GrindRadii.panel,
+      accentBorderColor: GrindColors.cyan.withValues(alpha: 0.35),
+      child: Row(
+        children: [
+          GrindRadialGauge(
+            progress: today.progress,
+            size: 86,
+            strokeWidth: 8,
+            accent: GrindColors.cyan,
+            center: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _formatInt(today.totalSteps),
+                  style: GrindText.metric(context, size: 15),
+                ),
+                Text(
+                  'steps',
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: GrindColors.mutedOf(context),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _StatTile(
-                label: "Today's Sessions",
-                value: _formatInt(state.todayWorkouts),
-                icon: Icons.today_rounded,
-                accent: GrindColors.blue,
-                textColor: textColor,
-                mutedColor: mutedColor,
-              ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'CARDIO & STEPS',
+                        style: GrindText.eyebrow(GrindColors.cyan),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: GrindStatusBadge(
+                        label: sensorLabel,
+                        icon: sensorStatus == StepSensorStatus.active
+                            ? Icons.sensors_rounded
+                            : Icons.sensors_off_rounded,
+                        color: sensorColor,
+                        compact: true,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Goal: ${_formatInt(today.goalSteps)} steps • ${state.cardioSessions.length} cardio logs',
+                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  today.totalSteps > 0
+                      ? 'Est. ${dist.toStringAsFixed(2)} $distUnit • Est. ${today.caloriesBurned} kcal'
+                      : 'Tap to track live steps, distance & cardio sessions',
+                  style: GrindText.caption(context),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
             ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: _StatTile(
-                label: 'Current Streak',
-                value: '${state.currentStreakDays} days',
-                icon: Icons.local_fire_department_rounded,
-                accent: GrindColors.amber,
-                textColor: textColor,
-                mutedColor: mutedColor,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _StatTile(
-                label: 'Total Volume',
-                value: '${_formatVolume(state.totalVolumeAllTime)} kg',
-                icon: Icons.bar_chart_rounded,
-                accent: GrindColors.emerald,
-                textColor: textColor,
-                mutedColor: mutedColor,
-              ),
-            ),
-          ],
-        ),
-      ],
+          ),
+        ],
+      ),
     );
   }
 
   Widget _buildOnboardingBanner(BuildContext context, VoidCallback onOpenSetup) {
-    return Container(
+    return GrindSurfaceCard(
+      onTap: onOpenSetup,
+      accentBorderColor: GrindColors.red.withValues(alpha: 0.5),
+      gradientColors: [
+        GrindColors.red.withValues(alpha: 0.18),
+        GrindColors.amber.withValues(alpha: 0.1),
+      ],
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            GrindColors.red.withValues(alpha: 0.22),
-            GrindColors.amber.withValues(alpha: 0.14),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: GrindColors.red.withValues(alpha: 0.45)),
-      ),
       child: Row(
         children: [
           Container(
@@ -466,7 +472,7 @@ class HomeDashboardScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Complete Fitness Profile Setup',
+                  'Complete 8-Step Athlete Setup',
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
                 ),
                 SizedBox(height: 2),
@@ -482,11 +488,9 @@ class HomeDashboardScreen extends StatelessWidget {
             onPressed: onOpenSetup,
             style: FilledButton.styleFrom(
               backgroundColor: GrindColors.red,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
             ),
-            child: const Text('Setup', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+            child: const Text('Setup'),
           ),
         ],
       ),
@@ -496,9 +500,6 @@ class HomeDashboardScreen extends StatelessWidget {
   Widget _buildTodayFocusAndStreakCard({
     required BuildContext context,
     required AppState state,
-    required Color borderColor,
-    required Color textColor,
-    required Color mutedColor,
     required VoidCallback onOpenStreak,
   }) {
     final intelFocus = state.intelligenceData?['todayFocus'];
@@ -506,126 +507,157 @@ class HomeDashboardScreen extends StatelessWidget {
         ? Map<String, dynamic>.from(intelFocus)
         : (state.todaysSuggestion ?? <String, dynamic>{});
     final title = (focusMap['title'] ?? 'Recommended Training Focus').toString();
-    final reason = (focusMap['reason'] ?? 'Ready offline from your training history').toString();
+    final reason = (focusMap['reason'] ?? 'Ready from your training history').toString();
     final checkedToday = state.streakCheckedInToday;
 
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: GrindColors.blue.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: const Text(
-                    "TODAY'S FOCUS",
-                    style: TextStyle(
-                      color: GrindColors.blue,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 0.6,
-                    ),
-                  ),
+    return GrindSurfaceCard(
+      padding: const EdgeInsets.all(15),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  "TODAY'S FOCUS",
+                  style: GrindText.eyebrow(GrindColors.blue),
+                  overflow: TextOverflow.ellipsis,
                 ),
-                const Spacer(),
-                InkWell(
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: InkWell(
                   borderRadius: BorderRadius.circular(999),
                   onTap: onOpenStreak,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: (checkedToday ? GrindColors.emerald : GrindColors.amber)
-                          .withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: (checkedToday ? GrindColors.emerald : GrindColors.amber)
-                            .withValues(alpha: 0.45),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.local_fire_department_rounded,
-                          size: 14,
-                          color: checkedToday ? GrindColors.emerald : GrindColors.amber,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          checkedToday
-                              ? '${state.currentStreakDays}d Checked In'
-                              : 'Check In (${state.currentStreakDays}d)',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            color: checkedToday ? GrindColors.emerald : GrindColors.amber,
-                          ),
-                        ),
-                      ],
-                    ),
+                  child: GrindStatusBadge(
+                    label: checkedToday
+                        ? '${state.currentStreakDays}d Checked In'
+                        : 'Check In (${state.currentStreakDays}d)',
+                    icon: Icons.local_fire_department_rounded,
+                    color: checkedToday ? GrindColors.emerald : GrindColors.amber,
+                    compact: true,
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Text(
-              title,
-              style: TextStyle(color: textColor, fontSize: 15.5, fontWeight: FontWeight.w900),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              reason,
-              style: TextStyle(color: mutedColor, fontSize: 12),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                FilledButton.tonalIcon(
-                  onPressed: () => onNavigateTab(2),
-                  icon: const Icon(Icons.play_arrow_rounded, size: 17),
-                  label: const Text('Train Now', style: TextStyle(fontWeight: FontWeight.w800)),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: GrindColors.red.withValues(alpha: 0.14),
-                    foregroundColor: GrindColors.red,
-                    visualDensity: VisualDensity.compact,
-                  ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(title, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 3),
+          Text(reason, style: GrindText.caption(context)),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.tonalIcon(
+                onPressed: () => onNavigateTab(2),
+                icon: const Icon(Icons.play_arrow_rounded, size: 17),
+                label: const Text('Train Now'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: GrindColors.red.withValues(alpha: 0.14),
+                  foregroundColor: GrindColors.red,
+                  minimumSize: const Size(110, 40),
                 ),
-                const SizedBox(width: 8),
-                if (!checkedToday)
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      final msg = await state.checkInStreakDaily();
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
-                      }
-                    },
-                    icon: const Icon(Icons.check_circle_outline_rounded, size: 16),
-                    label: const Text('Check In', style: TextStyle(fontWeight: FontWeight.w700)),
-                    style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
-                  ),
-              ],
-            ),
+              ),
+              if (!checkedToday)
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final msg = await state.checkInStreakDaily();
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+                    }
+                  },
+                  icon: const Icon(Icons.check_circle_outline_rounded, size: 16),
+                  label: const Text('Check In'),
+                  style: OutlinedButton.styleFrom(minimumSize: const Size(100, 40)),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBentoMetricsGrid(BuildContext context, AppState state, bool isImperial) {
+    final tiles = [
+      GrindMetricTile(
+        icon: Icons.fitness_center_rounded,
+        accent: GrindColors.red,
+        label: 'Workouts',
+        value: _formatInt(state.totalWorkouts),
+        sublabel: 'All completed',
+        onTap: onOpenAnalytics,
+      ),
+      GrindMetricTile(
+        icon: Icons.today_rounded,
+        accent: GrindColors.blue,
+        label: 'Today',
+        value: _formatInt(state.todayWorkouts),
+        sublabel: 'Strength sessions',
+        onTap: () => onNavigateTab(2),
+      ),
+      GrindMetricTile(
+        icon: Icons.local_fire_department_rounded,
+        accent: GrindColors.amber,
+        label: 'Streak',
+        value: '${state.currentStreakDays}d',
+        sublabel: 'Best ${state.longestStreakDays}d',
+      ),
+      GrindMetricTile(
+        icon: Icons.bar_chart_rounded,
+        accent: GrindColors.emerald,
+        label: 'Tonnage',
+        value: _formatVolume(state.totalVolumeAllTime, isImperial: isImperial),
+        sublabel: 'Strength volume',
+        onTap: onOpenAnalytics,
+      ),
+    ];
+
+    if (GrindLayout.isTablet(context)) {
+      return Row(
+        children: [
+          for (var i = 0; i < tiles.length; i++) ...[
+            Expanded(child: tiles[i]),
+            if (i < tiles.length - 1) const SizedBox(width: 10),
+          ],
+        ],
+      );
+    }
+
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(child: tiles[0]),
+            const SizedBox(width: 10),
+            Expanded(child: tiles[1]),
           ],
         ),
-      ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(child: tiles[2]),
+            const SizedBox(width: 10),
+            Expanded(child: tiles[3]),
+          ],
+        ),
+      ],
     );
   }
 
   Widget _buildQuickActionsRow(
     BuildContext context,
-    Color textColor,
-    Color borderColor,
-    Color cardColor,
     void Function(Widget screen) pushScreen,
+    VoidCallback openCardio,
   ) {
     final actions = <({String label, IconData icon, Color accent, VoidCallback onTap})>[
+      (
+        label: 'Cardio & Steps',
+        icon: Icons.directions_run_rounded,
+        accent: GrindColors.cyan,
+        onTap: openCardio,
+      ),
       (
         label: 'Start Workout',
         icon: Icons.play_circle_fill_rounded,
@@ -651,7 +683,7 @@ class HomeDashboardScreen extends StatelessWidget {
         onTap: () => pushScreen(const WorkoutsHistoryScreen()),
       ),
       (
-        label: 'Progress Report',
+        label: 'Weekly Report',
         icon: Icons.assessment_rounded,
         accent: GrindColors.blue,
         onTap: () => pushScreen(const ProgressReportScreen()),
@@ -663,16 +695,22 @@ class HomeDashboardScreen extends StatelessWidget {
         onTap: () => pushScreen(const AchievementsScreen()),
       ),
       (
-        label: 'Streak History',
+        label: 'Streak Logs',
         icon: Icons.local_fire_department_rounded,
         accent: GrindColors.amber,
         onTap: () => pushScreen(const StreakHistoryScreen()),
       ),
       (
-        label: 'Legends & Champs',
+        label: 'Champs & Legends',
         icon: Icons.emoji_events_rounded,
         accent: GrindColors.red,
         onTap: () => pushScreen(const LegendsScreen()),
+      ),
+      (
+        label: 'Analytics & PRs',
+        icon: Icons.insights_rounded,
+        accent: GrindColors.violet,
+        onTap: onOpenAnalytics,
       ),
       (
         label: 'Global Search',
@@ -688,7 +726,7 @@ class HomeDashboardScreen extends StatelessWidget {
         ),
       ),
       (
-        label: 'Profile & Settings',
+        label: 'Settings',
         icon: Icons.settings_rounded,
         accent: GrindColors.blue,
         onTap: () => pushScreen(
@@ -701,264 +739,111 @@ class HomeDashboardScreen extends StatelessWidget {
         accent: GrindColors.emerald,
         onTap: () => pushScreen(const ContactSupportScreen()),
       ),
-      (
-        label: 'Analytics & PRs',
-        icon: Icons.insights_rounded,
-        accent: GrindColors.blue,
-        onTap: onOpenAnalytics,
-      ),
     ];
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: actions.map((action) {
-          return Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: InkWell(
-              onTap: action.onTap,
-              borderRadius: BorderRadius.circular(16),
-              child: Container(
-                width: 120,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-                decoration: BoxDecoration(
-                  color: cardColor,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: borderColor),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: action.accent.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Icon(action.icon, color: action.accent, size: 20),
+    return SizedBox(
+      height: 110,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: actions.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 10),
+        itemBuilder: (_, idx) {
+          final a = actions[idx];
+          return SizedBox(
+            width: 122,
+            child: GrindSurfaceCard(
+              onTap: a.onTap,
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: a.accent.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                    const SizedBox(height: 10),
-                    Text(
-                      action.label,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: textColor,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        height: 1.2,
-                      ),
-                    ),
-                  ],
-                ),
+                    child: Icon(a.icon, color: a.accent, size: 19),
+                  ),
+                  Text(
+                    a.label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, height: 1.2),
+                  ),
+                ],
               ),
             ),
           );
-        }).toList(),
+        },
       ),
     );
   }
 
-  Widget _buildNutritionSummaryCard({
+  Widget _buildNutritionRingCard({
+    required BuildContext context,
     required Map<String, double> nutrition,
     required NutritionTargets targets,
-    required Color textColor,
-    required Color mutedColor,
-    required Color borderColor,
   }) {
     final cal = nutrition['calories'] ?? 0;
     final pro = nutrition['protein'] ?? 0;
     final carbs = nutrition['carbs'] ?? 0;
     final fat = nutrition['fat'] ?? 0;
+    final calRatio = targets.calories > 0 ? (cal / targets.calories).clamp(0.0, 1.0) : 0.0;
 
-    return Card(
-      child: InkWell(
-        onTap: () => onNavigateTab(3),
-        borderRadius: BorderRadius.circular(18),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            children: [
-              _MacroProgressRow(
-                label: 'Calories',
-                current: cal,
-                target: targets.calories,
-                unit: 'kcal',
-                color: GrindColors.red,
-                textColor: textColor,
-                mutedColor: mutedColor,
-                trackColor: borderColor,
-              ),
-              const SizedBox(height: 14),
-              _MacroProgressRow(
-                label: 'Protein',
-                current: pro,
-                target: targets.protein,
-                unit: 'g',
-                color: GrindColors.emerald,
-                textColor: textColor,
-                mutedColor: mutedColor,
-                trackColor: borderColor,
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Carbs: ${carbs.round()} / ${targets.carbs.round()}g',
-                      style: TextStyle(
-                        color: mutedColor,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    'Fat: ${fat.round()} / ${targets.fat.round()}g',
-                    style: TextStyle(
-                      color: mutedColor,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildEmptyWorkoutsCard(Color textColor, Color mutedColor) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            Icon(
-              Icons.fitness_center_rounded,
-              size: 36,
-              color: mutedColor.withValues(alpha: 0.7),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'No workouts logged yet',
-              style: TextStyle(
-                color: textColor,
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Start a live session or quick-log an exercise — works 100% offline.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: mutedColor,
-                fontSize: 13,
-              ),
-            ),
-            const SizedBox(height: 14),
-            FilledButton.icon(
-              onPressed: () => onNavigateTab(2),
-              style: FilledButton.styleFrom(
-                backgroundColor: GrindColors.red,
-                foregroundColor: Colors.white,
-              ),
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text(
-                'Log First Workout',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SectionHeader extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final Color textColor;
-  final Color mutedColor;
-  final Widget? trailing;
-
-  const _SectionHeader({
-    required this.title,
-    required this.subtitle,
-    required this.textColor,
-    required this.mutedColor,
-    this.trailing,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: TextStyle(
-                  color: textColor,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  color: mutedColor,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-        ),
-        if (trailing != null) trailing!,
-      ],
-    );
-  }
-}
-
-class _StatusPill extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color color;
-
-  const _StatusPill({
-    required this.icon,
-    required this.label,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.45)),
-      ),
+    return GrindSurfaceCard(
+      onTap: () => onNavigateTab(3),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: color),
-          const SizedBox(width: 5),
-          Text(
-            label,
-            style: TextStyle(
-              color: color,
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
+          GrindRadialGauge(
+            progress: calRatio,
+            size: 92,
+            strokeWidth: 9,
+            accent: GrindColors.red,
+            center: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('${cal.round()}', style: GrindText.metric(context, size: 16)),
+                Text(
+                  '/${targets.calories.round()}',
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: GrindColors.mutedOf(context),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              children: [
+                _MacroProgressRow(
+                  label: 'Protein',
+                  current: pro,
+                  target: targets.protein,
+                  unit: 'g',
+                  color: GrindColors.emerald,
+                ),
+                const SizedBox(height: 10),
+                _MacroProgressRow(
+                  label: 'Carbs',
+                  current: carbs,
+                  target: targets.carbs,
+                  unit: 'g',
+                  color: GrindColors.amber,
+                ),
+                const SizedBox(height: 10),
+                _MacroProgressRow(
+                  label: 'Fat',
+                  current: fat,
+                  target: targets.fat,
+                  unit: 'g',
+                  color: GrindColors.cyan,
+                ),
+              ],
             ),
           ),
         ],
@@ -971,10 +856,7 @@ class _SyncActionButton extends StatelessWidget {
   final bool isSyncing;
   final VoidCallback? onTap;
 
-  const _SyncActionButton({
-    required this.isSyncing,
-    required this.onTap,
-  });
+  const _SyncActionButton({required this.isSyncing, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -997,10 +879,7 @@ class _SyncActionButton extends StatelessWidget {
                 const SizedBox(
                   width: 14,
                   height: 14,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Colors.white,
-                  ),
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                 )
               else
                 const Icon(Icons.sync_rounded, size: 16, color: Colors.white),
@@ -1021,82 +900,12 @@ class _SyncActionButton extends StatelessWidget {
   }
 }
 
-class _StatTile extends StatelessWidget {
-  final String label;
-  final String value;
-  final IconData icon;
-  final Color accent;
-  final Color textColor;
-  final Color mutedColor;
-
-  const _StatTile({
-    required this.label,
-    required this.value,
-    required this.icon,
-    required this.accent,
-    required this.textColor,
-    required this.mutedColor,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(7),
-                  decoration: BoxDecoration(
-                    color: accent.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(9),
-                  ),
-                  child: Icon(icon, size: 18, color: accent),
-                ),
-                const Spacer(),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: textColor,
-                fontSize: 20,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: mutedColor,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _MacroProgressRow extends StatelessWidget {
   final String label;
   final double current;
   final double target;
   final String unit;
   final Color color;
-  final Color textColor;
-  final Color mutedColor;
-  final Color trackColor;
 
   const _MacroProgressRow({
     required this.label,
@@ -1104,9 +913,6 @@ class _MacroProgressRow extends StatelessWidget {
     required this.target,
     required this.unit,
     required this.color,
-    required this.textColor,
-    required this.mutedColor,
-    required this.trackColor,
   });
 
   @override
@@ -1118,31 +924,20 @@ class _MacroProgressRow extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              label,
-              style: TextStyle(
-                color: textColor,
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
+            Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
             Text(
               '${current.round()} / ${target.round()} $unit',
-              style: TextStyle(
-                color: mutedColor,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-              ),
+              style: GrindText.caption(context),
             ),
           ],
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 5),
         ClipRRect(
           borderRadius: BorderRadius.circular(999),
           child: LinearProgressIndicator(
             value: ratio,
-            minHeight: 7,
-            backgroundColor: trackColor,
+            minHeight: 6,
+            backgroundColor: GrindColors.borderOf(context),
             valueColor: AlwaysStoppedAnimation<Color>(color),
           ),
         ),
@@ -1154,154 +949,106 @@ class _MacroProgressRow extends StatelessWidget {
 class _WorkoutHistoryCard extends StatelessWidget {
   final WorkoutSessionRecord workout;
   final String formattedDate;
-  final Color textColor;
-  final Color mutedColor;
+  final bool isImperial;
+  final VoidCallback onTap;
 
   const _WorkoutHistoryCard({
     required this.workout,
     required this.formattedDate,
-    required this.textColor,
-    required this.mutedColor,
+    required this.isImperial,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final badgeColor = workout.synced ? GrindColors.emerald : GrindColors.amber;
-    final badgeLabel = workout.synced ? 'Synced' : 'Local';
-    final badgeIcon = workout.synced ? Icons.cloud_done_rounded : Icons.phone_android_rounded;
+    final vol = isImperial ? workout.totalVolume * 2.20462 : workout.totalVolume;
+    final unit = isImperial ? 'lb' : 'kg';
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Row(
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: GrindColors.red.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Icon(
-                Icons.fitness_center_rounded,
-                color: GrindColors.red,
-                size: 22,
-              ),
+    return GrindSurfaceCard(
+      onTap: onTap,
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: GrindColors.red.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(12),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          workout.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: textColor,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
+            child: const Icon(Icons.fitness_center_rounded, color: GrindColors.red, size: 22),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        workout.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800),
                       ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: badgeColor.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: badgeColor.withValues(alpha: 0.4)),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(badgeIcon, size: 12, color: badgeColor),
-                            const SizedBox(width: 4),
-                            Text(
-                              badgeLabel,
-                              style: TextStyle(
-                                color: badgeColor,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '$formattedDate • ${workout.muscle}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: mutedColor,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      _MetricTag(
-                        icon: Icons.timer_outlined,
-                        label: '${workout.durationMinutes} min',
-                        mutedColor: mutedColor,
-                      ),
-                      const SizedBox(width: 12),
-                      _MetricTag(
-                        icon: Icons.monitor_weight_outlined,
-                        label: '${workout.totalVolume.toStringAsFixed(0)} kg',
-                        mutedColor: mutedColor,
-                      ),
-                      const SizedBox(width: 12),
-                      _MetricTag(
-                        icon: Icons.local_fire_department_outlined,
-                        label: '${workout.calories} kcal',
-                        mutedColor: mutedColor,
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                    const SizedBox(width: 8),
+                    GrindStatusBadge(
+                      label: workout.synced ? 'Synced' : 'Local',
+                      icon: workout.synced ? Icons.cloud_done_rounded : Icons.phone_android_rounded,
+                      color: workout.synced ? GrindColors.emerald : GrindColors.amber,
+                      compact: true,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  '$formattedDate • ${workout.muscle}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GrindText.caption(context),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 4,
+                  children: [
+                    _InlineMetric(icon: Icons.timer_outlined, label: '${workout.durationMinutes}m'),
+                    _InlineMetric(
+                      icon: Icons.monitor_weight_outlined,
+                      label: '${vol.toStringAsFixed(0)} $unit',
+                    ),
+                    _InlineMetric(
+                      icon: Icons.local_fire_department_outlined,
+                      label: '${workout.calories} kcal',
+                    ),
+                  ],
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _MetricTag extends StatelessWidget {
+class _InlineMetric extends StatelessWidget {
   final IconData icon;
   final String label;
-  final Color mutedColor;
 
-  const _MetricTag({
-    required this.icon,
-    required this.label,
-    required this.mutedColor,
-  });
+  const _InlineMetric({required this.icon, required this.label});
 
   @override
   Widget build(BuildContext context) {
+    final muted = GrindColors.mutedOf(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 13, color: mutedColor),
+        Icon(icon, size: 13, color: muted),
         const SizedBox(width: 3),
-        Text(
-          label,
-          style: TextStyle(
-            color: mutedColor,
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
+        Text(label, style: TextStyle(color: muted, fontSize: 11.5, fontWeight: FontWeight.w700)),
       ],
     );
   }

@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/app_models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/grindx_widgets.dart';
 import 'workout_session_screen.dart';
 
 class LibraryScreen extends StatefulWidget {
@@ -129,8 +130,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final filtered = _filteredExercises(state);
     final hasParentScaffold = Scaffold.maybeOf(context) != null;
 
-    final bodyContent = Column(
-      children: [
+    final bodyContent = GrindPageContainer(
+      child: Column(
+        children: [
         if (hasParentScaffold)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
@@ -302,6 +304,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 ),
         ),
       ],
+      ),
     );
 
     if (hasParentScaffold) {
@@ -1977,9 +1980,9 @@ Color _muscleAccent(String muscleGroup) {
     case 'shoulders':
       return GrindColors.amber;
     case 'arms':
-      return const Color(0xFF8B5CF6);
+      return GrindColors.violet;
     default:
-      return const Color(0xFF06B6D4);
+      return GrindColors.cyan;
   }
 }
 

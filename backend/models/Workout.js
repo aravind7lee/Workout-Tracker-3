@@ -4,7 +4,18 @@ import mongoose from 'mongoose';
 const SetSchema = new mongoose.Schema({
   reps: { type: Number, default: 0 },
   weight: { type: Number, default: 0 },
-  rest: { type: Number, default: 60 }
+  rest: { type: Number, default: 60 },
+  setType: {
+    type: String,
+    enum: ['normal', 'warmup', 'dropset', 'failure'],
+    default: 'normal'
+  },
+  rpe: {
+    type: Number,
+    min: 5,
+    max: 10,
+    default: null
+  }
 });
 
 const ExerciseLogSchema = new mongoose.Schema({
@@ -18,6 +29,7 @@ const ExerciseLogSchema = new mongoose.Schema({
 
 const WorkoutSchema = new mongoose.Schema({
   user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  clientLocalId: { type: String, trim: true, default: null },
   title: { type: String, required: true },
   category: { type: String, default: 'General' },
   muscle: { type: String, default: 'General' },
@@ -87,6 +99,10 @@ WorkoutSchema.index({ user: 1, completed: 1 });
 WorkoutSchema.index({ user: 1, status: 1 });
 WorkoutSchema.index({ user: 1, completed: 1, date: -1 });
 WorkoutSchema.index({ user: 1, completed: 1, 'exercises.exerciseName': 1, date: -1 });
+WorkoutSchema.index(
+  { user: 1, clientLocalId: 1 },
+  { unique: true, partialFilterExpression: { clientLocalId: { $type: 'string' } } }
+);
 
 export default mongoose.model('Workout', WorkoutSchema);
 

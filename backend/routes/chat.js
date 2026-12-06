@@ -9,6 +9,7 @@ import {
   saveAndBroadcastChatMessage,
   toSocketRoomName
 } from '../services/chatService.js';
+import { getBlockedUserIds } from '../services/moderationService.js';
 
 const router = express.Router();
 router.use(auth);
@@ -31,7 +32,11 @@ router.get('/messages', async (req, res) => {
     }
 
     const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 50));
+    const blockedIds = await getBlockedUserIds({ viewerId: getUserId(req) });
     const query = { room };
+    if (blockedIds.length > 0) {
+      query.sender = { $nin: blockedIds };
+    }
 
     if (req.query.before !== undefined && req.query.before !== '') {
       if (typeof req.query.before !== 'string') {

@@ -1,4 +1,4 @@
-name: Build GRIND-X Flutter APK
+name: Build GRIND-X Flutter Release Artifacts
 
 on:
   push:
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-apk:
+  build-android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,25 +24,69 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Generate Android runner without touching lib or pubspec
+      - name: Configure Android runner, optional Firebase config, and release signing
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [ ! -d "flutter_app/android" ]; then
-            flutter create --org com.grindx --project-name grindx_app --platforms=android --no-pub /tmp/grindx_runner
+            flutter create --org www.arav --project-name grindx --platforms=android --no-pub /tmp/grindx_runner
             cp -r /tmp/grindx_runner/android flutter_app/android
-            python3 -c "from pathlib import Path; mf=Path('flutter_app/android/app/src/main/AndroidManifest.xml'); txt=mf.read_text(); txt=txt.replace('<application', '<uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\"/>\n    <application', 1) if 'android.permission.INTERNET' not in txt else txt; mf.write_text(txt)"
+          fi
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > flutter_app/android/app/google-services.json
+            echo "Injected google-services.json from GitHub secret."
+          else
+            echo "Notice: GOOGLE_SERVICES_JSON_BASE64 secret not set; building without Firebase google-services.json."
+          fi
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > /tmp/grindx-upload.jks
+            cat > flutter_app/android/key.properties <<EOF
+storeFile=/tmp/grindx-upload.jks
+storePassword=$ANDROID_KEYSTORE_PASSWORD
+keyAlias=$ANDROID_KEY_ALIAS
+keyPassword=${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}
+EOF
+            echo "Configured Android release upload signing from GitHub secrets."
+          else
+            echo "Notice: Android release keystore secrets not configured; release artifacts will be unsigned."
           fi
 
-      - name: Install dependencies and analyze
+      - name: Install dependencies, analyze, and test
         working-directory: flutter_app
         run: |
           flutter pub get 2>&1 | tee pub_get.log
           flutter analyze --no-pub 2>&1 | tee analyze.log
+          flutter test --no-pub --no-test-assets 2>&1 | tee test.log
 
-      - name: Build Debug & Release APKs
+      - name: Build Debug APK, Release APK, and Play Release App Bundle (AAB)
         working-directory: flutter_app
+        env:
+          PRIVACY_POLICY_URL: ${{ vars.PRIVACY_POLICY_URL }}
+          ACCOUNT_DELETION_URL: ${{ vars.ACCOUNT_DELETION_URL }}
+          SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
         run: |
+          DART_DEFINES=""
+          if [ -n "$PRIVACY_POLICY_URL" ]; then
+            DART_DEFINES="$DART_DEFINES --dart-define=PRIVACY_POLICY_URL=$PRIVACY_POLICY_URL"
+          fi
+          if [ -n "$ACCOUNT_DELETION_URL" ]; then
+            DART_DEFINES="$DART_DEFINES --dart-define=ACCOUNT_DELETION_URL=$ACCOUNT_DELETION_URL"
+          fi
+          if [ -n "$SUPPORT_EMAIL" ]; then
+            DART_DEFINES="$DART_DEFINES --dart-define=SUPPORT_EMAIL=$SUPPORT_EMAIL"
+          fi
           flutter build apk --debug
-          flutter build apk --release
+          flutter build apk --release $DART_DEFINES
+          flutter build appbundle --release $DART_DEFINES
+
+      - name: Clean temporary signing secrets
+        if: always()
+        run: |
+          rm -f /tmp/grindx-upload.jks flutter_app/android/key.properties
 
       - name: Upload Diagnostic Logs on Failure
         if: failure()
@@ -52,11 +96,13 @@ jobs:
           path: |
             flutter_app/pub_get.log
             flutter_app/analyze.log
+            flutter_app/test.log
 
-      - name: Upload APK Artifacts
+      - name: Upload Release APK & AAB Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: grindx-flutter-apks
+          name: grindx-flutter-release
           path: |
             flutter_app/build/app/outputs/flutter-apk/app-debug.apk
             flutter_app/build/app/outputs/flutter-apk/app-release.apk
+            flutter_app/build/app/outputs/bundle/release/app-release.aab

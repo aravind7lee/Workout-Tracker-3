@@ -104,9 +104,9 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                   ScaleTransition(
                     scale: _scaleAnimation,
                     child: Container(
-                      width: 112,
-                      height: 112,
-                      padding: const EdgeInsets.all(16),
+                      width: 220,
+                      height: 108,
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
                       decoration: BoxDecoration(
                         color: cardColor,
                         borderRadius: BorderRadius.circular(28),
@@ -143,12 +143,12 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'OFFLINE-FIRST STRENGTH & NUTRITION',
+                    'PERFORMANCE STRENGTH • CARDIO • NUTRITION',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: mutedColor,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
                       letterSpacing: 1.4,
                     ),
                   ),

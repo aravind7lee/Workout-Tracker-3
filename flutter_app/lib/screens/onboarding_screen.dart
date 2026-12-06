@@ -1,58 +1,84 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/grindx_widgets.dart';
+
+class _SplitOption {
+  final String id;
+  final String name;
+  final int frequency;
+  final String difficulty;
+  final String category;
+  final String description;
+  final List<String> days;
+
+  const _SplitOption({
+    required this.id,
+    required this.name,
+    required this.frequency,
+    required this.difficulty,
+    required this.category,
+    required this.description,
+    required this.days,
+  });
+}
 
 class OnboardingScreen extends StatefulWidget {
-  const OnboardingScreen({super.key});
+  final bool forceWizard;
+
+  const OnboardingScreen({super.key, this.forceWizard = false});
 
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
+  static const int _totalSteps = 8;
+
   static const List<({String id, String title, String subtitle, String delta, IconData icon, Color color})>
       _goalOptions = [
     (
       id: 'deficit',
-      title: 'Fat Loss / Cut',
-      subtitle: 'Lean down while preserving hard-earned muscle mass',
+      title: 'Lose Weight',
+      subtitle: 'A sustainable calorie deficit',
       delta: '-450 kcal/day • High Protein',
       icon: Icons.local_fire_department_rounded,
       color: GrindColors.red,
     ),
     (
       id: 'bulk',
-      title: 'Muscle Gain / Bulk',
-      subtitle: 'Steady caloric surplus for maximum hypertrophy & size',
+      title: 'Build Muscle',
+      subtitle: 'Hypertrophy and lean mass',
       delta: '+300 kcal/day • Growth Surplus',
       icon: Icons.fitness_center_rounded,
       color: GrindColors.emerald,
     ),
     (
       id: 'maintenance',
-      title: 'Maintain & Tone',
-      subtitle: 'Sustain current physique, energy & athletic performance',
+      title: 'Maintain',
+      subtitle: 'Keep strength and body weight',
       delta: 'Maintenance TDEE • Balanced',
-      icon: Icons.balance_rounded,
+      icon: Icons.verified_user_outlined,
       color: GrindColors.blue,
     ),
     (
       id: 'strength',
-      title: 'Peak Strength',
-      subtitle: 'Fuel heavy compound lifts & progressive PR breakthroughs',
+      title: 'Get Stronger',
+      subtitle: 'Heavy compounds and longer rest',
       delta: '+300 kcal/day • Power Focus',
-      icon: Icons.bolt_rounded,
+      icon: Icons.track_changes_rounded,
       color: GrindColors.amber,
     ),
     (
       id: 'recomposition',
       title: 'Body Recomposition',
-      subtitle: 'Simultaneously trim fat & build lean muscle tissue',
+      subtitle: 'Build muscle while leaning out',
       delta: '-150 kcal/day • Precision Cut',
-      icon: Icons.auto_awesome_rounded,
-      color: Color(0xFF8B5CF6),
+      icon: Icons.autorenew_rounded,
+      color: GrindColors.violet,
     ),
   ];
 
@@ -60,68 +86,180 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     (
       id: 'sedentary',
       title: 'Sedentary',
-      subtitle: 'Desk job with minimal daily walking or movement',
+      subtitle: 'Mostly seated outside training',
       mult: '1.2× BMR',
     ),
     (
       id: 'light',
       title: 'Lightly Active',
-      subtitle: 'Light exercise or sports 1–3 days per week',
+      subtitle: 'Light movement 1–3 days/week',
       mult: '1.375× BMR',
     ),
     (
       id: 'moderate',
       title: 'Moderately Active',
-      subtitle: 'Consistent training 3–5 days per week',
+      subtitle: 'Active lifestyle 3–5 days/week',
       mult: '1.55× BMR',
     ),
     (
       id: 'very',
       title: 'Very Active',
-      subtitle: 'Intense lifting or conditioning 6–7 days per week',
+      subtitle: 'Hard activity 6–7 days/week',
       mult: '1.725× BMR',
     ),
     (
       id: 'extra',
-      title: 'Extra Active / Athlete',
-      subtitle: 'Two-a-day training or physically demanding job',
+      title: 'Extra Active',
+      subtitle: 'Physical job plus hard training',
       mult: '1.9× BMR',
     ),
   ];
 
   static const List<({String id, String title, String subtitle})> _experienceOptions = [
-    (id: 'beginner', title: 'Beginner', subtitle: '< 1 yr lifting'),
-    (id: 'intermediate', title: 'Intermediate', subtitle: '1–3 yrs lifting'),
-    (id: 'advanced', title: 'Advanced', subtitle: '3+ yrs lifting'),
+    (id: 'beginner', title: 'Beginner', subtitle: 'Under 1 year'),
+    (id: 'intermediate', title: 'Intermediate', subtitle: '1–3 years'),
+    (id: 'advanced', title: 'Advanced', subtitle: '3+ years'),
   ];
 
   static const List<({String id, String label, IconData icon})> _genderOptions = [
     (id: 'male', label: 'Male', icon: Icons.male_rounded),
     (id: 'female', label: 'Female', icon: Icons.female_rounded),
-    (id: 'other', label: 'Other', icon: Icons.transgender_rounded),
+    (id: 'other', label: 'Prefer Not to Say', icon: Icons.person_outline_rounded),
   ];
 
-  final GlobalKey<FormState> _metricsFormKey = GlobalKey<FormState>();
+  static const List<_SplitOption> _availableSplits = [
+    _SplitOption(
+      id: 'ppl-6',
+      name: 'Push / Pull / Legs (6-Day)',
+      frequency: 6,
+      difficulty: 'Intermediate - Advanced',
+      category: 'Hypertrophy & Strength',
+      description: 'Gold-standard 6-day split alternating push, pull, and leg days for maximum growth.',
+      days: [
+        'Push (Chest, Delts, Triceps)',
+        'Pull (Back, Traps, Biceps)',
+        'Legs (Quads, Hams, Calves)',
+        'Push (Chest, Delts, Triceps)',
+        'Pull (Back, Traps, Biceps)',
+        'Legs (Quads, Hams, Calves)',
+      ],
+    ),
+    _SplitOption(
+      id: 'upper-lower-4',
+      name: 'Upper / Lower Split (4-Day)',
+      frequency: 4,
+      difficulty: 'All Levels',
+      category: 'Balanced Hypertrophy',
+      description: 'Balance of frequency and recovery, hitting upper and lower body twice a week.',
+      days: [
+        'Upper Body A (Chest/Back/Arms)',
+        'Lower Body A (Quads/Hamstrings)',
+        'Upper Body B (Shoulders/Back/Arms)',
+        'Lower Body B (Glutes/Calves/Core)',
+      ],
+    ),
+    _SplitOption(
+      id: 'upper-lower-full-5',
+      name: 'Upper / Lower + Full Body (5-Day)',
+      frequency: 5,
+      difficulty: 'Intermediate',
+      category: 'Athletic Conditioning',
+      description: 'High frequency split combining heavy upper/lower work with an explosive day 5.',
+      days: ['Upper Body', 'Lower Body', 'Upper Body', 'Lower Body', 'Full Body & Core'],
+    ),
+    _SplitOption(
+      id: 'arnold-6',
+      name: 'Arnold Schwarzenegger Split (6-Day)',
+      frequency: 6,
+      difficulty: 'Advanced',
+      category: 'Classic Bodybuilding',
+      description: 'Antagonist pairing for chest & back, shoulders & arms, and legs.',
+      days: [
+        'Chest & Back',
+        'Shoulders & Arms',
+        'Legs & Calves',
+        'Chest & Back',
+        'Shoulders & Arms',
+        'Legs & Calves',
+      ],
+    ),
+    _SplitOption(
+      id: 'bro-split-5',
+      name: 'Body Part Split / Bro Split (5-Day)',
+      frequency: 5,
+      difficulty: 'Intermediate - Advanced',
+      category: 'Maximum Isolation',
+      description: 'Dedicated high-volume focus on one major muscle group per training session.',
+      days: ['Chest Day', 'Back Day', 'Shoulder Day', 'Leg Day', 'Arm Day (Biceps/Triceps)'],
+    ),
+    _SplitOption(
+      id: 'full-body-3',
+      name: 'Full Body Routine (3-Day)',
+      frequency: 3,
+      difficulty: 'Beginner - Intermediate',
+      category: 'Time Efficient & Functional',
+      description: 'Compound movements 3 days a week with full rest days between sessions.',
+      days: ['Full Body Workout A', 'Full Body Workout B', 'Full Body Workout C'],
+    ),
+    _SplitOption(
+      id: 'ppl-recovery-7',
+      name: 'PPL + Active Recovery (7-Day)',
+      frequency: 7,
+      difficulty: 'Elite Athletes',
+      category: 'High Volume',
+      description: 'Relentless 6-day lifting with an active recovery & mobility session on day 7.',
+      days: ['Push', 'Pull', 'Legs', 'Push', 'Pull', 'Legs', 'Active Recovery & Mobility'],
+    ),
+    _SplitOption(
+      id: 'full-body-2',
+      name: 'Express Full Body (2-Day)',
+      frequency: 2,
+      difficulty: 'Beginner / Busy Schedule',
+      category: 'Minimalist Strength',
+      description: 'Maintain strength and muscle efficiently on a compact weekly schedule.',
+      days: ['Full Body Heavy Compound', 'Full Body Hypertrophy'],
+    ),
+  ];
+
   final TextEditingController _ageCtrl = TextEditingController();
   final TextEditingController _heightCtrl = TextEditingController();
+  final TextEditingController _feetCtrl = TextEditingController();
+  final TextEditingController _inchCtrl = TextEditingController();
   final TextEditingController _weightCtrl = TextEditingController();
   final TextEditingController _targetWeightCtrl = TextEditingController();
   final TextEditingController _bodyFatCtrl = TextEditingController();
 
-  int _step = 0;
-  String _goal = 'maintenance';
+  late String _view; // 'wizard' or 'summary'
+  int _step = 0; // 0 .. 7 (1 of 8 .. 8 of 8)
+  String _units = 'metric'; // 'metric' or 'imperial'
+  String _gender = 'male';
+  String _goal = 'bulk';
   String _activityLevel = 'moderate';
   String _experienceLevel = 'intermediate';
   int _trainingFrequency = 4;
-  String _gender = 'male';
+  _SplitOption? _selectedSplitOverride;
+
+  String _validationError = '';
   bool _saving = false;
+  bool _resetting = false;
+
+  // Step 7 (index 6) analysis animation state
+  Timer? _analysisMsgTimer;
+  Timer? _analysisDoneTimer;
+  int _analysisMsgIdx = 0;
 
   @override
   void initState() {
     super.initState();
     final state = context.read<AppState>();
     final user = state.currentUser;
+    _units = state.settings.units == 'imperial' ? 'imperial' : 'metric';
+    _view = (!widget.forceWizard && user?.onboardingCompleted == true) ? 'summary' : 'wizard';
+    _hydrateFromUser(state);
+  }
 
+  void _hydrateFromUser(AppState state) {
+    final user = state.currentUser;
     final validGoals = _goalOptions.map((g) => g.id).toSet();
     final validActivity = _activityOptions.map((a) => a.id).toSet();
     final validExp = _experienceOptions.map((e) => e.id).toSet();
@@ -136,36 +274,97 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
 
     _ageCtrl.text = (user?.age ?? 25).toString();
-    _heightCtrl.text = user?.heightCm != null ? _fmtNum(user!.heightCm!) : '175';
-    final fallbackWeight = state.bodyMetrics.isNotEmpty ? state.bodyMetrics.first.weight : 75.0;
-    final initialWeight = user?.currentWeightKg ?? fallbackWeight;
-    _weightCtrl.text = _fmtNum(initialWeight);
-    if (user?.targetWeightKg != null) {
-      _targetWeightCtrl.text = _fmtNum(user!.targetWeightKg!);
-    }
+    final hCm = user?.heightCm ?? 175.0;
+    final wKg = user?.currentWeightKg ??
+        (state.bodyMetrics.isNotEmpty ? state.bodyMetrics.first.weight : 75.0);
+    _setMetricDisplayValues(heightCm: hCm, currentKg: wKg, targetKg: user?.targetWeightKg);
+
     if (user?.bodyFatPercentage != null) {
       _bodyFatCtrl.text = _fmtNum(user!.bodyFatPercentage!);
     }
   }
 
+  void _setMetricDisplayValues({
+    required double heightCm,
+    required double currentKg,
+    double? targetKg,
+  }) {
+    if (_units == 'metric') {
+      _heightCtrl.text = _fmtNum(heightCm);
+      _weightCtrl.text = _fmtNum(currentKg);
+      _targetWeightCtrl.text = targetKg != null ? _fmtNum(targetKg) : '';
+    } else {
+      final totalInches = heightCm / 2.54;
+      final feet = (totalInches / 12).floor();
+      final inches = (totalInches % 12).round();
+      _feetCtrl.text = feet.toString();
+      _inchCtrl.text = inches.toString();
+      _weightCtrl.text = (currentKg * 2.20462).toStringAsFixed(1);
+      _targetWeightCtrl.text =
+          targetKg != null ? (targetKg * 2.20462).toStringAsFixed(1) : '';
+    }
+  }
+
   @override
   void dispose() {
+    _cancelAnalysisTimers();
     _ageCtrl.dispose();
     _heightCtrl.dispose();
+    _feetCtrl.dispose();
+    _inchCtrl.dispose();
     _weightCtrl.dispose();
     _targetWeightCtrl.dispose();
     _bodyFatCtrl.dispose();
     super.dispose();
   }
 
-  int get _parsedAge => (int.tryParse(_ageCtrl.text.trim()) ?? 25).clamp(13, 100);
-  double get _parsedHeight => (double.tryParse(_heightCtrl.text.trim()) ?? 175).clamp(100, 250);
-  double get _parsedWeight => (double.tryParse(_weightCtrl.text.trim()) ?? 75).clamp(25, 350);
+  void _cancelAnalysisTimers() {
+    _analysisMsgTimer?.cancel();
+    _analysisDoneTimer?.cancel();
+    _analysisMsgTimer = null;
+    _analysisDoneTimer = null;
+  }
 
-  double? get _parsedTargetWeight {
+  void _startAnalysisStage() {
+    _cancelAnalysisTimers();
+    setState(() {
+      _step = 6;
+      _analysisMsgIdx = 0;
+    });
+    _analysisMsgTimer = Timer.periodic(const Duration(milliseconds: 950), (_) {
+      if (!mounted) return;
+      setState(() => _analysisMsgIdx = (_analysisMsgIdx + 1).clamp(0, 2));
+    });
+    _analysisDoneTimer = Timer(const Duration(milliseconds: 2850), () {
+      if (!mounted) return;
+      _cancelAnalysisTimers();
+      setState(() => _step = 7);
+    });
+  }
+
+  double get _heightCmValue {
+    if (_units == 'metric') {
+      return double.tryParse(_heightCtrl.text.trim()) ?? 0;
+    }
+    final ft = double.tryParse(_feetCtrl.text.trim()) ?? 0;
+    final inch = double.tryParse(_inchCtrl.text.trim()) ?? 0;
+    return (ft * 12 + inch) * 2.54;
+  }
+
+  double _toKg(String raw) {
+    final val = double.tryParse(raw.trim()) ?? 0;
+    return _units == 'metric' ? val : val / 2.20462;
+  }
+
+  int get _parsedAge => (int.tryParse(_ageCtrl.text.trim()) ?? 25).clamp(13, 100);
+  double get _parsedHeightCm => _heightCmValue.clamp(100.0, 250.0);
+  double get _parsedWeightKg => _toKg(_weightCtrl.text).clamp(25.0, 350.0);
+
+  double? get _parsedTargetWeightKg {
     final raw = _targetWeightCtrl.text.trim();
     if (raw.isEmpty) return null;
-    return double.tryParse(raw);
+    final kg = _toKg(raw);
+    return kg > 0 ? kg : null;
   }
 
   double? get _parsedBodyFat {
@@ -174,74 +373,112 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return double.tryParse(raw);
   }
 
-  bool _validateMetricsStep() {
-    if (_step == 2) {
-      return _metricsFormKey.currentState?.validate() ?? false;
-    }
-    final age = int.tryParse(_ageCtrl.text.trim());
-    final height = double.tryParse(_heightCtrl.text.trim());
-    final weight = double.tryParse(_weightCtrl.text.trim());
-    final target = _parsedTargetWeight;
-    final bf = _parsedBodyFat;
-
-    if (age == null || age < 13 || age > 100) return false;
-    if (height == null || height < 100 || height > 250) return false;
-    if (weight == null || weight < 25 || weight > 350) return false;
-    if (_targetWeightCtrl.text.trim().isNotEmpty && (target == null || target < 25 || target > 350)) {
-      return false;
-    }
-    if (_bodyFatCtrl.text.trim().isNotEmpty && (bf == null || bf < 3 || bf > 65)) {
-      return false;
-    }
-    return true;
+  _SplitOption get _recommendedSplit {
+    if (_selectedSplitOverride != null) return _selectedSplitOverride!;
+    if (_trainingFrequency >= 7) return _availableSplits[6];
+    if (_trainingFrequency >= 6) return _availableSplits[0];
+    if (_trainingFrequency == 5) return _availableSplits[2];
+    if (_trainingFrequency == 4) return _availableSplits[1];
+    if (_trainingFrequency == 3) return _availableSplits[5];
+    return _availableSplits[7];
   }
 
-  void _goNext() {
-    if (_step == 2) {
-      if (!(_metricsFormKey.currentState?.validate() ?? false)) {
-        return;
+  String _validateCurrentStep() {
+    if (_step == 1) {
+      final age = int.tryParse(_ageCtrl.text.trim());
+      if (_gender.isEmpty || age == null || age < 13 || age > 100) {
+        return 'Choose a gender option and enter an age from 13 to 100.';
       }
-      FocusScope.of(context).unfocus();
+    } else if (_step == 2) {
+      final h = _heightCmValue;
+      final w = _toKg(_weightCtrl.text);
+      if (h < 100 || h > 250) {
+        return 'Enter a valid height (${_units == 'metric' ? '100-250 cm' : '3 ft 4 in - 8 ft 2 in'}).';
+      }
+      if (w < 25 || w > 350) {
+        return 'Enter a valid current weight.';
+      }
+      final rawTarget = _targetWeightCtrl.text.trim();
+      if (rawTarget.isNotEmpty) {
+        final t = _toKg(rawTarget);
+        if (t < 25 || t > 350) return 'Enter a valid target weight or leave blank.';
+      }
+      final rawBf = _bodyFatCtrl.text.trim();
+      if (rawBf.isNotEmpty) {
+        final bf = double.tryParse(rawBf);
+        if (bf == null || bf < 3 || bf > 65) return 'Body fat % must be 3-65%.';
+      }
+    } else if (_step == 3 && _goal.isEmpty) {
+      return 'Choose the result you want to prioritize.';
+    } else if (_step == 5 && _activityLevel.isEmpty) {
+      return 'Choose your daily activity level.';
     }
-    if (_step < 3) {
+    return '';
+  }
+
+  void _nextStep() {
+    FocusScope.of(context).unfocus();
+    final err = _validateCurrentStep();
+    if (err.isNotEmpty) {
+      setState(() => _validationError = err);
+      return;
+    }
+    setState(() => _validationError = '');
+    if (_step == 5) {
+      _startAnalysisStage();
+    } else if (_step < 7) {
       setState(() => _step++);
     }
   }
 
-  void _goBack() {
-    if (_step > 0) {
+  void _prevStep() {
+    _cancelAnalysisTimers();
+    setState(() => _validationError = '');
+    if (_step == 7 || _step == 6) {
+      // Jump cleanly back to Step 6 (index 5 Activity) so user doesn't re-trigger auto-timer loop
+      setState(() => _step = 5);
+    } else if (_step > 0) {
       setState(() => _step--);
-    } else if (Navigator.of(context).canPop()) {
-      Navigator.of(context).pop(false);
+    } else {
+      if (context.read<AppState>().currentUser?.onboardingCompleted == true && !widget.forceWizard) {
+        setState(() => _view = 'summary');
+      } else if (Navigator.of(context).canPop()) {
+        Navigator.of(context).pop(false);
+      }
     }
   }
 
-  void _jumpToStep(int target) {
-    if (target == _step) return;
-    if (target == 3 && !_validateMetricsStep()) {
-      setState(() => _step = 2);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _metricsFormKey.currentState?.validate();
-      });
-      return;
-    }
-    FocusScope.of(context).unfocus();
-    setState(() => _step = target);
+  void _switchUnits(String nextUnit) {
+    if (_units == nextUnit) return;
+    final currentH = _heightCmValue;
+    final currentW = _toKg(_weightCtrl.text);
+    final currentT = _parsedTargetWeightKg;
+    setState(() {
+      _units = nextUnit;
+      _validationError = '';
+      if (currentH >= 100 && currentH <= 250 && currentW >= 25) {
+        _setMetricDisplayValues(heightCm: currentH, currentKg: currentW, targetKg: currentT);
+      } else {
+        _heightCtrl.clear();
+        _feetCtrl.clear();
+        _inchCtrl.clear();
+        _weightCtrl.clear();
+        _targetWeightCtrl.clear();
+      }
+    });
   }
 
-  Future<void> _applyAndSave() async {
+  Future<void> _completeSetup() async {
     if (_saving) return;
-    if (!_validateMetricsStep()) {
-      setState(() => _step = 2);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _metricsFormKey.currentState?.validate();
-      });
-      return;
-    }
-
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _validationError = '';
+    });
     final state = context.read<AppState>();
     try {
+      if (_units != state.settings.units) {
+        await state.updateUserSettings(state.settings.copyWith(units: _units));
+      }
       await state.completeOnboarding(
         goal: _goal,
         activityLevel: _activityLevel,
@@ -249,278 +486,1075 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         trainingFrequency: _trainingFrequency,
         age: _parsedAge,
         gender: _gender,
-        heightCm: _parsedHeight,
-        currentWeightKg: _parsedWeight,
-        targetWeightKg: _parsedTargetWeight,
+        heightCm: double.parse(_parsedHeightCm.toStringAsFixed(1)),
+        currentWeightKg: double.parse(_parsedWeightKg.toStringAsFixed(1)),
+        targetWeightKg: _parsedTargetWeightKg != null
+            ? double.parse(_parsedTargetWeightKg!.toStringAsFixed(1))
+            : null,
         bodyFatPercentage: _parsedBodyFat,
       );
       if (!mounted) return;
-      final msg = state.isCloudUser && state.isOnline
-          ? 'Fitness profile & macro targets saved & synced!'
-          : 'Fitness profile & macro targets saved offline!';
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text(msg)));
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              state.isCloudUser && state.isOnline
+                  ? 'Fitness profile, targets & split synced to cloud!'
+                  : 'Fitness profile & targets saved offline!',
+            ),
+          ),
+        );
       if (Navigator.of(context).canPop()) {
         Navigator.of(context).pop(true);
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not save setup: $e')),
-        );
+        setState(() => _validationError = 'Unable to save setup: $e');
       }
     } finally {
-      if (mounted) {
-        setState(() => _saving = false);
-      }
+      if (mounted) setState(() => _saving = false);
     }
   }
 
-  ({double bmi, String label, Color color}) _bmiInfo(double weightKg, double heightCm) {
-    final meters = heightCm / 100.0;
-    final bmi = meters <= 0 ? 0.0 : weightKg / (meters * meters);
-    if (bmi < 18.5) {
-      return (bmi: bmi, label: 'Underweight', color: GrindColors.blue);
-    }
-    if (bmi < 25.0) {
-      return (bmi: bmi, label: 'Healthy', color: GrindColors.emerald);
-    }
-    if (bmi < 30.0) {
-      return (bmi: bmi, label: 'Overweight', color: GrindColors.amber);
-    }
-    return (bmi: bmi, label: 'Obese', color: GrindColors.red);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surface = isDark ? GrindColors.darkSurface : GrindColors.lightSurface;
-    final border = isDark ? GrindColors.darkBorder : GrindColors.lightBorder;
-    final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
-
-    const stepTitles = ['Goal', 'Activity', 'Metrics', 'Plan'];
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('FITNESS PROFILE & TDEE'),
-        leading: IconButton(
-          onPressed: _saving ? null : _goBack,
-          icon: Icon(_step == 0 ? Icons.close_rounded : Icons.arrow_back_rounded),
+  Future<void> _confirmResetSetup(AppState state) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Reset fitness setup?', style: TextStyle(fontWeight: FontWeight.w900)),
+        content: const Text(
+          'This clears your onboarding setup answers and restarts the 8-step setup. Your workout history and plans stay safe.',
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: FilledButton.styleFrom(backgroundColor: GrindColors.red, foregroundColor: Colors.white),
+            child: const Text('Reset & Start Again'),
+          ),
+        ],
       ),
-      body: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
-            decoration: BoxDecoration(
-              color: surface,
-              border: Border(bottom: BorderSide(color: border)),
-            ),
-            child: Column(
-              children: [
-                Row(
-                  children: List.generate(4, (index) {
-                    final active = index == _step;
-                    final done = index < _step;
-                    return Expanded(
-                      child: GestureDetector(
-                        onTap: _saving ? null : () => _jumpToStep(index),
-                        child: Column(
-                          children: [
-                            Row(
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _resetting = true);
+    await state.resetOnboardingSetup();
+    if (!mounted) return;
+    setState(() {
+      _resetting = false;
+      _selectedSplitOverride = null;
+      _step = 0;
+      _view = 'wizard';
+    });
+  }
+
+  Future<void> _openSplitBrowserSheet() async {
+    String filter = 'all';
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final filtered = filter == 'all'
+                ? _availableSplits
+                : _availableSplits.where((s) => '${s.frequency}' == filter).toList();
+            return ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.85),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: Colors.grey.withValues(alpha: 0.4),
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        const Icon(Icons.fitness_center_rounded, color: GrindColors.red),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Browse Workout Splits',
+                                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+                              ),
+                              Text(
+                                'Choose any split without exiting setup',
+                                style: TextStyle(fontSize: 11.5),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.of(ctx).pop(),
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: ['all', '2', '3', '4', '5', '6', '7'].map((f) {
+                          final active = filter == f;
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: ChoiceChip(
+                              label: Text(f == 'all' ? 'All Splits' : '$f Days/Wk'),
+                              selected: active,
+                              selectedColor: GrindColors.red,
+                              onSelected: (_) => setSheetState(() => filter = f),
+                              labelStyle: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: active ? Colors.white : null,
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: ListView.separated(
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 10),
+                        itemBuilder: (_, i) {
+                          final split = filtered[i];
+                          final isSelected = _recommendedSplit.id == split.id;
+                          return Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? GrindColors.red.withValues(alpha: 0.1)
+                                  : Theme.of(ctx).cardTheme.color,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: isSelected ? GrindColors.red : _border(ctx),
+                                width: isSelected ? 1.6 : 1,
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Expanded(
-                                  child: Container(
-                                    height: 4,
-                                    margin: EdgeInsets.only(right: index < 3 ? 6 : 0),
-                                    decoration: BoxDecoration(
-                                      color: done || active
-                                          ? GrindColors.red
-                                          : border,
-                                      borderRadius: BorderRadius.circular(99),
+                                Wrap(
+                                  spacing: 6,
+                                  children: [
+                                    _SmallPill(
+                                      label: '${split.frequency} DAYS/WEEK',
+                                      color: GrindColors.red,
+                                    ),
+                                    _SmallPill(
+                                      label: split.difficulty,
+                                      color: GrindColors.blue,
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  split.name,
+                                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  split.description,
+                                  style: TextStyle(fontSize: 12, color: _muted(ctx)),
+                                ),
+                                const SizedBox(height: 10),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: FilledButton.icon(
+                                    onPressed: () {
+                                      setState(() {
+                                        _selectedSplitOverride = split;
+                                        _trainingFrequency = split.frequency;
+                                      });
+                                      Navigator.of(ctx).pop();
+                                    },
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: isSelected ? GrindColors.emerald : GrindColors.red,
+                                      foregroundColor: Colors.white,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                    ),
+                                    icon: const Icon(Icons.check_rounded, size: 16),
+                                    label: Text(
+                                      isSelected ? 'Selected' : 'Select This Split',
+                                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
                                     ),
                                   ),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 6),
-                            Text(
-                              '${index + 1}. ${stepTitles[index]}',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: active || done ? FontWeight.w800 : FontWeight.w600,
-                                color: active
-                                    ? GrindColors.red
-                                    : (done ? null : muted),
-                              ),
-                            ),
-                          ],
-                        ),
+                          );
+                        },
                       ),
-                    );
-                  }),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 220),
-              child: KeyedSubtree(
-                key: ValueKey(_step),
-                child: switch (_step) {
-                  0 => _buildStep1Goal(muted, border),
-                  1 => _buildStep2Activity(muted, border),
-                  2 => _buildStep3Metrics(muted, border),
-                  _ => _buildStep4Summary(muted, border),
-                },
-              ),
-            ),
-          ),
-          SafeArea(
-            top: false,
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-              decoration: BoxDecoration(
-                color: surface,
-                border: Border(top: BorderSide(color: border)),
-              ),
-              child: Row(
-                children: [
-                  if (_step > 0) ...[
-                    OutlinedButton(
-                      onPressed: _saving ? null : _goBack,
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(96, 48),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      child: const Text('Back', style: TextStyle(fontWeight: FontWeight.w700)),
                     ),
-                    const SizedBox(width: 12),
                   ],
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: _saving ? null : (_step < 3 ? _goNext : _applyAndSave),
-                      icon: _saving
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : Icon(_step < 3 ? Icons.arrow_forward_rounded : Icons.check_circle_rounded),
-                      label: Text(
-                        _step < 3
-                            ? 'Continue'
-                            : (_saving ? 'Saving Setup...' : 'Apply & Save Fitness Setup'),
-                        style: const TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: GrindColors.red,
-                        foregroundColor: Colors.white,
-                        minimumSize: const Size.fromHeight(48),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                    ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  ({double bmi, String label, Color color}) _bmiInfo(double weightKg, double heightCm) {
+    final meters = heightCm / 100.0;
+    final bmi = meters <= 0 ? 0.0 : weightKg / (meters * meters);
+    if (bmi < 18.5) return (bmi: bmi, label: 'Underweight', color: GrindColors.blue);
+    if (bmi < 25.0) return (bmi: bmi, label: 'Healthy', color: GrindColors.emerald);
+    if (bmi < 30.0) return (bmi: bmi, label: 'Overweight', color: GrindColors.amber);
+    return (bmi: bmi, label: 'Obese', color: GrindColors.red);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    if (_view == 'summary') {
+      return _buildSummaryScreen(context, state);
+    }
+    return _buildWizardScreen(context, state);
+  }
+
+  Widget _buildSummaryScreen(BuildContext context, AppState state) {
+    final muted = _muted(context);
+    final border = _border(context);
+    final rec = _recommendedSplit;
+    final goalObj = _goalOptions.firstWhere(
+      (g) => g.id == _goal,
+      orElse: () => _goalOptions.first,
+    );
+    final actObj = _activityOptions.firstWhere(
+      (a) => a.id == _activityLevel,
+      orElse: () => _activityOptions[2],
+    );
+    final expObj = _experienceOptions.firstWhere(
+      (e) => e.id == _experienceLevel,
+      orElse: () => _experienceOptions[1],
+    );
+
+    final plan = AppState.calculateFitnessPlan(
+      weightKg: _parsedWeightKg,
+      heightCm: _parsedHeightCm,
+      age: _parsedAge,
+      gender: _gender,
+      activityLevel: _activityLevel,
+      goal: _goal,
+      trainingFrequency: _trainingFrequency,
+    );
+
+    final metricsGrid = <(String, String)>[
+      ('Age', '$_parsedAge years'),
+      ('Gender', '${_gender[0].toUpperCase()}${_gender.substring(1)}'),
+      (
+        'Height',
+        _units == 'metric'
+            ? '${_fmtNum(_parsedHeightCm)} cm'
+            : '${_feetCtrl.text}ft ${_inchCtrl.text}in',
+      ),
+      ('Current weight', '${_fmtNum(_parsedWeightKg)} kg'),
+      (
+        'Target weight',
+        _parsedTargetWeightKg != null ? '${_fmtNum(_parsedTargetWeightKg!)} kg' : 'Not set',
+      ),
+      ('Primary goal', goalObj.title),
+      ('Training schedule', '$_trainingFrequency days per week'),
+      ('Experience', expObj.title),
+      ('Daily activity', actObj.title),
+    ];
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('YOUR FITNESS PROFILE'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: GrindColors.emerald.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: GrindColors.emerald.withValues(alpha: 0.35)),
+                ),
+                child: const Text(
+                  'ACTIVE & SYNCED',
+                  style: TextStyle(
+                    color: GrindColors.emerald,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w900,
                   ),
-                ],
+                ),
               ),
             ),
           ),
         ],
       ),
+      body: GrindPageContainer(
+        maxWidth: 680,
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+            GrindLayout.gutter(context),
+            12,
+            GrindLayout.gutter(context),
+            30,
+          ),
+          children: [
+          Card(
+            margin: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.auto_awesome_rounded, color: GrindColors.red, size: 18),
+                      SizedBox(width: 6),
+                      Text(
+                        'CURRENT RECOMMENDATION',
+                        style: TextStyle(
+                          color: GrindColors.red,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.0,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    rec.name,
+                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '$_trainingFrequency training days / week • ${plan.targets.calories.round()} kcal target',
+                    style: TextStyle(fontSize: 13, color: muted, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: List.generate(rec.days.length, (i) {
+                      return Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.surface,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: border),
+                        ),
+                        child: Text(
+                          'Day ${i + 1}: ${rec.days[i]}',
+                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                        ),
+                      );
+                    }),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: metricsGrid.length,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              childAspectRatio: 2.15,
+            ),
+            itemBuilder: (_, idx) {
+              final item = metricsGrid[idx];
+              return Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        item.$1.toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: muted,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        item.$2,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _resetting ? null : () => _confirmResetSetup(state),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  icon: const Icon(Icons.refresh_rounded, size: 18),
+                  label: const Text('Reset setup', style: TextStyle(fontWeight: FontWeight.w800)),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: () => setState(() {
+                    _step = 0;
+                    _view = 'wizard';
+                  }),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: GrindColors.red,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size.fromHeight(48),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  icon: const Icon(Icons.edit_rounded, size: 17),
+                  label: const Text('Edit setup (8 steps)', style: TextStyle(fontWeight: FontWeight.w900)),
+                ),
+              ),
+            ],
+          ),
+        ],
+        ),
+      ),
     );
   }
 
-  Widget _buildStep1Goal(Color muted, Color border) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
-      children: [
-        const Text(
-          'What is your primary goal?',
-          style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          'We calibrate your daily calories, protein targets, and training split automatically.',
-          style: TextStyle(fontSize: 13.5, color: muted),
-        ),
-        const SizedBox(height: 18),
-        ..._goalOptions.map((opt) {
-          final selected = _goal == opt.id;
-          return Card(
-            margin: const EdgeInsets.only(bottom: 12),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-              side: BorderSide(
-                color: selected ? opt.color : border,
-                width: selected ? 1.8 : 1,
+  Widget _buildWizardScreen(BuildContext context, AppState state) {
+    final surface = Theme.of(context).colorScheme.surface;
+    final border = _border(context);
+    final muted = _muted(context);
+
+    return Scaffold(
+      body: SafeArea(
+        child: GrindPageContainer(
+          maxWidth: 680,
+          child: Column(
+            children: [
+            // Top bar matching website Screenshot ("Setup Step [1 of 8]" + Back + Progress line)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      IconButton(
+                        onPressed: _saving ? null : _prevStep,
+                        style: IconButton.styleFrom(
+                          backgroundColor: surface,
+                          side: BorderSide(color: border),
+                        ),
+                        icon: Icon(
+                          _step == 0 ? Icons.arrow_back_rounded : Icons.chevron_left_rounded,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        'Setup Step',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: muted,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: GrindColors.red.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: GrindColors.red.withValues(alpha: 0.4)),
+                        ),
+                        child: Text(
+                          '${_step + 1} of $_totalSteps',
+                          style: const TextStyle(
+                            color: GrindColors.red,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: LinearProgressIndicator(
+                      value: (_step + 1) / _totalSteps,
+                      minHeight: 5,
+                      backgroundColor: border,
+                      valueColor: const AlwaysStoppedAnimation<Color>(GrindColors.red),
+                    ),
+                  ),
+                ],
               ),
             ),
+
+            Expanded(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                child: KeyedSubtree(
+                  key: ValueKey(_step),
+                  child: switch (_step) {
+                    0 => _buildStep1Welcome(state, muted, border),
+                    1 => _buildStep2Basics(muted, border),
+                    2 => _buildStep3BodyMetrics(muted, border),
+                    3 => _buildStep4Goal(muted, border),
+                    4 => _buildStep5FrequencyAndExperience(muted, border),
+                    5 => _buildStep6Activity(muted, border),
+                    6 => _buildStep7Analyzing(muted),
+                    _ => _buildStep8RecommendationReveal(muted, border),
+                  },
+                ),
+              ),
+            ),
+
+            if (_validationError.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: GrindColors.red.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: GrindColors.red.withValues(alpha: 0.4)),
+                  ),
+                  child: Text(
+                    _validationError,
+                    style: const TextStyle(
+                      color: GrindColors.red,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+
+            // Footer controls matching Onboarding.jsx
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: Column(
+                children: [
+                  if (_step == 0)
+                    const SizedBox.shrink()
+                  else if (_step < 6)
+                    Row(
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: _saving ? null : _prevStep,
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(124, 48),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          ),
+                          icon: const Icon(Icons.chevron_left_rounded, size: 18),
+                          label: const Text('Previous Step', style: TextStyle(fontWeight: FontWeight.w800)),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: _saving ? null : _nextStep,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: GrindColors.red,
+                              foregroundColor: Colors.white,
+                              minimumSize: const Size.fromHeight(48),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            ),
+                            child: const Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text('Next Step', style: TextStyle(fontWeight: FontWeight.w900)),
+                                SizedBox(width: 6),
+                                Icon(Icons.chevron_right_rounded, size: 18),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  else if (_step == 6)
+                    SizedBox(
+                      width: double.infinity,
+                      height: 46,
+                      child: FilledButton.icon(
+                        onPressed: () {
+                          _cancelAnalysisTimers();
+                          setState(() => _step = 7);
+                        },
+                        style: FilledButton.styleFrom(
+                          backgroundColor: GrindColors.red,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        ),
+                        icon: const Icon(Icons.chevron_right_rounded),
+                        label: const Text('View Recommendation', style: TextStyle(fontWeight: FontWeight.w900)),
+                      ),
+                    )
+                  else
+                    Column(
+                      children: [
+                        SizedBox(
+                          width: double.infinity,
+                          height: 46,
+                          child: OutlinedButton.icon(
+                            onPressed: _saving ? null : _openSplitBrowserSheet,
+                            style: OutlinedButton.styleFrom(
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            ),
+                            icon: const Icon(Icons.fitness_center_rounded, color: GrindColors.red, size: 18),
+                            label: Text(
+                              _selectedSplitOverride != null
+                                  ? 'Choose Different Split'
+                                  : 'Browse Other Splits',
+                              style: const TextStyle(fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 50,
+                          child: FilledButton.icon(
+                            onPressed: _saving ? null : _completeSetup,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: GrindColors.red,
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            ),
+                            icon: _saving
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                  )
+                                : const Icon(Icons.auto_awesome_rounded, size: 19),
+                            label: Text(
+                              _saving ? 'Saving Plan...' : 'Accept & Start',
+                              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.lock_outline_rounded, size: 13, color: muted),
+                      const SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          'Your metrics stay private and are used only for your plan.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 11, color: muted),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Step 1 of 8: Welcome card matching screenshot
+  Widget _buildStep1Welcome(AppState state, Color muted, Color border) {
+    final fullName = (state.currentUser?.name ?? 'Athlete').trim();
+    final firstName = fullName.split(RegExp(r'\s+')).first.toUpperCase();
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+        child: Card(
+          margin: EdgeInsets.zero,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(22, 30, 22, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 78,
+                  height: 78,
+                  decoration: BoxDecoration(
+                    color: GrindColors.red,
+                    borderRadius: BorderRadius.circular(22),
+                    boxShadow: [
+                      BoxShadow(
+                        color: GrindColors.red.withValues(alpha: 0.35),
+                        blurRadius: 22,
+                      ),
+                    ],
+                  ),
+                  child: Transform.rotate(
+                    angle: -0.3,
+                    child: const Icon(Icons.fitness_center_rounded, color: Colors.white, size: 38),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                const Text(
+                  'Y O U R   T R A I N I N G   S T A R T S   H E R E',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: GrindColors.red,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'WELCOME, $firstName!',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.4,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  "Let's build your perfect plan, set your nutrition targets, and give every session a clear purpose.",
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 14, color: muted, height: 1.45),
+                ),
+                const SizedBox(height: 22),
+                Divider(height: 1, color: border),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: FilledButton(
+                    onPressed: _nextStep,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: GrindColors.red,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    child: const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text("Let's Go", style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+                        SizedBox(width: 6),
+                        Icon(Icons.chevron_right_rounded, size: 20),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Step 2 of 8: Gender & Age
+  Widget _buildStep2Basics(Color muted, Color border) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+      children: [
+        const Align(
+          alignment: Alignment.centerLeft,
+          child: Icon(Icons.person_outline_rounded, color: GrindColors.red, size: 32),
+        ),
+        const SizedBox(height: 10),
+        const Text('First, the basics', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 4),
+        Text('These details keep your calorie calculation accurate.', style: TextStyle(fontSize: 13.5, color: muted)),
+        const SizedBox(height: 18),
+        ..._genderOptions.map((g) {
+          final selected = _gender == g.id;
+          return Card(
+            margin: const EdgeInsets.only(bottom: 10),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: selected ? GrindColors.red : border, width: selected ? 1.8 : 1),
+            ),
             child: InkWell(
-              borderRadius: BorderRadius.circular(18),
-              onTap: () => setState(() => _goal = opt.id),
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => setState(() {
+                _gender = g.id;
+                _validationError = '';
+              }),
               child: Padding(
                 padding: const EdgeInsets.all(14),
                 child: Row(
                   children: [
                     Container(
-                      width: 46,
-                      height: 46,
+                      padding: const EdgeInsets.all(9),
                       decoration: BoxDecoration(
-                        color: opt.color.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(14),
+                        color: selected ? GrindColors.red : Theme.of(context).colorScheme.surface,
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Icon(opt.icon, color: opt.color, size: 24),
+                      child: Icon(g.icon, color: selected ? Colors.white : muted, size: 20),
                     ),
-                    const SizedBox(width: 14),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          Text(g.label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                          Text('Select', style: TextStyle(fontSize: 12, color: muted)),
+                        ],
+                      ),
+                    ),
+                    if (selected) const Icon(Icons.check_rounded, color: GrindColors.red),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _ageCtrl,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+            labelText: 'Age *',
+            suffixText: 'years',
+            hintText: '13 - 100',
+          ),
+          onChanged: (_) {
+            if (_validationError.isNotEmpty) setState(() => _validationError = '');
+          },
+        ),
+      ],
+    );
+  }
+
+  // Step 3 of 8: Body Metrics with Metric/Imperial switch + Live BMI
+  Widget _buildStep3BodyMetrics(Color muted, Color border) {
+    final hCm = _heightCmValue;
+    final wKg = _toKg(_weightCtrl.text);
+    final bmiData = (wKg >= 25 && hCm >= 100) ? _bmiInfo(wKg, hCm) : null;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+      children: [
+        Row(
+          children: [
+            const Icon(Icons.straighten_rounded, color: GrindColors.red, size: 30),
+            const Spacer(),
+            Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surface,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: border),
+              ),
+              child: Row(
+                children: ['metric', 'imperial'].map((u) {
+                  final active = _units == u;
+                  return InkWell(
+                    onTap: () => _switchUnits(u),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: active ? GrindColors.red : Colors.transparent,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        u[0].toUpperCase() + u.substring(1),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: active ? Colors.white : muted,
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        const Text('Body metrics', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 4),
+        Text('Stored in metric units so progress stays consistent everywhere.', style: TextStyle(fontSize: 13, color: muted)),
+        const SizedBox(height: 16),
+        if (_units == 'metric')
+          TextField(
+            controller: _heightCtrl,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: 'Height *', suffixText: 'cm'),
+            onChanged: (_) => setState(() {}),
+          )
+        else
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _feetCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Height *', suffixText: 'ft'),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextField(
+                  controller: _inchCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Inches', suffixText: 'in'),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+            ],
+          ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _weightCtrl,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(
+            labelText: 'Current weight *',
+            suffixText: _units == 'metric' ? 'kg' : 'lb',
+          ),
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _targetWeightCtrl,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(
+            labelText: 'Target weight (optional)',
+            suffixText: _units == 'metric' ? 'kg' : 'lb',
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _bodyFatCtrl,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(
+            labelText: 'Body fat % (optional)',
+            suffixText: '%',
+          ),
+        ),
+        if (bmiData != null) ...[
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(13),
+            decoration: BoxDecoration(
+              color: bmiData.color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: bmiData.color.withValues(alpha: 0.35)),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.monitor_weight_rounded, color: bmiData.color),
+                const SizedBox(width: 10),
+                Text(
+                  'Live BMI: ${bmiData.bmi.toStringAsFixed(1)} (${bmiData.label})',
+                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  // Step 4 of 8: Mission / Goal
+  Widget _buildStep4Goal(Color muted, Color border) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+      children: [
+        const Align(
+          alignment: Alignment.centerLeft,
+          child: Icon(Icons.local_fire_department_rounded, color: GrindColors.red, size: 32),
+        ),
+        const SizedBox(height: 10),
+        const Text("What's the mission?", style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 4),
+        Text('Pick your primary physique or strength focus.', style: TextStyle(fontSize: 13.5, color: muted)),
+        const SizedBox(height: 16),
+        ..._goalOptions.map((opt) {
+          final selected = _goal == opt.id;
+          return Card(
+            margin: const EdgeInsets.only(bottom: 10),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: selected ? GrindColors.red : border, width: selected ? 1.8 : 1),
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => setState(() {
+                _goal = opt.id;
+                _validationError = '';
+              }),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: selected ? GrindColors.red : Theme.of(context).colorScheme.surface,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(opt.icon, color: selected ? Colors.white : opt.color, size: 22),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(opt.title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                          Text(opt.subtitle, style: TextStyle(fontSize: 12.5, color: muted)),
+                          const SizedBox(height: 4),
                           Text(
-                            opt.title,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            opt.subtitle,
-                            style: TextStyle(fontSize: 12.5, color: muted),
-                          ),
-                          const SizedBox(height: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: opt.color.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(99),
-                            ),
-                            child: Text(
-                              opt.delta,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                                color: opt.color,
-                              ),
-                            ),
+                            opt.delta,
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: opt.color),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Icon(
-                      selected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                      color: selected ? opt.color : muted,
-                    ),
+                    if (selected) const Icon(Icons.check_rounded, color: GrindColors.red),
                   ],
                 ),
               ),
@@ -531,191 +1565,35 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
-  Widget _buildStep2Activity(Color muted, Color border) {
-    final splitPreview = _trainingFrequency >= 6
-        ? 'Push / Pull / Legs (6-Day)'
-        : _trainingFrequency >= 4
-            ? 'Upper / Lower Split (4-Day)'
-            : 'Full Body Strength (3-Day)';
-
+  // Step 5 of 8: How often can you train? & Experience
+  Widget _buildStep5FrequencyAndExperience(Color muted, Color border) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
       children: [
-        const Text(
-          'Activity & Training Rhythm',
-          style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+        const Align(
+          alignment: Alignment.centerLeft,
+          child: Icon(Icons.fitness_center_rounded, color: GrindColors.red, size: 32),
         ),
-        const SizedBox(height: 6),
-        Text(
-          'Select your daily activity level, lifting experience, and weekly training days.',
-          style: TextStyle(fontSize: 13.5, color: muted),
-        ),
-        const SizedBox(height: 18),
-        Text(
-          'DAILY ACTIVITY LEVEL',
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w900,
-            letterSpacing: 0.7,
-            color: muted,
-          ),
-        ),
-        const SizedBox(height: 8),
-        ..._activityOptions.map((opt) {
-          final selected = _activityLevel == opt.id;
-          return Card(
-            margin: const EdgeInsets.only(bottom: 10),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(
-                color: selected ? GrindColors.red : border,
-                width: selected ? 1.6 : 1,
-              ),
-            ),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: () => setState(() => _activityLevel = opt.id),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Text(
-                                opt.title,
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: GrindColors.blue.withValues(alpha: 0.14),
-                                  borderRadius: BorderRadius.circular(99),
-                                ),
-                                child: Text(
-                                  opt.mult,
-                                  style: const TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: GrindColors.blue,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            opt.subtitle,
-                            style: TextStyle(fontSize: 12, color: muted),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Icon(
-                      selected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                      color: selected ? GrindColors.red : muted,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        }),
-        const SizedBox(height: 16),
-        Text(
-          'EXPERIENCE LEVEL',
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w900,
-            letterSpacing: 0.7,
-            color: muted,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: _experienceOptions.map((opt) {
-            final selected = _experienceLevel == opt.id;
-            return Expanded(
-              child: Padding(
-                padding: EdgeInsets.only(right: opt.id == 'advanced' ? 0 : 8),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: () => setState(() => _experienceLevel = opt.id),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-                    decoration: BoxDecoration(
-                      color: selected
-                          ? GrindColors.red.withValues(alpha: 0.14)
-                          : Theme.of(context).cardTheme.color,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: selected ? GrindColors.red : border,
-                        width: selected ? 1.6 : 1,
-                      ),
-                    ),
-                    child: Column(
-                      children: [
-                        Text(
-                          opt.title,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                            color: selected ? GrindColors.red : null,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          opt.subtitle,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 11, color: muted),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          }).toList(),
-        ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 10),
+        const Text('How often can you train?', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 14),
         Card(
+          margin: EdgeInsets.zero,
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'TRAINING FREQUENCY',
-                      style: TextStyle(
-                        fontSize: 12,
+                    Text('Days per week', style: TextStyle(fontSize: 14, color: muted, fontWeight: FontWeight.w700)),
+                    Text(
+                      '$_trainingFrequency',
+                      style: const TextStyle(
+                        fontSize: 32,
                         fontWeight: FontWeight.w900,
-                        letterSpacing: 0.7,
-                      ),
-                    ),
-                    const Spacer(),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: GrindColors.red.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(99),
-                      ),
-                      child: Text(
-                        '$_trainingFrequency day${_trainingFrequency == 1 ? '' : 's'}/week',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w900,
-                          color: GrindColors.red,
-                        ),
+                        color: GrindColors.red,
                       ),
                     ),
                   ],
@@ -726,630 +1604,310 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   max: 7,
                   divisions: 6,
                   activeColor: GrindColors.red,
-                  label: '$_trainingFrequency days',
-                  onChanged: (val) => setState(() => _trainingFrequency = val.round()),
+                  onChanged: (v) => setState(() {
+                    _trainingFrequency = v.round();
+                    _selectedSplitOverride = null;
+                  }),
                 ),
                 Text(
-                  'Suggested Split: $splitPreview',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: muted,
-                  ),
+                  "We'll recommend ${_recommendedSplit.name}.",
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
                 ),
               ],
             ),
           ),
         ),
+        const SizedBox(height: 18),
+        const Text('Training experience', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 10),
+        ..._experienceOptions.map((opt) {
+          final selected = _experienceLevel == opt.id;
+          return Card(
+            margin: const EdgeInsets.only(bottom: 8),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(color: selected ? GrindColors.red : border, width: selected ? 1.8 : 1),
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => setState(() => _experienceLevel = opt.id),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(opt.title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                          Text(opt.subtitle, style: TextStyle(fontSize: 12, color: muted)),
+                        ],
+                      ),
+                    ),
+                    if (selected) const Icon(Icons.check_rounded, color: GrindColors.red),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }),
       ],
     );
   }
 
-  Widget _buildStep3Metrics(Color muted, Color border) {
-    final w = double.tryParse(_weightCtrl.text.trim());
-    final h = double.tryParse(_heightCtrl.text.trim());
-    final bmiData = (w != null && h != null && w >= 25 && h >= 100)
-        ? _bmiInfo(w, h)
-        : null;
-
-    return Form(
-      key: _metricsFormKey,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
-        children: [
-          const Text(
-            'Your Body Metrics',
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Used with the Mifflin-St Jeor equation to compute exact BMR, TDEE, and macro targets.',
-            style: TextStyle(fontSize: 13.5, color: muted),
-          ),
-          const SizedBox(height: 18),
-          Text(
-            'GENDER',
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 0.7,
-              color: muted,
+  // Step 6 of 8: Daily activity level
+  Widget _buildStep6Activity(Color muted, Color border) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+      children: [
+        const Align(
+          alignment: Alignment.centerLeft,
+          child: Icon(Icons.bolt_rounded, color: GrindColors.red, size: 32),
+        ),
+        const SizedBox(height: 10),
+        const Text('Daily activity level', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 4),
+        Text('Count life outside planned workouts.', style: TextStyle(fontSize: 13.5, color: muted)),
+        const SizedBox(height: 16),
+        ..._activityOptions.map((opt) {
+          final selected = _activityLevel == opt.id;
+          return Card(
+            margin: const EdgeInsets.only(bottom: 10),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: selected ? GrindColors.red : border, width: selected ? 1.8 : 1),
             ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: _genderOptions.map((g) {
-              final selected = _gender == g.id;
-              return Expanded(
-                child: Padding(
-                  padding: EdgeInsets.only(right: g.id == 'other' ? 0 : 8),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: () => setState(() => _gender = g.id),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      decoration: BoxDecoration(
-                        color: selected
-                            ? GrindColors.red.withValues(alpha: 0.14)
-                            : Theme.of(context).cardTheme.color,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: selected ? GrindColors.red : border,
-                          width: selected ? 1.6 : 1,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => setState(() {
+                _activityLevel = opt.id;
+                _validationError = '';
+              }),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
-                            g.icon,
-                            size: 18,
-                            color: selected ? GrindColors.red : muted,
+                          Row(
+                            children: [
+                              Text(opt.title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                              const SizedBox(width: 8),
+                              _SmallPill(label: opt.mult, color: GrindColors.blue),
+                            ],
                           ),
-                          const SizedBox(width: 6),
-                          Text(
-                            g.label,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: selected ? GrindColors.red : null,
-                            ),
-                          ),
+                          const SizedBox(height: 3),
+                          Text(opt.subtitle, style: TextStyle(fontSize: 12.5, color: muted)),
                         ],
                       ),
                     ),
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: TextFormField(
-                  controller: _ageCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Age *',
-                    suffixText: 'yrs',
-                  ),
-                  onChanged: (_) => setState(() {}),
-                  validator: (v) {
-                    final n = int.tryParse((v ?? '').trim());
-                    if (n == null || n < 13 || n > 100) {
-                      return '13–100 yrs';
-                    }
-                    return null;
-                  },
+                    if (selected) const Icon(Icons.check_rounded, color: GrindColors.red),
+                  ],
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextFormField(
-                  controller: _heightCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(
-                    labelText: 'Height *',
-                    suffixText: 'cm',
-                  ),
-                  onChanged: (_) => setState(() {}),
-                  validator: (v) {
-                    final n = double.tryParse((v ?? '').trim());
-                    if (n == null || n < 100 || n > 250) {
-                      return '100–250 cm';
-                    }
-                    return null;
-                  },
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: TextFormField(
-                  controller: _weightCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(
-                    labelText: 'Current Weight *',
-                    suffixText: 'kg',
-                  ),
-                  onChanged: (_) => setState(() {}),
-                  validator: (v) {
-                    final n = double.tryParse((v ?? '').trim());
-                    if (n == null || n < 25 || n > 350) {
-                      return '25–350 kg';
-                    }
-                    return null;
-                  },
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextFormField(
-                  controller: _targetWeightCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(
-                    labelText: 'Target Weight',
-                    hintText: 'Optional',
-                    suffixText: 'kg',
-                  ),
-                  validator: (v) {
-                    final trimmed = (v ?? '').trim();
-                    if (trimmed.isEmpty) return null;
-                    final n = double.tryParse(trimmed);
-                    if (n == null || n < 25 || n > 350) {
-                      return '25–350 kg';
-                    }
-                    return null;
-                  },
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _bodyFatCtrl,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(
-              labelText: 'Body Fat Percentage (optional)',
-              hintText: 'e.g. 16.5',
-              suffixText: '%',
             ),
-            validator: (v) {
-              final trimmed = (v ?? '').trim();
-              if (trimmed.isEmpty) return null;
-              final n = double.tryParse(trimmed);
-              if (n == null || n < 3 || n > 65) {
-                return 'Enter 3–65%';
-              }
-              return null;
-            },
-          ),
-          if (bmiData != null) ...[
-            const SizedBox(height: 16),
+          );
+        }),
+      ],
+    );
+  }
+
+  // Step 7 of 8: Analyzing profile animated state
+  Widget _buildStep7Analyzing(Color muted) {
+    const msgs = [
+      'Analyzing body composition...',
+      'Calculating optimal split...',
+      'Building your plan...',
+    ];
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
             Container(
-              padding: const EdgeInsets.all(14),
+              width: 82,
+              height: 82,
               decoration: BoxDecoration(
-                color: bmiData.color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: bmiData.color.withValues(alpha: 0.35)),
+                color: GrindColors.red.withValues(alpha: 0.14),
+                shape: BoxShape.circle,
+                border: Border.all(color: GrindColors.red.withValues(alpha: 0.4)),
               ),
-              child: Row(
-                children: [
-                  Icon(Icons.monitor_weight_rounded, color: bmiData.color),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Live BMI: ${bmiData.bmi.toStringAsFixed(1)}',
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                        Text(
-                          'Classification: ${bmiData.label}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: bmiData.color,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+              child: const Icon(Icons.psychology_rounded, color: GrindColors.red, size: 42),
+            ),
+            const SizedBox(height: 22),
+            const Text(
+              'Analyzing your profile...',
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+            ),
+            const SizedBox(height: 16),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(99),
+              child: const LinearProgressIndicator(
+                minHeight: 7,
+                valueColor: AlwaysStoppedAnimation<Color>(GrindColors.red),
               ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              msgs[_analysisMsgIdx],
+              style: TextStyle(fontSize: 14, color: muted, fontWeight: FontWeight.w700),
             ),
           ],
-        ],
+        ),
       ),
     );
   }
 
-  Widget _buildStep4Summary(Color muted, Color border) {
+  // Step 8 of 8: Reveal Recommended Split & Targets
+  Widget _buildStep8RecommendationReveal(Color muted, Color border) {
+    final split = _recommendedSplit;
     final plan = AppState.calculateFitnessPlan(
-      weightKg: _parsedWeight,
-      heightCm: _parsedHeight,
+      weightKg: _parsedWeightKg,
+      heightCm: _parsedHeightCm,
       age: _parsedAge,
       gender: _gender,
       activityLevel: _activityLevel,
       goal: _goal,
       trainingFrequency: _trainingFrequency,
     );
-    final bmi = _bmiInfo(_parsedWeight, _parsedHeight);
-    final targets = plan.targets;
-    final pCal = targets.protein * 4;
-    final cCal = targets.carbs * 4;
-    final fCal = targets.fat * 9;
-    final totalMacroCal = (pCal + cCal + fCal).clamp(1.0, 100000.0);
-    final pPct = ((pCal / totalMacroCal) * 100).round();
-    final cPct = ((cCal / totalMacroCal) * 100).round();
-    final fPct = (100 - pPct - cPct).clamp(0, 100);
-    final goalLabel = _goalOptions.firstWhere((g) => g.id == _goal).title;
-    final actLabel = _activityOptions.firstWhere((a) => a.id == _activityLevel).title;
+    final t = plan.targets;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
       children: [
-        const Text(
-          'Your Personalized Blueprint',
-          style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+        Center(
+          child: Icon(
+            Icons.auto_awesome_rounded,
+            size: 38,
+            color: _selectedSplitOverride != null ? GrindColors.emerald : GrindColors.red,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Center(
+          child: Text(
+            _selectedSplitOverride != null ? 'SELECTED TRAINING SPLIT' : 'YOUR RECOMMENDED SPLIT',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 1.5,
+              color: _selectedSplitOverride != null ? GrindColors.emerald : GrindColors.red,
+            ),
+          ),
         ),
         const SizedBox(height: 6),
         Text(
-          'Review your calculated nutrition targets and recommended training structure.',
-          style: TextStyle(fontSize: 13.5, color: muted),
+          split.name,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          '$_trainingFrequency focused training days per week',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 13.5, color: muted, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 16),
+        ...List.generate(split.days.length, (i) {
+          return Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: Theme.of(context).cardTheme.color,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: border),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 30,
+                  height: 30,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: GrindColors.red.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Text(
+                    '${i + 1}',
+                    style: const TextStyle(
+                      color: GrindColors.red,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    split.days[i],
+                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ],
+            ),
+          );
+        }),
+        const SizedBox(height: 12),
         Container(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
               colors: [GrindColors.redDark, GrindColors.red],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(18),
           ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                    child: Text(
-                      goalLabel.toUpperCase(),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.7,
-                      ),
-                    ),
-                  ),
-                  const Spacer(),
-                  const Icon(Icons.bolt_rounded, color: Colors.white),
-                ],
-              ),
-              const SizedBox(height: 12),
               Text(
-                '${targets.calories.round()} kcal / day',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 30,
-                  fontWeight: FontWeight.w900,
-                ),
+                '${t.calories.round()} kcal / day  •  TDEE ${plan.tdee}  •  BMR ${plan.bmr}',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w900),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 6),
               Text(
-                'Recommended Split: ${plan.recommendedSplit}',
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.92),
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                ),
+                'Protein ${t.protein.round()}g  •  Carbs ${t.carbs.round()}g  •  Fat ${t.fat.round()}g',
+                style: TextStyle(color: Colors.white.withValues(alpha: 0.92), fontSize: 12.5, fontWeight: FontWeight.w700),
               ),
             ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: _BlueprintStatTile(
-                label: 'BMR',
-                value: '${plan.bmr} kcal',
-                subtitle: 'Resting burn',
-                color: GrindColors.blue,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _BlueprintStatTile(
-                label: 'TDEE',
-                value: '${plan.tdee} kcal',
-                subtitle: 'Maintenance',
-                color: GrindColors.amber,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _BlueprintStatTile(
-                label: 'BMI',
-                value: bmi.bmi.toStringAsFixed(1),
-                subtitle: bmi.label,
-                color: bmi.color,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'DAILY MACRO TARGETS',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 0.7,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(99),
-                  child: SizedBox(
-                    height: 10,
-                    child: Row(
-                      children: [
-                        Expanded(
-                          flex: pPct.clamp(1, 98),
-                          child: Container(color: GrindColors.red),
-                        ),
-                        Expanded(
-                          flex: cPct.clamp(1, 98),
-                          child: Container(color: GrindColors.amber),
-                        ),
-                        Expanded(
-                          flex: fPct.clamp(1, 98),
-                          child: Container(color: GrindColors.emerald),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _MacroChip(
-                        label: 'Protein',
-                        grams: '${targets.protein.round()}g',
-                        pct: '$pPct%',
-                        color: GrindColors.red,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _MacroChip(
-                        label: 'Carbs',
-                        grams: '${targets.carbs.round()}g',
-                        pct: '$cPct%',
-                        color: GrindColors.amber,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _MacroChip(
-                        label: 'Fat',
-                        grams: '${targets.fat.round()}g',
-                        pct: '$fPct%',
-                        color: GrindColors.emerald,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'PROFILE SUMMARY',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 0.7,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                _SummaryRow(label: 'Activity', value: actLabel, muted: muted),
-                _SummaryRow(
-                  label: 'Experience',
-                  value: '${_experienceLevel[0].toUpperCase()}${_experienceLevel.substring(1)}',
-                  muted: muted,
-                ),
-                _SummaryRow(
-                  label: 'Schedule',
-                  value: '$_trainingFrequency days / week',
-                  muted: muted,
-                ),
-                _SummaryRow(
-                  label: 'Measurements',
-                  value: '${_fmtNum(_parsedWeight)} kg • ${_fmtNum(_parsedHeight)} cm • $_parsedAge yrs',
-                  muted: muted,
-                ),
-                if (_parsedTargetWeight != null)
-                  _SummaryRow(
-                    label: 'Target Weight',
-                    value: '${_fmtNum(_parsedTargetWeight!)} kg',
-                    muted: muted,
-                  ),
-                if (_parsedBodyFat != null)
-                  _SummaryRow(
-                    label: 'Body Fat',
-                    value: '${_fmtNum(_parsedBodyFat!)}%',
-                    muted: muted,
-                  ),
-              ],
-            ),
           ),
         ),
       ],
     );
   }
+
+  String _fmtNum(double v) =>
+      v == v.roundToDouble() ? v.round().toString() : v.toStringAsFixed(1);
+
+  Color _muted(BuildContext ctx) => Theme.of(ctx).brightness == Brightness.dark
+      ? GrindColors.darkMuted
+      : GrindColors.lightMuted;
+
+  Color _border(BuildContext ctx) => Theme.of(ctx).brightness == Brightness.dark
+      ? GrindColors.darkBorder
+      : GrindColors.lightBorder;
 }
 
-class _BlueprintStatTile extends StatelessWidget {
-  const _BlueprintStatTile({
-    required this.label,
-    required this.value,
-    required this.subtitle,
-    required this.color,
-  });
-
+class _SmallPill extends StatelessWidget {
   final String label;
-  final String value;
-  final String subtitle;
   final Color color;
 
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
-
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 0.6,
-                color: muted,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w900,
-                color: color,
-              ),
-              overflow: TextOverflow.ellipsis,
-            ),
-            const SizedBox(height: 2),
-            Text(
-              subtitle,
-              style: TextStyle(fontSize: 11, color: muted),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MacroChip extends StatelessWidget {
-  const _MacroChip({
-    required this.label,
-    required this.grams,
-    required this.pct,
-    required this.color,
-  });
-
-  final String label;
-  final String grams;
-  final String pct;
-  final Color color;
+  const _SmallPill({required this.label, required this.color});
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withValues(alpha: 0.32)),
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(99),
       ),
-      child: Column(
-        children: [
-          Text(
-            grams,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w900,
-              color: color,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            '$label ($pct)',
-            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
-            overflow: TextOverflow.ellipsis,
-          ),
-        ],
+      child: Text(
+        label,
+        style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w900),
       ),
     );
   }
 }
-
-class _SummaryRow extends StatelessWidget {
-  const _SummaryRow({
-    required this.label,
-    required this.value,
-    required this.muted,
-  });
-
-  final String label;
-  final String value;
-  final Color muted;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        children: [
-          Text(label, style: TextStyle(fontSize: 13, color: muted)),
-          const Spacer(),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.right,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-String _fmtNum(double v) => v == v.truncateToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);

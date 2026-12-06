@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import 'screens/splash_screen.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
@@ -16,14 +19,32 @@ class GrindXApp extends StatefulWidget {
   State<GrindXApp> createState() => _GrindXAppState();
 }
 
-class _GrindXAppState extends State<GrindXApp> {
+class _GrindXAppState extends State<GrindXApp> with WidgetsBindingObserver {
   late final AppState _appState;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _appState = AppState();
     _appState.bootstrap();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_appState.handleAppResumed());
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      unawaited(_appState.handleAppPaused());
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _appState.dispose();
+    super.dispose();
   }
 
   @override

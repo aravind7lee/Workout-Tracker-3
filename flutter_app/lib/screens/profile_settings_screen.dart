@@ -4,8 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../models/app_models.dart';
+import '../services/fcm_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/grindx_widgets.dart';
+import 'explore_extras_screens.dart';
+import 'my_profile_screen.dart';
+import 'privacy_legal_screen.dart';
 
 class AppSettingsScreen extends StatefulWidget {
   final VoidCallback? onOpenOnboarding;
@@ -66,7 +71,11 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
   };
 
   static const List<int> _restOptions = [45, 60, 90, 120];
-  static const List<String> _visibilityOptions = ['public', 'friends', 'private'];
+  static const List<String> _visibilityOptions = [
+    'public',
+    'friends',
+    'private'
+  ];
   static const Map<String, String> _visibilityLabels = {
     'public': 'Public (All Athletes)',
     'friends': 'Friends Only',
@@ -91,6 +100,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
 
   bool _savingProfile = false;
   bool _savingSettings = false;
+  bool _sendingTestPush = false;
   int _formVersion = 0;
 
   @override
@@ -134,8 +144,10 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
         targetWeightKg != null ? _formatNum(targetWeightKg) : '';
     _gender = _pickValid(user?.gender, _genders, 'male');
     _goal = _pickValid(user?.goal, _goals, 'maintenance');
-    _activityLevel = _pickValid(user?.activityLevel, _activityLevels, 'moderate');
-    _experienceLevel = _pickValid(user?.experienceLevel, _experienceLevels, 'intermediate');
+    _activityLevel =
+        _pickValid(user?.activityLevel, _activityLevels, 'moderate');
+    _experienceLevel =
+        _pickValid(user?.experienceLevel, _experienceLevels, 'intermediate');
     _trainingFrequency = (user?.trainingFrequency ?? 4).clamp(1, 7);
     _formVersion++;
   }
@@ -267,7 +279,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
       return;
     }
     if (!state.isOnline) {
-      _showSnack('You are offline. ${state.pendingSyncCount} items stay safe in SQLite.');
+      _showSnack(
+          'You are offline. ${state.pendingSyncCount} items stay safe in SQLite.');
       return;
     }
     await state.refreshAndSyncAll();
@@ -336,7 +349,9 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     );
     final weightCtrl = TextEditingController(
       text: _formatNum(
-        double.tryParse(_currentWeightCtrl.text.trim()) ?? user?.currentWeightKg ?? 75,
+        double.tryParse(_currentWeightCtrl.text.trim()) ??
+            user?.currentWeightKg ??
+            75,
       ),
     );
     final initialTargetWeight =
@@ -403,12 +418,14 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                         const SizedBox(height: 12),
                         const Text(
                           'Fitness Profile & TDEE Calculator',
-                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                          style: TextStyle(
+                              fontSize: 18, fontWeight: FontWeight.w900),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           'Computes BMR, TDEE, daily macro targets, and your split.',
-                          style: TextStyle(fontSize: 12.5, color: _mutedColor(ctx)),
+                          style: TextStyle(
+                              fontSize: 12.5, color: _mutedColor(ctx)),
                         ),
                         const SizedBox(height: 12),
                         Container(
@@ -435,12 +452,14 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                               const SizedBox(height: 4),
                               Text(
                                 'Macros: ${preview.targets.protein.round()}g P • ${preview.targets.carbs.round()}g C • ${preview.targets.fat.round()}g F',
-                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                                style: const TextStyle(
+                                    fontSize: 12, fontWeight: FontWeight.w700),
                               ),
                               const SizedBox(height: 2),
                               Text(
                                 'Recommended Split: ${preview.recommendedSplit}',
-                                style: TextStyle(fontSize: 12, color: _mutedColor(ctx)),
+                                style: TextStyle(
+                                    fontSize: 12, color: _mutedColor(ctx)),
                               ),
                             ],
                           ),
@@ -452,11 +471,14 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                               child: TextFormField(
                                 controller: ageCtrl,
                                 keyboardType: TextInputType.number,
-                                decoration: const InputDecoration(labelText: 'Age'),
+                                decoration:
+                                    const InputDecoration(labelText: 'Age'),
                                 onChanged: (_) => setSheetState(() {}),
                                 validator: (v) {
                                   final n = int.tryParse((v ?? '').trim());
-                                  if (n == null || n < 13 || n > 100) return '13-100';
+                                  if (n == null || n < 13 || n > 100) {
+                                    return '13-100';
+                                  }
                                   return null;
                                 },
                               ),
@@ -466,7 +488,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                               child: DropdownButtonFormField<String>(
                                 initialValue: wGender,
                                 isExpanded: true,
-                                decoration: const InputDecoration(labelText: 'Gender'),
+                                decoration:
+                                    const InputDecoration(labelText: 'Gender'),
                                 items: _genders
                                     .map((g) => DropdownMenuItem(
                                           value: g,
@@ -474,7 +497,9 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                                         ))
                                     .toList(),
                                 onChanged: (v) {
-                                  if (v != null) setSheetState(() => wGender = v);
+                                  if (v != null) {
+                                    setSheetState(() => wGender = v);
+                                  }
                                 },
                               ),
                             ),
@@ -487,12 +512,16 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                               child: TextFormField(
                                 controller: heightCtrl,
                                 keyboardType:
-                                    const TextInputType.numberWithOptions(decimal: true),
-                                decoration: const InputDecoration(labelText: 'Height (cm)'),
+                                    const TextInputType.numberWithOptions(
+                                        decimal: true),
+                                decoration: const InputDecoration(
+                                    labelText: 'Height (cm)'),
                                 onChanged: (_) => setSheetState(() {}),
                                 validator: (v) {
                                   final n = double.tryParse((v ?? '').trim());
-                                  if (n == null || n < 90 || n > 260) return '90-260';
+                                  if (n == null || n < 90 || n > 260) {
+                                    return '90-260';
+                                  }
                                   return null;
                                 },
                               ),
@@ -502,12 +531,16 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                               child: TextFormField(
                                 controller: weightCtrl,
                                 keyboardType:
-                                    const TextInputType.numberWithOptions(decimal: true),
-                                decoration: const InputDecoration(labelText: 'Weight (kg)'),
+                                    const TextInputType.numberWithOptions(
+                                        decimal: true),
+                                decoration: const InputDecoration(
+                                    labelText: 'Weight (kg)'),
                                 onChanged: (_) => setSheetState(() {}),
                                 validator: (v) {
                                   final n = double.tryParse((v ?? '').trim());
-                                  if (n == null || n < 25 || n > 350) return '25-350';
+                                  if (n == null || n < 25 || n > 350) {
+                                    return '25-350';
+                                  }
                                   return null;
                                 },
                               ),
@@ -517,8 +550,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                         const SizedBox(height: 10),
                         TextFormField(
                           controller: targetWeightCtrl,
-                          keyboardType:
-                              const TextInputType.numberWithOptions(decimal: true),
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
                           decoration: const InputDecoration(
                             labelText: 'Target Weight (kg, optional)',
                           ),
@@ -542,7 +575,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                         DropdownButtonFormField<String>(
                           initialValue: wActivity,
                           isExpanded: true,
-                          decoration: const InputDecoration(labelText: 'Activity Level'),
+                          decoration: const InputDecoration(
+                              labelText: 'Activity Level'),
                           items: _activityLevels
                               .map((a) => DropdownMenuItem(
                                     value: a,
@@ -557,7 +591,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                         DropdownButtonFormField<String>(
                           initialValue: wExp,
                           isExpanded: true,
-                          decoration: const InputDecoration(labelText: 'Experience Level'),
+                          decoration: const InputDecoration(
+                              labelText: 'Experience Level'),
                           items: _experienceLevels
                               .map((e) => DropdownMenuItem(
                                     value: e,
@@ -571,7 +606,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                         const SizedBox(height: 10),
                         Text(
                           'Training Days / Week: $wFreq days',
-                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                          style: const TextStyle(
+                              fontSize: 12.5, fontWeight: FontWeight.w700),
                         ),
                         const SizedBox(height: 6),
                         Wrap(
@@ -607,7 +643,9 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                             onPressed: submitting
                                 ? null
                                 : () async {
-                                    if (!(wizardFormKey.currentState?.validate() ?? false)) {
+                                    if (!(wizardFormKey.currentState
+                                            ?.validate() ??
+                                        false)) {
                                       return;
                                     }
                                     setSheetState(() => submitting = true);
@@ -618,8 +656,10 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                                       trainingFrequency: wFreq,
                                       age: int.parse(ageCtrl.text.trim()),
                                       gender: wGender,
-                                      heightCm: double.parse(heightCtrl.text.trim()),
-                                      currentWeightKg: double.parse(weightCtrl.text.trim()),
+                                      heightCm:
+                                          double.parse(heightCtrl.text.trim()),
+                                      currentWeightKg:
+                                          double.parse(weightCtrl.text.trim()),
                                       targetWeightKg: double.tryParse(
                                         targetWeightCtrl.text.trim(),
                                       ),
@@ -627,7 +667,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                                     if (!ctx.mounted) return;
                                     Navigator.of(ctx).pop();
                                     if (mounted) {
-                                      setState(() => _hydrateProfileFields(state.currentUser));
+                                      setState(() => _hydrateProfileFields(
+                                          state.currentUser));
                                       _showSnack(
                                         'TDEE & macro targets updated (${preview.targets.calories.round()} kcal/day)!',
                                       );
@@ -642,7 +683,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                                       color: Colors.white,
                                     ),
                                   )
-                                : const Icon(Icons.auto_fix_high_rounded, size: 18),
+                                : const Icon(Icons.auto_fix_high_rounded,
+                                    size: 18),
                             label: const Text(
                               'Apply TDEE & Macro Plan',
                               style: TextStyle(fontWeight: FontWeight.w800),
@@ -688,17 +730,24 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     final state = context.watch<AppState>();
     final hasParentScaffold = Scaffold.maybeOf(context) != null;
 
-    final bodyContent = ListView(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 28),
-      children: [
-        _buildAccountHeaderBanner(context, state),
-        const SizedBox(height: 14),
-        _buildProfileEditorCard(context, state),
-        const SizedBox(height: 14),
-        _buildPreferencesNotificationsCard(context, state),
-        const SizedBox(height: 14),
-        _buildDataBackupAccountCard(context, state),
-      ],
+    final bodyContent = GrindPageContainer(
+      child: ListView(
+        padding: EdgeInsets.fromLTRB(
+          GrindLayout.gutter(context),
+          12,
+          GrindLayout.gutter(context),
+          28,
+        ),
+        children: [
+          _buildAccountHeaderBanner(context, state),
+          const SizedBox(height: 14),
+          _buildProfileEditorCard(context, state),
+          const SizedBox(height: 14),
+          _buildPreferencesNotificationsCard(context, state),
+          const SizedBox(height: 14),
+          _buildDataBackupAccountCard(context, state),
+        ],
+      ),
     );
 
     if (hasParentScaffold) {
@@ -720,7 +769,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 const Spacer(),
                 if (state.pendingSyncCount > 0)
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                     decoration: BoxDecoration(
                       color: GrindColors.amber.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(999),
@@ -758,91 +808,115 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     final displayName = user?.name ?? 'Gym Athlete';
     final displayEmail = user?.email ?? 'offline@grindx.local';
     final isGuest = user?.isOfflineGuest ?? true;
-    final initial =
-        displayName.trim().isNotEmpty ? displayName.trim()[0].toUpperCase() : 'G';
 
     return Card(
       margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Row(
-          children: [
-            CircleAvatar(
-              radius: 26,
-              backgroundColor: GrindColors.red.withValues(alpha: 0.16),
-              child: Text(
-                initial,
-                style: const TextStyle(
-                  color: GrindColors.red,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w900,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const MyProfileScreen()),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              GrindUserAvatar(
+                user: user,
+                radius: 28,
+                showOnlineDot: true,
+                isOnlineDot: state.isCloudUser && state.isOnline,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      displayName,
+                      style: const TextStyle(
+                          fontSize: 16, fontWeight: FontWeight.w900),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      displayEmail,
+                      style:
+                          TextStyle(fontSize: 12, color: _mutedColor(context)),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: (isGuest
+                                    ? GrindColors.amber
+                                    : GrindColors.emerald)
+                                .withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: (isGuest
+                                      ? GrindColors.amber
+                                      : GrindColors.emerald)
+                                  .withValues(alpha: 0.45),
+                            ),
+                          ),
+                          child: Text(
+                            isGuest
+                                ? 'Offline Guest • Local SQLite'
+                                : 'Cloud Account • Sync Enabled',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              color: isGuest
+                                  ? GrindColors.amber
+                                  : GrindColors.emerald,
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: GrindColors.red.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            '${state.currentStreakDays}d Streak',
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              color: GrindColors.red,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              const Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
+                  Icon(Icons.camera_alt_outlined,
+                      size: 18, color: GrindColors.red),
+                  SizedBox(height: 2),
                   Text(
-                    displayName,
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    displayEmail,
-                    style: TextStyle(fontSize: 12, color: _mutedColor(context)),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: (isGuest ? GrindColors.amber : GrindColors.emerald)
-                              .withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
-                            color: (isGuest ? GrindColors.amber : GrindColors.emerald)
-                                .withValues(alpha: 0.45),
-                          ),
-                        ),
-                        child: Text(
-                          isGuest
-                              ? 'Offline Guest • Local SQLite'
-                              : 'Cloud Account • Sync Enabled',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w800,
-                            color: isGuest ? GrindColors.amber : GrindColors.emerald,
-                          ),
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: GrindColors.red.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          '${state.currentStreakDays}d Streak',
-                          style: const TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w800,
-                            color: GrindColors.red,
-                          ),
-                        ),
-                      ),
-                    ],
+                    'Photo',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      color: GrindColors.red,
+                    ),
                   ),
                 ],
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1046,7 +1120,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 key: ValueKey('experience_$_formVersion'),
                 initialValue: _experienceLevel,
                 isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Experience Level'),
+                decoration:
+                    const InputDecoration(labelText: 'Experience Level'),
                 items: _experienceLevels
                     .map((e) => DropdownMenuItem(
                           value: e,
@@ -1060,7 +1135,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               const SizedBox(height: 12),
               Text(
                 'Training Days / Week ($_trainingFrequency days)',
-                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                style: const TextStyle(
+                    fontSize: 12.5, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 6),
               Wrap(
@@ -1122,10 +1198,12 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     );
   }
 
-  Widget _buildPreferencesNotificationsCard(BuildContext context, AppState state) {
-    final safeVis = _visibilityOptions.contains(_settingsDraft.profileVisibility)
-        ? _settingsDraft.profileVisibility
-        : 'public';
+  Widget _buildPreferencesNotificationsCard(
+      BuildContext context, AppState state) {
+    final safeVis =
+        _visibilityOptions.contains(_settingsDraft.profileVisibility)
+            ? _settingsDraft.profileVisibility
+            : 'public';
 
     return Card(
       margin: EdgeInsets.zero,
@@ -1147,7 +1225,9 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               contentPadding: EdgeInsets.zero,
               activeTrackColor: GrindColors.red,
               secondary: Icon(
-                state.isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
+                state.isDark
+                    ? Icons.dark_mode_rounded
+                    : Icons.light_mode_rounded,
                 color: GrindColors.red,
               ),
               title: const Text(
@@ -1283,7 +1363,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
             const SizedBox(height: 12),
             Text(
               'Default Rest Timer (${_settingsDraft.defaultRestSeconds}s)',
-              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+              style:
+                  const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 6),
             Wrap(
@@ -1355,6 +1436,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 _settingsDraft.copyWith(pushNotifications: val),
               ),
             ),
+            _buildFcmStatusBanner(context, state),
+            const SizedBox(height: 8),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               activeTrackColor: GrindColors.red,
@@ -1482,7 +1565,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               height: 46,
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
-                  side: BorderSide(color: GrindColors.emerald.withValues(alpha: 0.55)),
+                  side: BorderSide(
+                      color: GrindColors.emerald.withValues(alpha: 0.55)),
                   foregroundColor: GrindColors.emerald,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -1502,7 +1586,32 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               height: 46,
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
-                  side: BorderSide(color: GrindColors.blue.withValues(alpha: 0.55)),
+                  foregroundColor: GrindColors.blue,
+                  side: BorderSide(
+                      color: GrindColors.blue.withValues(alpha: 0.5)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                      builder: (_) => const ContactSupportScreen()),
+                ),
+                icon: const Icon(Icons.help_outline_rounded, size: 19),
+                label: const Text(
+                  'Help, Support & Offline Guide',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              height: 46,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  side: BorderSide(
+                      color: GrindColors.blue.withValues(alpha: 0.55)),
                   foregroundColor: GrindColors.blue,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -1527,7 +1636,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                onPressed: state.isSyncing ? null : () => _handleForceSync(state),
+                onPressed:
+                    state.isSyncing ? null : () => _handleForceSync(state),
                 icon: state.isSyncing
                     ? const SizedBox(
                         width: 17,
@@ -1553,7 +1663,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   foregroundColor: GrindColors.amber,
-                  side: BorderSide(color: GrindColors.amber.withValues(alpha: 0.5)),
+                  side: BorderSide(
+                      color: GrindColors.amber.withValues(alpha: 0.5)),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -1573,7 +1684,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   foregroundColor: GrindColors.red,
-                  side: BorderSide(color: GrindColors.red.withValues(alpha: 0.45)),
+                  side: BorderSide(
+                      color: GrindColors.red.withValues(alpha: 0.45)),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -1586,8 +1698,239 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 ),
               ),
             ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              height: 46,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: GrindColors.blue,
+                  side: BorderSide(
+                      color: GrindColors.blue.withValues(alpha: 0.45)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                      builder: (_) => const PrivacyLegalScreen()),
+                ),
+                icon: const Icon(Icons.privacy_tip_outlined, size: 19),
+                label: const Text(
+                  'Privacy Policy, Safety & Health Notice',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              height: 46,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: GrindColors.red.withValues(alpha: 0.14),
+                  foregroundColor: GrindColors.red,
+                  side: BorderSide(
+                      color: GrindColors.red.withValues(alpha: 0.55)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: () async {
+                  final deleted = await showDeleteAccountDialog(context, state);
+                  if (deleted && context.mounted) {
+                    Navigator.of(context).popUntil((route) => route.isFirst);
+                  }
+                },
+                icon: const Icon(Icons.delete_forever_rounded, size: 19),
+                label: Text(
+                  state.isCloudUser
+                      ? 'Delete Account & All Cloud Data'
+                      : 'Erase Guest Profile & Local Data',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
           ],
         ),
+      ),
+    );
+  }
+
+  Future<void> _sendTestPush(AppState state) async {
+    if (_sendingTestPush) return;
+    setState(() => _sendingTestPush = true);
+    try {
+      final result = await state.sendTestPushNotification();
+      if (!mounted) return;
+      _showSnack(result.message);
+    } finally {
+      if (mounted) {
+        setState(() => _sendingTestPush = false);
+      }
+    }
+  }
+
+  Widget _buildFcmStatusBanner(BuildContext context, AppState state) {
+    final status = state.fcmStatus;
+    final Color accent;
+    final IconData icon;
+    final String title;
+    String subtitle;
+    String? actionLabel;
+    VoidCallback? onAction;
+
+    if (!state.isCloudUser) {
+      accent = GrindColors.amber;
+      icon = Icons.cloud_off_rounded;
+      title = 'Cloud Sign-In Required';
+      subtitle =
+          'Sign in with a Cloud account to link push notifications to this device.';
+    } else if (!_settingsDraft.pushNotifications) {
+      accent = _mutedColor(context);
+      icon = Icons.notifications_off_outlined;
+      title = 'Push Alerts Paused';
+      subtitle = 'Toggle Push Notifications on above to register this device.';
+    } else {
+      switch (status) {
+        case FcmStatus.active:
+          accent = GrindColors.emerald;
+          icon = Icons.notifications_active_rounded;
+          title = 'Push Delivery Linked';
+          final devText = state.registeredDevicesCount > 0
+              ? '${state.registeredDevicesCount} active device(s)'
+              : 'Device token registered';
+          final backendWarn = state.backendFcmConfigured == false
+              ? ' • Server Admin credentials pending'
+              : '';
+          subtitle = '$devText$backendWarn';
+          actionLabel = _sendingTestPush ? 'Sending...' : 'Send Test Push';
+          onAction = _sendingTestPush ? null : () => _sendTestPush(state);
+          break;
+        case FcmStatus.permissionRequired:
+          accent = GrindColors.amber;
+          icon = Icons.notification_important_outlined;
+          title = 'Notification Permission Needed';
+          subtitle = state.fcmStatusDetail ??
+              'Allow notifications so you get workout & PR alerts.';
+          actionLabel = 'Allow Notifications';
+          onAction = () => unawaited(state.requestNotificationPermission());
+          break;
+        case FcmStatus.permissionDenied:
+          accent = GrindColors.red;
+          icon = Icons.notifications_paused_rounded;
+          title = 'Notifications Blocked by OS';
+          subtitle = state.fcmStatusDetail ??
+              'Enable GRIND-X notifications in System Settings.';
+          actionLabel = 'Open OS Settings';
+          onAction = () => unawaited(state.openAppNotificationSettings());
+          break;
+        case FcmStatus.notConfigured:
+          accent = GrindColors.amber;
+          icon = Icons.settings_suggest_outlined;
+          title = 'Firebase Client Not Configured';
+          subtitle = state.fcmStatusDetail ??
+              'Add google-services.json (Android) or GoogleService-Info.plist (iOS) to activate FCM.';
+          break;
+        case FcmStatus.unsupportedPlatform:
+          accent = GrindColors.blue;
+          icon = Icons.devices_other_rounded;
+          title = 'Mobile Platform Only';
+          subtitle = state.fcmStatusDetail ??
+              'FCM push delivery activates on Android and iOS builds.';
+          break;
+        case FcmStatus.registering:
+          accent = GrindColors.blue;
+          icon = Icons.sync_rounded;
+          title = 'Registering Device Token...';
+          subtitle =
+              state.fcmStatusDetail ?? 'Linking push token with your account.';
+          break;
+        case FcmStatus.disabledByPreferences:
+          accent = _mutedColor(context);
+          icon = Icons.notifications_off_outlined;
+          title = 'Push Alerts Paused';
+          subtitle =
+              'Re-enable Push Notifications above to register this device.';
+          break;
+        case FcmStatus.error:
+          accent = GrindColors.red;
+          icon = Icons.error_outline_rounded;
+          title = 'Push Setup Attention Needed';
+          subtitle = state.fcmStatusDetail ??
+              'Retry notification permission or check connection.';
+          actionLabel = 'Retry';
+          onAction = () => unawaited(state.requestNotificationPermission());
+          break;
+        case FcmStatus.uninitialized:
+          accent = GrindColors.blue;
+          icon = Icons.notifications_none_rounded;
+          title = 'Initializing Push Service...';
+          subtitle =
+              'Checking Firebase configuration and notification permissions.';
+          break;
+      }
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: accent.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 17, color: accent),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: accent,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
+            style: TextStyle(
+              fontSize: 11.5,
+              color: _mutedColor(context),
+              height: 1.3,
+            ),
+          ),
+          if (actionLabel != null) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 34,
+              child: OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: accent,
+                  side: BorderSide(color: accent.withValues(alpha: 0.55)),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                ),
+                onPressed: onAction,
+                child: Text(
+                  actionLabel,
+                  style: const TextStyle(
+                      fontSize: 12, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

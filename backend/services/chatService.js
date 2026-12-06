@@ -1,6 +1,7 @@
 import ChatMessage from '../models/ChatMessage.js';
 import User from '../models/User.js';
 import { emitToRoom } from './realtimeGateway.js';
+import { containsObjectionableContent } from './moderationService.js';
 
 export const BUILT_IN_CHAT_ROOMS = [
   { id: 'general', name: 'General', description: 'Daily training talk & community check-ins' },
@@ -70,6 +71,9 @@ export const saveAndBroadcastChatMessage = async ({
   }
   if (message.length > MAX_MESSAGE_LENGTH) {
     throw createValidationError(`Message cannot exceed ${MAX_MESSAGE_LENGTH} characters.`, 400);
+  }
+  if (containsObjectionableContent(message)) {
+    throw createValidationError('Message violates GRIND-X Community Guidelines.', 400);
   }
 
   const messageType = rawMessageType === undefined || rawMessageType === null || rawMessageType === ''

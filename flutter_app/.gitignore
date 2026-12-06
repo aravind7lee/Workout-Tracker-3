@@ -12,5 +12,10 @@ build/
 android/.gradle/
 android/local.properties
 android/app/build/
+android/app/google-services.json
+ios/Runner/GoogleService-Info.plist
+ios/Pods/
+ios/.symlinks/
+ios/Flutter/ephemeral/
 *.apk
 *.aab

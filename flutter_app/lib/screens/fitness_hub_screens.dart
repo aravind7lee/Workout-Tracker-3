@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../models/app_models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/grindx_widgets.dart';
 
 Color _hubCardColor(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark
@@ -218,36 +219,43 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('STREAK HISTORY')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 10, 14, 28),
-        children: [
-          _buildHeroCard(
-            context,
-            state: state,
-            currentStreak: currentStreak,
-            longestStreak: longestStreak,
-            totalCheckIns: totalCheckIns,
-            checkedInToday: checkedInToday,
+      body: GrindPageContainer(
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+            GrindLayout.gutter(context),
+            10,
+            GrindLayout.gutter(context),
+            28,
           ),
-          const SizedBox(height: 14),
-          _buildHeatmapCard(
-            context,
-            days: last30Days,
-            today: today,
-            workoutCountsByDay: workoutCountsByDay,
-            checkInDates: state.streakCheckInDates,
-            selectedKey: selectedKey,
-            selectedDate: selectedParsed,
-            selectedWorkouts: selectedWorkouts,
-            selectedCheckIn: selectedCheckIn,
-          ),
-          const SizedBox(height: 14),
-          _buildMilestonesCard(
-            context,
-            currentStreak: currentStreak,
-            effectiveStreak: effectiveMilestoneStreak,
-          ),
-        ],
+          children: [
+            _buildHeroCard(
+              context,
+              state: state,
+              currentStreak: currentStreak,
+              longestStreak: longestStreak,
+              totalCheckIns: totalCheckIns,
+              checkedInToday: checkedInToday,
+            ),
+            const SizedBox(height: 14),
+            _buildHeatmapCard(
+              context,
+              days: last30Days,
+              today: today,
+              workoutCountsByDay: workoutCountsByDay,
+              checkInDates: state.streakCheckInDates,
+              selectedKey: selectedKey,
+              selectedDate: selectedParsed,
+              selectedWorkouts: selectedWorkouts,
+              selectedCheckIn: selectedCheckIn,
+            ),
+            const SizedBox(height: 14),
+            _buildMilestonesCard(
+              context,
+              currentStreak: currentStreak,
+              effectiveStreak: effectiveMilestoneStreak,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -845,13 +853,13 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   Color _tierColor(String tier) {
     switch (tier.trim().toLowerCase()) {
       case 'platinum':
-        return const Color(0xFF38BDF8);
+        return GrindColors.sky;
       case 'gold':
         return GrindColors.amber;
       case 'silver':
-        return const Color(0xFF94A3B8);
+        return GrindColors.darkMuted;
       default:
-        return const Color(0xFFCD7F32);
+        return GrindColors.bronze;
     }
   }
 
@@ -894,10 +902,16 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
       body: RefreshIndicator(
         color: GrindColors.red,
         onRefresh: _refreshAchievements,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 28),
-          children: [
+        child: GrindPageContainer(
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(
+              GrindLayout.gutter(context),
+              10,
+              GrindLayout.gutter(context),
+              28,
+            ),
+            children: [
             _buildUnlockedBanner(context, all, unlockedCount),
             const SizedBox(height: 12),
             SingleChildScrollView(
@@ -965,7 +979,8 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
               ...filtered.map(
                 (a) => _buildAchievementCard(context, a),
               ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1379,32 +1394,33 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
       body: RefreshIndicator(
         color: GrindColors.red,
         onRefresh: () => _loadReport(_range),
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 28),
-          children: [
-            _buildRangeToggleCard(context, report),
-            const SizedBox(height: 14),
-            if (report == null)
-              const Card(
-                margin: EdgeInsets.zero,
-                child: Padding(
-                  padding: EdgeInsets.all(32),
-                  child: Center(child: CircularProgressIndicator()),
-                ),
-              )
-            else ...[
-              _buildComparisonCard(context, report),
+        child: GrindPageContainer(
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(
+              GrindLayout.gutter(context),
+              10,
+              GrindLayout.gutter(context),
+              28,
+            ),
+            children: [
+              _buildRangeToggleCard(context, report),
               const SizedBox(height: 14),
-              _buildStatsGrid(context, report),
-              const SizedBox(height: 14),
-              _buildMuscleDistributionCard(context, report),
-              const SizedBox(height: 14),
-              _buildTopExercisesCard(context, report),
-              const SizedBox(height: 14),
-              _buildShareActionsCard(context, state, report),
+              if (report == null)
+                const GrindLoadingState(message: 'Generating progress report...')
+              else ...[
+                _buildComparisonCard(context, report),
+                const SizedBox(height: 14),
+                _buildStatsGrid(context, report),
+                const SizedBox(height: 14),
+                _buildMuscleDistributionCard(context, report),
+                const SizedBox(height: 14),
+                _buildTopExercisesCard(context, report),
+                const SizedBox(height: 14),
+                _buildShareActionsCard(context, state, report),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -1736,7 +1752,7 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
       GrindColors.blue,
       GrindColors.emerald,
       GrindColors.amber,
-      Color(0xFFA855F7),
+      GrindColors.purple,
     ];
 
     return Card(

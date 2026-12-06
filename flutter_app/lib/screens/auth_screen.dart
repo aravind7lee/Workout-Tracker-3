@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import 'main_shell.dart';
+import 'privacy_legal_screen.dart';
 
 class AuthScreen extends StatefulWidget {
   final VoidCallback? onAuthenticated;
@@ -258,11 +259,14 @@ class _AuthScreenState extends State<AuthScreen> {
                                                 size: 19,
                                               ),
                                               const SizedBox(width: 8),
-                                              Text(
-                                                _isRegister ? 'Create Cloud Account' : 'Sign In with Cloud Sync',
-                                                style: const TextStyle(
-                                                  fontSize: 15,
-                                                  fontWeight: FontWeight.w800,
+                                              Flexible(
+                                                child: Text(
+                                                  _isRegister ? 'Create Cloud Account' : 'Sign In with Cloud Sync',
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontSize: 15,
+                                                    fontWeight: FontWeight.w800,
+                                                  ),
                                                 ),
                                               ),
                                             ],
@@ -319,9 +323,9 @@ class _AuthScreenState extends State<AuthScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              width: 52,
               height: 52,
-              padding: const EdgeInsets.all(8),
+              constraints: const BoxConstraints(maxWidth: 164),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
                 color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
                 borderRadius: BorderRadius.circular(14),
@@ -337,28 +341,30 @@ class _AuthScreenState extends State<AuthScreen> {
                 ),
               ),
             ),
-            const SizedBox(width: 14),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'GRIND-X',
-                  style: TextStyle(
-                    color: textColor,
-                    fontSize: 24,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1.2,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'ATHLETE PERFORMANCE',
+                    style: TextStyle(
+                      color: textColor,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.1,
+                    ),
                   ),
-                ),
-                Text(
-                  'Cloud Sync & Offline Gym Tracker',
-                  style: TextStyle(
-                    color: mutedColor,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
+                  Text(
+                    'Strength, Cardio & Nutrition Tracker',
+                    style: TextStyle(
+                      color: mutedColor,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ),
@@ -376,12 +382,15 @@ class _AuthScreenState extends State<AuthScreen> {
               children: [
                 Icon(Icons.wifi_off_rounded, size: 15, color: GrindColors.amber),
                 SizedBox(width: 6),
-                Text(
-                  'No Signal Detected — Offline Gym Mode Ready',
-                  style: TextStyle(
-                    color: GrindColors.amber,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+                Flexible(
+                  child: Text(
+                    'No Signal Detected — Offline Gym Mode Ready',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: GrindColors.amber,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],
@@ -549,7 +558,7 @@ class _AuthScreenState extends State<AuthScreen> {
                               'Continue Offline in Gym (No Internet Needed)',
                               textAlign: TextAlign.center,
                               style: TextStyle(
-                                color: isDark ? GrindColors.amber : const Color(0xFFB45309),
+                                color: isDark ? GrindColors.amber : GrindColors.amberDeep,
                                 fontSize: 14,
                                 fontWeight: FontWeight.w800,
                               ),
@@ -557,6 +566,29 @@ class _AuthScreenState extends State<AuthScreen> {
                           ),
                         ],
                       ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Center(
+            child: TextButton.icon(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const PrivacyLegalScreen(),
+                ),
+              ),
+              icon: Icon(
+                Icons.privacy_tip_outlined,
+                size: 16,
+                color: mutedColor,
+              ),
+              label: Text(
+                'Privacy Policy, Community Safety & Health Notice',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: mutedColor,
+                ),
               ),
             ),
           ),

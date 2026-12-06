@@ -11,6 +11,14 @@ import { completeOnboarding, recalculateTDEE, resetOnboarding } from '../control
 import { recommendSplit } from '../services/splitRecommendationEngine.js';
 import { check as checkAchievements } from '../services/achievementEngine.js';
 import { emitToUser } from '../services/realtimeGateway.js';
+import { notifyAchievementsUnlocked, notifyStreakMilestone } from '../services/notificationService.js';
+import { deleteUserAccount } from '../services/accountDeletionService.js';
+import {
+  createModerationReport,
+  blockUserForViewer,
+  unblockUserForViewer,
+  getBlockedUserIds
+} from '../services/moderationService.js';
 
 const router = express.Router();
 
@@ -832,6 +840,8 @@ router.post('/streak/check-in', auth, async (req, res) => {
     const achievements = await checkAchievements(user._id).catch((error) => { console.warn('Achievement check skipped after streak save:', error.message); return []; });
     emitToUser(user._id, 'streak_updated', { currentStreak: newStreak, longestStreak: newLongest, totalCheckIns: accurateTotal });
     achievements.forEach((achievement) => emitToUser(user._id, 'achievement_unlocked', { achievement }));
+    void notifyStreakMilestone({ userId: user._id, streak: newStreak }).catch(() => {});
+    void notifyAchievementsUnlocked({ userId: user._id, achievements }).catch(() => {});
 
     console.log(`✅ [Streak API] User ${req.user.id} checked in: ${newStreak} days active, total logs: ${accurateTotal}`);
 
@@ -1212,5 +1222,107 @@ async function getAchievementsForUser(userId) {
   // Simplified for brevity
   return [];
 }
+
+// @route   DELETE /api/users/account
+// @desc    Permanently delete authenticated user's account and all cloud records
+// @access  Private
+router.delete('/account', auth, settingsLimiter, async (req, res) => {
+  try {
+    const userId = req.user?._id || req.user?.id;
+    const result = await deleteUserAccount({
+      userId,
+      password: req.body?.password
+    });
+    res.json({
+      success: true,
+      message: 'Your GRIND-X account and associated cloud data have been permanently deleted.',
+      ...result
+    });
+  } catch (error) {
+    res.status(error.statusCode || 500).json({
+      success: false,
+      message: error.message || 'Unable to delete account'
+    });
+  }
+});
+
+// @route   POST /api/users/moderation/report
+// @desc    Submit a UGC abuse/harassment/spam report
+// @access  Private
+router.post('/moderation/report', auth, settingsLimiter, async (req, res) => {
+  try {
+    const report = await createModerationReport({
+      reporterId: req.user?._id || req.user?.id,
+      targetType: req.body?.targetType,
+      targetId: req.body?.targetId,
+      targetUserId: req.body?.targetUserId,
+      reason: req.body?.reason,
+      details: req.body?.details
+    });
+    res.status(201).json({
+      success: true,
+      message: 'Thank you. Your report has been submitted for safety review.',
+      reportId: report._id
+    });
+  } catch (error) {
+    res.status(error.statusCode || 500).json({
+      success: false,
+      message: error.message || 'Unable to submit moderation report'
+    });
+  }
+});
+
+// @route   GET /api/users/moderation/blocked
+// @desc    Get blocked user IDs for the authenticated viewer
+// @access  Private
+router.get('/moderation/blocked', auth, async (req, res) => {
+  try {
+    const blockedUserIds = await getBlockedUserIds({
+      viewerId: req.user?._id || req.user?.id
+    });
+    res.json({ success: true, blockedUserIds });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: 'Unable to fetch blocked users'
+    });
+  }
+});
+
+// @route   POST /api/users/moderation/block
+// @desc    Block another user so their community posts and chat messages are hidden
+// @access  Private
+router.post('/moderation/block', auth, settingsLimiter, async (req, res) => {
+  try {
+    const blockedUserIds = await blockUserForViewer({
+      viewerId: req.user?._id || req.user?.id,
+      targetUserId: req.body?.userId
+    });
+    res.json({ success: true, blockedUserIds });
+  } catch (error) {
+    res.status(error.statusCode || 500).json({
+      success: false,
+      message: error.message || 'Unable to block user'
+    });
+  }
+});
+
+// @route   DELETE /api/users/moderation/block/:userId
+// @desc    Unblock a previously blocked user
+// @access  Private
+router.delete('/moderation/block/:userId', auth, settingsLimiter, async (req, res) => {
+  try {
+    const blockedUserIds = await unblockUserForViewer({
+      viewerId: req.user?._id || req.user?.id,
+      targetUserId: req.params.userId
+    });
+    res.json({ success: true, blockedUserIds });
+  } catch (error) {
+    res.status(error.statusCode || 500).json({
+      success: false,
+      message: error.message || 'Unable to unblock user'
+    });
+  }
+});
 
 export default router;

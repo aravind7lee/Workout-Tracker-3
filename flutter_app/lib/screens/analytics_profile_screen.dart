@@ -5,9 +5,12 @@ import 'package:provider/provider.dart';
 import '../models/app_models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/grindx_widgets.dart';
+import 'cardio_steps_screen.dart';
 import 'explore_extras_screens.dart';
 import 'fitness_hub_screens.dart';
 import 'library_screen.dart';
+import 'my_profile_screen.dart';
 import 'onboarding_screen.dart';
 import 'plans_splits_screen.dart';
 import 'profile_settings_screen.dart';
@@ -254,23 +257,29 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
     final prs = state.personalRecords.values.toList()
       ..sort((a, b) => b.maxWeight.compareTo(a.maxWeight));
 
-    final listContent = ListView(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 28),
-      children: [
-        _buildOverviewStrip(context, state),
-        const SizedBox(height: 14),
-        _buildIntelligenceCoachCard(context, state),
-        const SizedBox(height: 14),
-        _buildExplorerHubCard(context, state),
-        const SizedBox(height: 14),
-        _buildSevenDayWorkoutsChartCard(context, state),
-        const SizedBox(height: 14),
-        _buildBodyWeightTrendCard(context, state),
-        const SizedBox(height: 14),
-        _buildPrTrophyWallCard(context, prs),
-        const SizedBox(height: 14),
-        _buildProfileSettingsCard(context, state),
-      ],
+    final listContent = GrindPageContainer(
+      child: ListView(
+        padding: EdgeInsets.fromLTRB(GrindLayout.gutter(context), 10, GrindLayout.gutter(context), 28),
+        children: [
+          _buildOverviewStrip(context, state),
+          const SizedBox(height: 14),
+          _buildCardioSummaryCard(context, state),
+          const SizedBox(height: 14),
+          _buildIntelligenceCoachCard(context, state),
+          const SizedBox(height: 14),
+          _buildExplorerHubCard(context, state),
+          const SizedBox(height: 14),
+          _buildSevenDayWorkoutsChartCard(context, state),
+          const SizedBox(height: 14),
+          _buildActivityHeatmapCard(context, state),
+          const SizedBox(height: 14),
+          _buildBodyWeightTrendCard(context, state),
+          const SizedBox(height: 14),
+          _buildPrTrophyWallCard(context, prs),
+          const SizedBox(height: 14),
+          _buildProfileSettingsCard(context, state),
+        ],
+      ),
     );
 
     if (hasParentScaffold) {
@@ -369,6 +378,57 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildCardioSummaryCard(BuildContext context, AppState state) {
+    final today = state.todayStepRecord;
+    final cutoff = DateTime.now().subtract(const Duration(days: 7));
+    final weekCardio = state.cardioSessions.where((s) => s.completedAt.isAfter(cutoff)).toList();
+    final weekMins = weekCardio.fold<int>(0, (s, c) => s + c.durationMinutes);
+    final isImperial = state.settings.units == 'imperial';
+    final distVal = isImperial ? today.distanceKm * 0.621371 : today.distanceKm;
+    final distUnit = isImperial ? 'mi' : 'km';
+
+    return GrindSurfaceCard(
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const CardioStepsScreen()),
+      ),
+      accentBorderColor: GrindColors.cyan.withValues(alpha: 0.35),
+      child: Row(
+        children: [
+          GrindRadialGauge(
+            progress: today.progress,
+            size: 76,
+            strokeWidth: 7,
+            accent: GrindColors.cyan,
+            center: Text(
+              '${(today.progress * 100).round()}%',
+              style: GrindText.metric(context, size: 15, color: GrindColors.cyan),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('CARDIO & STEP TELEMETRY', style: GrindText.eyebrow(GrindColors.cyan)),
+                const SizedBox(height: 4),
+                Text(
+                  '${today.totalSteps} / ${today.goalSteps} steps today',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  '${weekCardio.length} cardio sessions • $weekMins min (7d) • Est. ${distVal.toStringAsFixed(2)} $distUnit',
+                  style: GrindText.caption(context),
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right_rounded),
+        ],
+      ),
     );
   }
 
@@ -570,7 +630,7 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
         title: 'Fitness Profile & TDEE Setup',
         subtitle: state.currentUser?.onboardingCompleted == true
             ? 'Review or recalculate calories & split'
-            : 'Complete 4-step fitness profile wizard',
+            : 'Complete 8-step fitness profile wizard',
         icon: Icons.auto_awesome_rounded,
         color: GrindColors.amber,
         onTap: () => push(const OnboardingScreen()),
@@ -829,6 +889,106 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                     );
                   }),
                 ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActivityHeatmapCard(BuildContext context, AppState state) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final countsByDay = <DateTime, int>{};
+
+    for (final w in state.workouts) {
+      final d = w.completedAt.toLocal();
+      final key = DateTime(d.year, d.month, d.day);
+      countsByDay[key] = (countsByDay[key] ?? 0) + 2;
+    }
+    for (final c in state.cardioSessions) {
+      final d = c.completedAt.toLocal();
+      final key = DateTime(d.year, d.month, d.day);
+      countsByDay[key] = (countsByDay[key] ?? 0) + 1;
+    }
+
+    const weeks = 16;
+    final currentWeekStart = today.subtract(Duration(days: today.weekday - 1));
+    final gridStart = currentWeekStart.subtract(const Duration(days: (weeks - 1) * 7));
+    int activeDaysCount = 0;
+    for (var i = 0; i < weeks * 7; i++) {
+      final dt = gridStart.add(Duration(days: i));
+      if (!dt.isAfter(today) && (countsByDay[dt] ?? 0) > 0) {
+        activeDaysCount++;
+      }
+    }
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.grid_view_rounded, size: 17, color: GrindColors.emerald),
+                const SizedBox(width: 7),
+                const Expanded(
+                  child: Text(
+                    '16-WEEK ACTIVITY HEATMAP',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 0.8),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '$activeDaysCount active days',
+                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: _mutedColor(context)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: List.generate(weeks, (wIdx) {
+                  return Padding(
+                    padding: EdgeInsets.only(right: wIdx == weeks - 1 ? 0 : 4),
+                    child: Column(
+                      children: List.generate(7, (dayIdx) {
+                        final dt = gridStart.add(Duration(days: (wIdx * 7) + dayIdx));
+                        final future = dt.isAfter(today);
+                        final level = future ? 0 : (countsByDay[dt] ?? 0);
+                        final Color cellColor;
+                        if (future) {
+                          cellColor = Colors.transparent;
+                        } else if (level <= 0) {
+                          cellColor = _borderColor(context).withValues(alpha: 0.45);
+                        } else if (level == 1) {
+                          cellColor = GrindColors.emerald.withValues(alpha: 0.35);
+                        } else if (level == 2) {
+                          cellColor = GrindColors.emerald.withValues(alpha: 0.65);
+                        } else {
+                          cellColor = GrindColors.emerald;
+                        }
+                        return Tooltip(
+                          message: future ? '' : '${dt.day}/${dt.month}: ${level > 0 ? "Active" : "Rest"}',
+                          child: Container(
+                            width: 14,
+                            height: 14,
+                            margin: EdgeInsets.only(bottom: dayIdx == 6 ? 0 : 4),
+                            decoration: BoxDecoration(
+                              color: cellColor,
+                              borderRadius: BorderRadius.circular(3.5),
+                            ),
+                          ),
+                        );
+                      }),
+                    ),
+                  );
+                }),
               ),
             ),
           ],
@@ -1295,9 +1455,9 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                               ),
                             ),
                             Text(
-                              '${pr.maxReps} reps',
+                              '${pr.maxReps} reps • ~${_formatNum(pr.maxWeight * (1 + (pr.maxReps / 30.0)))} kg 1RM',
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: 10.5,
                                 fontWeight: FontWeight.w700,
                                 color: _mutedColor(context),
                               ),
@@ -1320,8 +1480,6 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
     final isGuest = user?.isOfflineGuest ?? true;
     final displayName = user?.name ?? 'Gym Athlete';
     final displayEmail = user?.email ?? 'offline@grindx.local';
-    final initial =
-        displayName.trim().isNotEmpty ? displayName.trim()[0].toUpperCase() : 'G';
     final pending = state.pendingSyncCount;
 
     return Card(
@@ -1331,28 +1489,36 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'PROFILE & SETTINGS',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 0.8,
-              ),
-            ),
-            const SizedBox(height: 12),
             Row(
               children: [
-                CircleAvatar(
-                  radius: 24,
-                  backgroundColor: GrindColors.red.withValues(alpha: 0.16),
-                  child: Text(
-                    initial,
-                    style: const TextStyle(
-                      color: GrindColors.red,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w900,
-                    ),
+                const Text(
+                  'PROFILE & SETTINGS',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.8,
                   ),
+                ),
+                const Spacer(),
+                TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => const MyProfileScreen()),
+                  ),
+                  child: const Text(
+                    'Open My Profile',
+                    style: TextStyle(fontWeight: FontWeight.w800, color: GrindColors.red),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                GrindUserAvatar(
+                  user: user,
+                  radius: 26,
+                  showOnlineDot: true,
+                  isOnlineDot: state.isCloudUser && state.isOnline,
                 ),
                 const SizedBox(width: 12),
                 Expanded(

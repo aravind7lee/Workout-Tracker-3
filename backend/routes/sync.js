@@ -5,6 +5,8 @@ import Workout from '../models/Workout.js';
 import Meal from '../models/Meal.js';
 import User from '../models/User.js';
 import auth from '../middleware/auth.js';
+import { check as checkAchievements } from '../services/achievementEngine.js';
+import { notifyWorkoutCompleted } from '../services/notificationService.js';
 
 const router = express.Router();
 
@@ -63,12 +65,27 @@ router.post('/offline-data', auth, async (req, res) => {
     if (workouts && workouts.length > 0) {
       for (const workoutData of workouts) {
         try {
+          const cleanClientLocalId = typeof (workoutData.clientLocalId || workoutData.localId) === 'string'
+            ? String(workoutData.clientLocalId || workoutData.localId).trim().slice(0, 140)
+            : null;
+          if (cleanClientLocalId) {
+            const existing = await Workout.findOne({ user: req.user._id, clientLocalId: cleanClientLocalId });
+            if (existing) {
+              syncResults.workouts.synced++;
+              continue;
+            }
+          }
           const workout = new Workout({
             ...workoutData,
+            clientLocalId: cleanClientLocalId,
             user: req.user._id,
             createdAt: workoutData.createdAt || new Date()
           });
           await workout.save();
+          if (workout.completed) {
+            const achievements = await checkAchievements(req.user._id).catch(() => []);
+            void notifyWorkoutCompleted({ userId: req.user._id, workout, achievements }).catch(() => {});
+          }
           syncResults.workouts.synced++;
         } catch (error) {
           console.error('Failed to sync workout:', error);

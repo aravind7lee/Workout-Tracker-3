@@ -4,10 +4,18 @@ import 'package:provider/provider.dart';
 import '../models/app_models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/grindx_widgets.dart';
 import 'workout_session_screen.dart';
 
 class PlansSplitsScreen extends StatelessWidget {
-  const PlansSplitsScreen({super.key});
+  final int initialTab;
+  final bool openCreateOnStart;
+
+  const PlansSplitsScreen({
+    super.key,
+    this.initialTab = 0,
+    this.openCreateOnStart = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -16,6 +24,7 @@ class PlansSplitsScreen extends StatelessWidget {
     final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
 
     return DefaultTabController(
+      initialIndex: initialTab.clamp(0, 2),
       length: 3,
       child: Scaffold(
         appBar: AppBar(
@@ -38,20 +47,43 @@ class PlansSplitsScreen extends StatelessWidget {
             ],
           ),
         ),
-        body: const TabBarView(
-          children: [
-            _MyPlansTab(),
-            _ProSplitsTab(),
-            _CustomSplitsTab(),
-          ],
+        body: GrindPageContainer(
+          child: TabBarView(
+            children: [
+              _MyPlansTab(openCreateOnStart: openCreateOnStart),
+              const _ProSplitsTab(),
+              const _CustomSplitsTab(),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _MyPlansTab extends StatelessWidget {
-  const _MyPlansTab();
+class _MyPlansTab extends StatefulWidget {
+  final bool openCreateOnStart;
+
+  const _MyPlansTab({this.openCreateOnStart = false});
+
+  @override
+  State<_MyPlansTab> createState() => _MyPlansTabState();
+}
+
+class _MyPlansTabState extends State<_MyPlansTab> {
+  bool _openedInitialBuilder = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.openCreateOnStart) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _openedInitialBuilder) return;
+        _openedInitialBuilder = true;
+        _openCreateOrEditPlanSheet(context);
+      });
+    }
+  }
 
   Future<void> _openCreateOrEditPlanSheet(
     BuildContext context, {

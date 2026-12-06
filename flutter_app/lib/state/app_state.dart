@@ -7,13 +7,20 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/legends_data.dart';
 import '../models/app_models.dart';
 import '../services/api_service.dart';
+import '../services/fcm_service.dart';
+import '../services/gps_tracker_service.dart';
 import '../services/local_db.dart';
+import '../services/moderation_filter.dart';
 import '../services/socket_service.dart';
+import '../services/step_tracker_service.dart';
 
 class AppState extends ChangeNotifier {
   final LocalDb _db = LocalDb.instance;
   final ApiService _api = ApiService.instance;
   final SocketService _socket = SocketService.instance;
+  final StepTrackerService _steps = StepTrackerService.instance;
+  final GpsTrackerService _gps = GpsTrackerService.instance;
+  final FcmService _fcm = FcmService.instance;
 
   ThemeMode _themeMode = ThemeMode.dark;
   UserProfile? _currentUser;
@@ -38,7 +45,8 @@ class AppState extends ChangeNotifier {
   List<MealLogRecord> _meals = [];
   List<MealTemplateRecord> _mealTemplates = [];
   NutritionTargets _nutritionTargets = const NutritionTargets();
-  HydrationRecord _todayHydration = HydrationRecord(dateKey: _dateKeyFor(DateTime.now()));
+  HydrationRecord _todayHydration =
+      HydrationRecord(dateKey: _dateKeyFor(DateTime.now()));
   List<BodyMetricRecord> _bodyMetrics = [];
   Map<String, PersonalRecord> _personalRecords = {};
   Set<String> _favorites = {};
@@ -56,8 +64,59 @@ class AppState extends ChangeNotifier {
     'nutrition': [],
     'form-check': [],
   };
+  List<ChatRoomInfo> _chatRooms = const [
+    ChatRoomInfo(
+      id: 'general',
+      name: 'General',
+      description: 'Daily training talk & community check-ins',
+    ),
+    ChatRoomInfo(
+      id: 'prs',
+      name: 'PRs & Wins',
+      description: 'Celebrate personal records & milestones',
+    ),
+    ChatRoomInfo(
+      id: 'nutrition',
+      name: 'Nutrition',
+      description: 'Macros, meal prep & hydration tips',
+    ),
+    ChatRoomInfo(
+      id: 'form-check',
+      name: 'Form Check',
+      description: 'Technique cues & lifting feedback',
+    ),
+  ];
   final Map<String, Set<String>> _typingUsersByRoom = {};
+  final Map<String, bool> _chatHasMoreByRoom = {};
+  final Map<String, bool> _chatLoadingByRoom = {};
+  final Map<String, bool> _chatLoadingMoreByRoom = {};
+  final Map<String, String?> _chatErrorByRoom = {};
+  final Map<String, int> _chatUnreadByRoom = {};
+  final Map<String, int> _chatLastReadMs = {};
+  String? _openConversationRoom;
+  DateTime? _lastChatSubmitAt;
+  String? _lastChatSubmitKey;
+
+  List<DailyStepRecord> _dailySteps = [];
+  List<CardioSessionRecord> _cardioSessions = [];
+  int _dailyStepGoal = 8000;
   List<CommunityPostRecord> _communityPosts = [];
+  Set<String> _blockedUserIds = {};
+  bool _communityLoading = false;
+  String? _communityError;
+
+  // Persistent live cardio session state (survives tab switches, backgrounding & restarts)
+  String _cardioActivityType = 'Running';
+  String _cardioIntensity = 'Moderate';
+  bool _cardioTrackGps = false;
+  bool _cardioHasActiveSession = false;
+  bool _cardioRunning = false;
+  int _cardioRunStartMs = 0;
+  int _cardioAccumulatedMs = 0;
+  Timer? _cardioTicker;
+  NotificationRouteTarget? _pendingNotificationRoute;
+  int _registeredDevicesCount = 0;
+  bool? _backendFcmConfigured;
 
   StreamSubscription<List<ConnectivityResult>>? _connSub;
 
@@ -67,7 +126,9 @@ class AppState extends ChangeNotifier {
   UserSettingsRecord get settings => _settings;
   bool get isLoggedIn => _currentUser != null;
   bool get isCloudUser =>
-      _currentUser != null && !_currentUser!.isOfflineGuest && (_token?.isNotEmpty ?? false);
+      _currentUser != null &&
+      !_currentUser!.isOfflineGuest &&
+      (_token?.isNotEmpty ?? false);
   bool get initialized => _initialized;
   bool get isOnline => _isOnline;
   bool get socketConnected => _socketConnected;
@@ -75,6 +136,7 @@ class AppState extends ChangeNotifier {
   int get onlineAthletes => _onlineAthletes;
   int get pendingSyncCount => _pendingSyncCount;
   String get activeChatRoom => _activeChatRoom;
+  List<ChatRoomInfo> get chatRooms => _chatRooms;
 
   List<ExerciseItem> get exercises => _exercises;
   List<FoodCatalogItem> get foodCatalog => _foodCatalog;
@@ -90,18 +152,91 @@ class AppState extends ChangeNotifier {
   List<BodyMetricRecord> get bodyMetrics => _bodyMetrics;
   Map<String, PersonalRecord> get personalRecords => _personalRecords;
   Set<String> get favorites => _favorites;
-  List<CommunityPostRecord> get communityPosts => _communityPosts;
+  Set<String> get blockedUserIds => Set.unmodifiable(_blockedUserIds);
+  List<CommunityPostRecord> get communityPosts => _communityPosts
+      .where((p) => p.authorId.isEmpty || !_blockedUserIds.contains(p.authorId))
+      .toList(growable: false);
+  bool get communityLoading => _communityLoading;
+  String? get communityError => _communityError;
   List<AchievementRecord> get achievements => _achievements;
   Map<String, dynamic>? get intelligenceData => _intelligenceData;
   Map<String, dynamic>? get todaysSuggestion => _todaysSuggestion;
   WeeklyProgressReportRecord? get weeklyReport => _weeklyReport;
   Set<String> get streakCheckInDates => _streakCheckInDates;
 
+  // Cardio & Step Tracking Getters
+  List<DailyStepRecord> get dailySteps => _dailySteps;
+  List<CardioSessionRecord> get cardioSessions => _cardioSessions;
+  int get dailyStepGoal => _dailyStepGoal;
+  StepSensorStatus get stepSensorStatus => _steps.status;
+  String? get stepSensorDetail => _steps.statusDetail;
+  String get pedestrianStatus => _steps.pedestrianStatus;
+  DateTime? get lastStepSensorEventAt => _steps.lastSensorEventAt;
+
+  // Push Notifications (FCM) Getters
+  FcmStatus get fcmStatus => _fcm.status;
+  String? get fcmStatusDetail => _fcm.statusDetail;
+  String? get fcmTokenPreview => _fcm.maskedTokenPreview;
+  int get registeredDevicesCount => _registeredDevicesCount;
+  bool? get backendFcmConfigured => _backendFcmConfigured;
+  NotificationRouteTarget? get pendingNotificationRoute =>
+      _pendingNotificationRoute;
+
+  // Live Cardio Session & GPS Getters
+  String get cardioActivityType => _cardioActivityType;
+  String get cardioIntensity => _cardioIntensity;
+  bool get cardioTrackGps => _cardioTrackGps;
+  bool get cardioHasActiveSession => _cardioHasActiveSession;
+  bool get cardioRunning => _cardioRunning;
+  GpsTrackerStatus get gpsStatus => _gps.status;
+  String? get gpsStatusDetail => _gps.statusDetail;
+  bool get gpsSupportedPlatform => _gps.isSupportedPlatform;
+  double get gpsDistanceKm => _gps.distanceKm;
+  double? get gpsAccuracyMeters => _gps.lastAccuracyMeters;
+  double? get gpsSpeedMps => _gps.lastSpeedMps;
+  List<CardioRoutePoint> get gpsRoutePoints =>
+      List.unmodifiable(_gps.routePoints);
+
+  int get cardioElapsedSeconds {
+    var totalMs = _cardioAccumulatedMs;
+    if (_cardioRunning && _cardioRunStartMs > 0) {
+      totalMs += DateTime.now().millisecondsSinceEpoch - _cardioRunStartMs;
+    }
+    return (totalMs / 1000).floor().clamp(0, 86400);
+  }
+
+  DailyStepRecord get todayStepRecord {
+    final key = _dateKeyFor(DateTime.now());
+    for (final rec in _dailySteps) {
+      if (rec.dateKey == key) return rec;
+    }
+    return DailyStepRecord(
+      dateKey: key,
+      goalSteps: _dailyStepGoal,
+      source:
+          _steps.status == StepSensorStatus.active ? 'device_sensor' : 'manual',
+      updatedAt: DateTime.now(),
+    );
+  }
+
+  int get totalUnreadChatCount =>
+      _chatUnreadByRoom.values.fold<int>(0, (s, v) => s + v);
+  int unreadCountForRoom(String room) => _chatUnreadByRoom[room] ?? 0;
+  bool chatHasMore(String room) => _chatHasMoreByRoom[room] ?? false;
+  bool isChatLoading(String room) => _chatLoadingByRoom[room] == true;
+  bool isChatLoadingMore(String room) => _chatLoadingMoreByRoom[room] == true;
+  String? chatErrorForRoom(String room) => _chatErrorByRoom[room];
+
   List<ExerciseReviewRecord> reviewsForExercise(String exerciseId) =>
       _reviewsByExercise[exerciseId] ?? const [];
 
-  List<ChatMessageRecord> messagesForRoom(String room) => _chatByRoom[room] ?? const [];
-  List<String> typingForRoom(String room) => (_typingUsersByRoom[room] ?? const {}).toList();
+  List<ChatMessageRecord> messagesForRoom(String room) =>
+      (_chatByRoom[room] ?? const [])
+          .where((m) =>
+              m.senderId.isEmpty || !_blockedUserIds.contains(m.senderId))
+          .toList(growable: false);
+  List<String> typingForRoom(String room) =>
+      (_typingUsersByRoom[room] ?? const {}).toList();
 
   static String _dateKeyFor(DateTime dt) {
     final l = dt.toLocal();
@@ -119,7 +254,8 @@ class AppState extends ChangeNotifier {
     final savedUserJson = prefs.getString('auth_user');
     if (savedUserJson != null && savedUserJson.isNotEmpty) {
       try {
-        _currentUser = UserProfile.fromJson(jsonDecode(savedUserJson) as Map<String, dynamic>);
+        _currentUser = UserProfile.fromJson(
+            jsonDecode(savedUserJson) as Map<String, dynamic>);
       } catch (_) {}
     }
 
@@ -136,13 +272,50 @@ class AppState extends ChangeNotifier {
     _recomputeOfflineDerivedInsights();
 
     _wireSocketListeners();
+    _wireStepTracker();
+    _wireGpsTracker();
+    _wireFcmListeners();
+    await _restoreActiveCardioSession();
     await _initConnectivity();
+    unawaited(_steps.initialize(requestIfNeeded: false));
+    unawaited(_fcm.initialize());
 
     _initialized = true;
     notifyListeners();
 
     if (isCloudUser && _isOnline) {
       unawaited(refreshAndSyncAll());
+      unawaited(_syncFcmForCurrentSession(requestPermissionIfNeeded: false));
+    }
+  }
+
+  Future<void> handleAppResumed() async {
+    if (!_initialized) return;
+    await _steps.onAppResumed();
+    if (_cardioRunning) {
+      _ensureCardioTicker();
+      if (_cardioTrackGps && !_gps.isStreaming) {
+        unawaited(_gps.startTracking(resetExisting: false));
+      }
+      unawaited(_persistActiveCardioSession());
+    }
+    if (isCloudUser &&
+        _isOnline &&
+        !_socketConnected &&
+        _token != null &&
+        _token!.isNotEmpty) {
+      _socket.connect(_token!);
+    }
+    if (isCloudUser) {
+      unawaited(_syncFcmForCurrentSession(requestPermissionIfNeeded: false));
+    }
+    notifyListeners();
+  }
+
+  Future<void> handleAppPaused() async {
+    if (!_initialized) return;
+    if (_cardioHasActiveSession) {
+      await _persistActiveCardioSession();
     }
   }
 
@@ -150,19 +323,26 @@ class AppState extends ChangeNotifier {
     try {
       final exRaw = await rootBundle.loadString('assets/data/exercises.json');
       final exList = jsonDecode(exRaw) as List;
-      _exercises = exList.map((e) => ExerciseItem.fromJson(Map<String, dynamic>.from(e as Map))).toList();
+      _exercises = exList
+          .map(
+              (e) => ExerciseItem.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList();
     } catch (_) {}
 
     try {
       final foodRaw = await rootBundle.loadString('assets/data/foods.json');
       final fList = jsonDecode(foodRaw) as List;
-      _foodCatalog = fList.map((e) => FoodCatalogItem.fromJson(Map<String, dynamic>.from(e as Map))).toList();
+      _foodCatalog = fList
+          .map((e) =>
+              FoodCatalogItem.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList();
     } catch (_) {}
 
     try {
       final splitRaw = await rootBundle.loadString('assets/data/splits.json');
       final sList = jsonDecode(splitRaw) as List;
-      _splitsCatalog = sList.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      _splitsCatalog =
+          sList.map((e) => Map<String, dynamic>.from(e as Map)).toList();
     } catch (_) {}
   }
 
@@ -177,23 +357,44 @@ class AppState extends ChangeNotifier {
     _personalRecords = await _db.getPersonalRecords();
     _favorites = await _db.getFavorites();
     _communityPosts = await _db.getCommunityPosts();
+    _dailySteps = await _db.getDailySteps(limit: 30);
+    _cardioSessions = await _db.getCardioSessions(limit: 100);
+    final goalRaw = await _db.getKV('daily_step_goal');
+    if (goalRaw != null) {
+      final parsedGoal = int.tryParse(goalRaw);
+      if (parsedGoal != null && parsedGoal >= 1000 && parsedGoal <= 100000) {
+        _dailyStepGoal = parsedGoal;
+      }
+    }
     _pendingSyncCount = await _db.getSyncQueueCount();
 
-    for (final r in ['general', 'prs', 'nutrition', 'form-check']) {
-      _chatByRoom[r] = await _db.getChatMessages(r);
+    for (final roomInfo in _chatRooms) {
+      final r = roomInfo.id;
+      final msgs = await _db.getChatMessages(r);
+      _chatByRoom[r] = msgs;
+      final readRaw = await _db.getKV('chat_last_read_$r');
+      final lastRead = int.tryParse(readRaw ?? '') ?? 0;
+      _chatLastReadMs[r] = lastRead;
+      if (lastRead > 0) {
+        _chatUnreadByRoom[r] = msgs
+            .where((m) => m.createdAt.millisecondsSinceEpoch > lastRead)
+            .length;
+      }
     }
 
     final targetsRaw = await _db.getKV('nutrition_targets');
     if (targetsRaw != null) {
       try {
-        _nutritionTargets = NutritionTargets.fromJson(jsonDecode(targetsRaw) as Map<String, dynamic>);
+        _nutritionTargets = NutritionTargets.fromJson(
+            jsonDecode(targetsRaw) as Map<String, dynamic>);
       } catch (_) {}
     }
 
     final settingsRaw = await _db.getKV('user_settings');
     if (settingsRaw != null) {
       try {
-        _settings = UserSettingsRecord.fromJson(jsonDecode(settingsRaw) as Map<String, dynamic>);
+        _settings = UserSettingsRecord.fromJson(
+            jsonDecode(settingsRaw) as Map<String, dynamic>);
       } catch (_) {}
     }
 
@@ -215,6 +416,19 @@ class AppState extends ChangeNotifier {
     for (final w in _workouts) {
       _streakCheckInDates.add(_dateKeyFor(w.completedAt));
     }
+
+    final blockedRaw = await _db.getKV('blocked_user_ids');
+    if (blockedRaw != null) {
+      try {
+        final decoded = jsonDecode(blockedRaw) as List;
+        _blockedUserIds = decoded
+            .map((e) => e.toString())
+            .where((id) => id.isNotEmpty)
+            .toSet();
+      } catch (_) {}
+    } else {
+      _blockedUserIds = {};
+    }
   }
 
   Future<void> _seedStarterPlansIfEmpty() async {
@@ -227,10 +441,30 @@ class AppState extends ChangeNotifier {
       updatedAt: DateTime.now(),
       synced: true,
       exercises: const [
-        PlanExerciseItem(name: 'Barbell Bench Press', sets: 4, reps: '6-8', weight: 60, muscle: 'Chest'),
-        PlanExerciseItem(name: 'Overhead Press', sets: 3, reps: '8-10', weight: 40, muscle: 'Shoulders'),
-        PlanExerciseItem(name: 'Incline Dumbbell Press', sets: 3, reps: '8-10', weight: 22.5, muscle: 'Chest'),
-        PlanExerciseItem(name: 'Lateral Raises', sets: 3, reps: '12-15', weight: 10, muscle: 'Shoulders'),
+        PlanExerciseItem(
+            name: 'Barbell Bench Press',
+            sets: 4,
+            reps: '6-8',
+            weight: 60,
+            muscle: 'Chest'),
+        PlanExerciseItem(
+            name: 'Overhead Press',
+            sets: 3,
+            reps: '8-10',
+            weight: 40,
+            muscle: 'Shoulders'),
+        PlanExerciseItem(
+            name: 'Incline Dumbbell Press',
+            sets: 3,
+            reps: '8-10',
+            weight: 22.5,
+            muscle: 'Chest'),
+        PlanExerciseItem(
+            name: 'Lateral Raises',
+            sets: 3,
+            reps: '12-15',
+            weight: 10,
+            muscle: 'Shoulders'),
       ],
     );
     await _db.upsertPlan(starter);
@@ -267,6 +501,9 @@ class AppState extends ChangeNotifier {
     _socket.onConnectionChanged = (connected) {
       _socketConnected = connected;
       if (connected) {
+        for (final roomInfo in _chatRooms) {
+          _socket.joinRoom(roomInfo.id);
+        }
         _socket.joinRoom(_activeChatRoom);
       }
       notifyListeners();
@@ -278,18 +515,36 @@ class AppState extends ChangeNotifier {
     };
 
     _socket.onChatMessage = (raw) async {
-      final msg = ChatMessageRecord.fromJson(raw);
-      await _db.upsertChatMessage(msg);
-      final list = List<ChatMessageRecord>.from(_chatByRoom[msg.room] ?? const []);
-      final idx = list.indexWhere(
-        (m) => m.localId == msg.localId || (msg.remoteId != null && m.remoteId == msg.remoteId),
+      final parsed = ChatMessageRecord.fromJson(raw).copyWith(
+        pending: false,
+        sendStatus: ChatSendStatus.sent,
+        clearError: true,
       );
+      if (parsed.message.isEmpty) return;
+      await _db.upsertChatMessage(parsed);
+      final list =
+          List<ChatMessageRecord>.from(_chatByRoom[parsed.room] ?? const []);
+      final idx = list.indexWhere(
+        (m) =>
+            m.localId == parsed.localId ||
+            (parsed.remoteId != null && m.remoteId == parsed.remoteId),
+      );
+      final wasNew = idx < 0;
       if (idx >= 0) {
-        list[idx] = msg;
+        list[idx] = parsed;
       } else {
-        list.add(msg);
+        list.add(parsed);
       }
-      _chatByRoom[msg.room] = list;
+      _chatByRoom[parsed.room] = list;
+
+      final isCurrentlyViewing = _openConversationRoom == parsed.room;
+      final isFromOther = parsed.senderId != _currentUser?.id;
+      if (isCurrentlyViewing) {
+        await _markRoomRead(parsed.room);
+      } else if (wasNew && isFromOther) {
+        _chatUnreadByRoom[parsed.room] =
+            (_chatUnreadByRoom[parsed.room] ?? 0) + 1;
+      }
       notifyListeners();
     };
 
@@ -326,8 +581,10 @@ class AppState extends ChangeNotifier {
       if (_currentUser != null && raw['currentStreak'] is num) {
         _currentUser = _currentUser!.copyWith(
           currentStreak: (raw['currentStreak'] as num).toInt(),
-          longestStreak: (raw['longestStreak'] as num?)?.toInt() ?? _currentUser!.longestStreak,
-          totalCheckIns: (raw['totalCheckIns'] as num?)?.toInt() ?? _currentUser!.totalCheckIns,
+          longestStreak: (raw['longestStreak'] as num?)?.toInt() ??
+              _currentUser!.longestStreak,
+          totalCheckIns: (raw['totalCheckIns'] as num?)?.toInt() ??
+              _currentUser!.totalCheckIns,
         );
         unawaited(_persistCurrentUser());
         notifyListeners();
@@ -344,18 +601,25 @@ class AppState extends ChangeNotifier {
 
   // ---- THEME ----
   Future<void> toggleTheme() async {
-    _themeMode = _themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+    _themeMode =
+        _themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('theme', _themeMode == ThemeMode.dark ? 'dark' : 'light');
+    await prefs.setString(
+        'theme', _themeMode == ThemeMode.dark ? 'dark' : 'light');
   }
 
   // ---- AUTH ----
   Future<void> continueOffline({String name = 'Gym Athlete'}) async {
-    _currentUser = UserProfile.offlineGuest(name: name.trim().isEmpty ? 'Gym Athlete' : name.trim());
+    await _unregisterFcmTokenBeforeAuthClear();
+    _currentUser = UserProfile.offlineGuest(
+        name: name.trim().isEmpty ? 'Gym Athlete' : name.trim());
     _token = null;
     _api.setToken(null);
     _socket.disconnect();
+    _registeredDevicesCount = 0;
+    _backendFcmConfigured = null;
+    _pendingNotificationRoute = null;
     await _persistCurrentUser();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('auth_token');
@@ -385,12 +649,17 @@ class AppState extends ChangeNotifier {
     _socket.connect(token);
     notifyListeners();
     unawaited(refreshAndSyncAll());
+    unawaited(_syncFcmForCurrentSession(requestPermissionIfNeeded: true));
   }
 
   Future<void> logout() async {
+    await _unregisterFcmTokenBeforeAuthClear();
     _socket.disconnect();
     _token = null;
     _currentUser = null;
+    _registeredDevicesCount = 0;
+    _backendFcmConfigured = null;
+    _pendingNotificationRoute = null;
     _api.setToken(null);
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('auth_token');
@@ -425,7 +694,75 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<({bool syncedCloud, String imageValue})> updateProfilePhotoBytes(
+    Uint8List pngBytes,
+  ) async {
+    final dataUri = 'data:image/png;base64,${base64Encode(pngBytes)}';
+    final base = _currentUser ?? UserProfile.offlineGuest();
+    _currentUser = base.copyWith(profileImage: dataUri);
+    await _persistCurrentUser();
+    notifyListeners();
+
+    if (isCloudUser && _isOnline) {
+      try {
+        String finalUrl = dataUri;
+        try {
+          finalUrl = await _api.uploadImageToCloudinary(
+            pngBytes,
+            filename:
+                'grindx_avatar_${DateTime.now().millisecondsSinceEpoch}.png',
+          );
+        } catch (_) {}
+        await _api.updateProfilePicture(finalUrl);
+        _currentUser = (_currentUser ?? base).copyWith(profileImage: finalUrl);
+        await _persistCurrentUser();
+        _pendingSyncCount = await _db.getSyncQueueCount();
+        notifyListeners();
+        return (syncedCloud: true, imageValue: finalUrl);
+      } catch (_) {
+        await _db
+            .enqueueSync('profile_picture', base.id, {'profileImage': dataUri});
+      }
+    } else if (isCloudUser) {
+      await _db
+          .enqueueSync('profile_picture', base.id, {'profileImage': dataUri});
+    }
+
+    _pendingSyncCount = await _db.getSyncQueueCount();
+    notifyListeners();
+    return (syncedCloud: false, imageValue: dataUri);
+  }
+
+  Future<void> removeProfilePhoto() async {
+    final base = _currentUser;
+    if (base == null) return;
+    _currentUser = base.copyWith(clearProfileImage: true);
+    await _persistCurrentUser();
+    notifyListeners();
+    if (isCloudUser && _isOnline) {
+      unawaited(_api.updateProfile({
+        'name': base.name,
+        'email': base.email,
+        'profileImage': ''
+      }).catchError((_) => <String, dynamic>{}));
+    }
+  }
+
+  Future<void> resetOnboardingSetup() async {
+    if (_currentUser != null) {
+      _currentUser = _currentUser!.copyWith(onboardingCompleted: false);
+      await _persistCurrentUser();
+      notifyListeners();
+    }
+    if (isCloudUser && _isOnline) {
+      try {
+        await _api.resetOnboarding();
+      } catch (_) {}
+    }
+  }
+
   Future<void> updateUserSettings(UserSettingsRecord next) async {
+    final pushChanged = _settings.pushNotifications != next.pushNotifications;
     _settings = next;
     await _db.setKV('user_settings', jsonEncode(next.toJson()));
     notifyListeners();
@@ -468,12 +805,26 @@ class AppState extends ChangeNotifier {
           'syncAcrossDevices': next.autoSync,
         },
       };
-      unawaited(_api.updateSettings(body).catchError((_) => <String, dynamic>{}));
+      await _api.updateSettings(body).catchError((_) => <String, dynamic>{});
+    }
+
+    if (pushChanged) {
+      if (next.pushNotifications) {
+        unawaited(_syncFcmForCurrentSession(requestPermissionIfNeeded: true));
+      } else {
+        await _fcm.markPreferencesPaused();
+        await _unregisterFcmTokenBeforeAuthClear(keepSignedInState: true);
+      }
     }
   }
 
   /// Offline + Online TDEE/Macro computation using Mifflin-St Jeor (exact backend mirror)
-  static ({int bmr, int tdee, NutritionTargets targets, String recommendedSplit}) calculateFitnessPlan({
+  static ({
+    int bmr,
+    int tdee,
+    NutritionTargets targets,
+    String recommendedSplit
+  }) calculateFitnessPlan({
     required double weightKg,
     required double heightCm,
     required int age,
@@ -482,7 +833,8 @@ class AppState extends ChangeNotifier {
     required String goal,
     required int trainingFrequency,
   }) {
-    final gOffset = gender == 'female' ? -161.0 : (gender == 'male' ? 5.0 : -78.0);
+    final gOffset =
+        gender == 'female' ? -161.0 : (gender == 'male' ? 5.0 : -78.0);
     final bmr = (10 * weightKg + 6.25 * heightCm - 5 * age + gOffset).round();
     const multMap = {
       'sedentary': 1.2,
@@ -500,9 +852,12 @@ class AppState extends ChangeNotifier {
     } else if (goal == 'recomposition') {
       targetCal = (tdee - 150).clamp(1400, 4800).toDouble();
     }
-    final protein = (weightKg * (goal == 'deficit' ? 2.1 : 1.9)).roundToDouble();
+    final protein =
+        (weightKg * (goal == 'deficit' ? 2.1 : 1.9)).roundToDouble();
     final fat = ((targetCal * 0.27) / 9).roundToDouble();
-    final carbs = ((targetCal - (protein * 4 + fat * 9)) / 4).clamp(60, 700).roundToDouble();
+    final carbs = ((targetCal - (protein * 4 + fat * 9)) / 4)
+        .clamp(60, 700)
+        .roundToDouble();
 
     final split = trainingFrequency >= 6
         ? 'Push / Pull / Legs (6-Day)'
@@ -601,10 +956,12 @@ class AppState extends ChangeNotifier {
         await _api.submitOnboarding(onboardingPayload);
         await refreshAndSyncAll();
       } catch (_) {
-        await _db.enqueueSync('onboarding', 'onboarding-profile', onboardingPayload);
+        await _db.enqueueSync(
+            'onboarding', 'onboarding-profile', onboardingPayload);
       }
     } else if (isCloudUser) {
-      await _db.enqueueSync('onboarding', 'onboarding-profile', onboardingPayload);
+      await _db.enqueueSync(
+          'onboarding', 'onboarding-profile', onboardingPayload);
     }
     _pendingSyncCount = await _db.getSyncQueueCount();
     _recomputeOfflineDerivedInsights();
@@ -612,12 +969,14 @@ class AppState extends ChangeNotifier {
   }
 
   // ---- STREAK CHECK-IN ----
-  bool get streakCheckedInToday => _streakCheckInDates.contains(_dateKeyFor(DateTime.now()));
+  bool get streakCheckedInToday =>
+      _streakCheckInDates.contains(_dateKeyFor(DateTime.now()));
 
   Future<String> checkInStreakDaily() async {
     final todayKey = _dateKeyFor(DateTime.now());
     _streakCheckInDates.add(todayKey);
-    await _db.setKV('streak_checkin_dates', jsonEncode(_streakCheckInDates.toList()));
+    await _db.setKV(
+        'streak_checkin_dates', jsonEncode(_streakCheckInDates.toList()));
 
     if (isCloudUser && _isOnline) {
       try {
@@ -625,8 +984,10 @@ class AppState extends ChangeNotifier {
         if (_currentUser != null && res['currentStreak'] is num) {
           _currentUser = _currentUser!.copyWith(
             currentStreak: (res['currentStreak'] as num).toInt(),
-            longestStreak: (res['longestStreak'] as num?)?.toInt() ?? _currentUser!.longestStreak,
-            totalCheckIns: (res['totalCheckIns'] as num?)?.toInt() ?? _streakCheckInDates.length,
+            longestStreak: (res['longestStreak'] as num?)?.toInt() ??
+                _currentUser!.longestStreak,
+            totalCheckIns: (res['totalCheckIns'] as num?)?.toInt() ??
+                _streakCheckInDates.length,
             lastStreakCheckIn: DateTime.now(),
           );
           await _persistCurrentUser();
@@ -635,17 +996,21 @@ class AppState extends ChangeNotifier {
         notifyListeners();
         return (res['message'] ?? 'Daily streak logged!').toString();
       } catch (_) {
-        await _db.enqueueSync('streak_checkin', todayKey, {'date': DateTime.now().toIso8601String()});
+        await _db.enqueueSync('streak_checkin', todayKey,
+            {'date': DateTime.now().toIso8601String()});
       }
     } else if (isCloudUser) {
-      await _db.enqueueSync('streak_checkin', todayKey, {'date': DateTime.now().toIso8601String()});
+      await _db.enqueueSync('streak_checkin', todayKey,
+          {'date': DateTime.now().toIso8601String()});
     }
 
     final streak = currentStreakDays;
     if (_currentUser != null) {
       _currentUser = _currentUser!.copyWith(
         currentStreak: streak,
-        longestStreak: streak > _currentUser!.longestStreak ? streak : _currentUser!.longestStreak,
+        longestStreak: streak > _currentUser!.longestStreak
+            ? streak
+            : _currentUser!.longestStreak,
         totalCheckIns: _streakCheckInDates.length,
         lastStreakCheckIn: DateTime.now(),
       );
@@ -678,7 +1043,8 @@ class AppState extends ChangeNotifier {
   int get currentStreakDays {
     final dayKeys = <DateTime>{};
     for (final w in _workouts) {
-      dayKeys.add(DateTime(w.completedAt.year, w.completedAt.month, w.completedAt.day));
+      dayKeys.add(
+          DateTime(w.completedAt.year, w.completedAt.month, w.completedAt.day));
     }
     for (final k in _streakCheckInDates) {
       final parsed = DateTime.tryParse(k);
@@ -689,7 +1055,8 @@ class AppState extends ChangeNotifier {
     if (dayKeys.isEmpty) {
       return _currentUser?.currentStreak ?? 0;
     }
-    var cursor = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
+    var cursor =
+        DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
     if (!dayKeys.contains(cursor)) {
       cursor = cursor.subtract(const Duration(days: 1));
     }
@@ -703,13 +1070,22 @@ class AppState extends ChangeNotifier {
         : (_currentUser?.currentStreak ?? streak);
   }
 
-  double get totalVolumeAllTime => _workouts.fold(0.0, (s, w) => s + w.totalVolume);
+  int get longestStreakDays {
+    final savedLongest = _currentUser?.longestStreak ?? 0;
+    final current = currentStreakDays;
+    return savedLongest > current ? savedLongest : current;
+  }
+
+  double get totalVolumeAllTime =>
+      _workouts.fold(0.0, (s, w) => s + w.totalVolume);
 
   Map<String, double> nutritionTotalsForDate(DateTime date) {
     double cal = 0, pro = 0, carb = 0, fat = 0;
     for (final m in _meals) {
       final local = m.consumedAt.toLocal();
-      if (local.year == date.year && local.month == date.month && local.day == date.day) {
+      if (local.year == date.year &&
+          local.month == date.month &&
+          local.day == date.day) {
         cal += m.calories;
         pro += m.protein;
         carb += m.carbs;
@@ -719,11 +1095,14 @@ class AppState extends ChangeNotifier {
     return {'calories': cal, 'protein': pro, 'carbs': carb, 'fat': fat};
   }
 
-  Map<String, double> get todayNutritionTotals => nutritionTotalsForDate(DateTime.now());
+  Map<String, double> get todayNutritionTotals =>
+      nutritionTotalsForDate(DateTime.now());
 
   List<MealLogRecord> mealsForDate(DateTime date) => _meals.where((m) {
         final local = m.consumedAt.toLocal();
-        return local.year == date.year && local.month == date.month && local.day == date.day;
+        return local.year == date.year &&
+            local.month == date.month &&
+            local.day == date.day;
       }).toList();
 
   /// Returns latest logged weight/reps summary for an exercise directly from local SQLite history.
@@ -731,8 +1110,10 @@ class AppState extends ChangeNotifier {
     final target = exerciseName.trim().toLowerCase();
     for (final w in _workouts) {
       for (final ex in w.exercises) {
-        if (ex.exerciseName.trim().toLowerCase() == target && ex.sets.isNotEmpty) {
-          final best = ex.sets.reduce((a, b) => (a.weight * a.reps) >= (b.weight * b.reps) ? a : b);
+        if (ex.exerciseName.trim().toLowerCase() == target &&
+            ex.sets.isNotEmpty) {
+          final best = ex.sets.reduce(
+              (a, b) => (a.weight * a.reps) >= (b.weight * b.reps) ? a : b);
           final wStr = best.weight == best.weight.roundToDouble()
               ? best.weight.round().toString()
               : best.weight.toStringAsFixed(1);
@@ -750,14 +1131,17 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
-  List<({DateTime date, double bestWeight, double volume, int reps})> exerciseHistoryFor(
+  List<({DateTime date, double bestWeight, double volume, int reps})>
+      exerciseHistoryFor(
     String exerciseName,
   ) {
     final target = exerciseName.trim().toLowerCase();
-    final pts = <({DateTime date, double bestWeight, double volume, int reps})>[];
+    final pts =
+        <({DateTime date, double bestWeight, double volume, int reps})>[];
     for (final w in _workouts.reversed) {
       for (final ex in w.exercises) {
-        if (ex.exerciseName.trim().toLowerCase() == target && ex.sets.isNotEmpty) {
+        if (ex.exerciseName.trim().toLowerCase() == target &&
+            ex.sets.isNotEmpty) {
           double bestW = 0;
           int bestR = 0;
           double vol = 0;
@@ -768,7 +1152,12 @@ class AppState extends ChangeNotifier {
               bestR = s.reps;
             }
           }
-          pts.add((date: w.completedAt, bestWeight: bestW, volume: vol, reps: bestR));
+          pts.add((
+            date: w.completedAt,
+            bestWeight: bestW,
+            volume: vol,
+            reps: bestR
+          ));
         }
       }
     }
@@ -780,7 +1169,8 @@ class AppState extends ChangeNotifier {
     await _db.upsertWorkout(session);
     _workouts = [session, ..._workouts];
     _streakCheckInDates.add(_dateKeyFor(session.completedAt));
-    await _db.setKV('streak_checkin_dates', jsonEncode(_streakCheckInDates.toList()));
+    await _db.setKV(
+        'streak_checkin_dates', jsonEncode(_streakCheckInDates.toList()));
 
     for (final ex in session.exercises) {
       for (final s in ex.sets) {
@@ -804,14 +1194,16 @@ class AppState extends ChangeNotifier {
     if (isCloudUser && _isOnline) {
       try {
         final res = await _api.createWorkout(session.toApiPayload());
-        final remote = WorkoutSessionRecord.fromJson(Map<String, dynamic>.from((res['workout'] as Map?) ?? {}));
+        final remote = WorkoutSessionRecord.fromJson(
+            Map<String, dynamic>.from((res['workout'] as Map?) ?? {}));
         await _db.upsertWorkout(session.copyWith(
           remoteId: remote.remoteId,
           synced: true,
         ));
         _workouts = await _db.getWorkouts();
       } catch (_) {
-        await _db.enqueueSync('workout', session.localId, session.toApiPayload());
+        await _db.enqueueSync(
+            'workout', session.localId, session.toApiPayload());
       }
     } else if (isCloudUser) {
       await _db.enqueueSync('workout', session.localId, session.toApiPayload());
@@ -842,7 +1234,8 @@ class AppState extends ChangeNotifier {
     _workouts = await _db.getWorkouts();
     notifyListeners();
     if (isCloudUser && _isOnline && w.remoteId != null) {
-      unawaited(_api.toggleWorkoutVisibility(w.remoteId!).catchError((_) => next));
+      unawaited(
+          _api.toggleWorkoutVisibility(w.remoteId!).catchError((_) => next));
     }
   }
 
@@ -856,7 +1249,8 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> quickLogExerciseSet(ExerciseItem exercise, double weight, int reps) async {
+  Future<void> quickLogExerciseSet(
+      ExerciseItem exercise, double weight, int reps) async {
     final now = DateTime.now();
     final session = WorkoutSessionRecord(
       localId: 'quick-${now.millisecondsSinceEpoch}',
@@ -872,7 +1266,12 @@ class AppState extends ChangeNotifier {
           exerciseName: exercise.name,
           muscle: exercise.muscleGroup,
           category: exercise.type,
-          sets: [ExerciseSetLog(reps: reps, weight: weight, restSeconds: _settings.defaultRestSeconds)],
+          sets: [
+            ExerciseSetLog(
+                reps: reps,
+                weight: weight,
+                restSeconds: _settings.defaultRestSeconds)
+          ],
         ),
       ],
     );
@@ -890,8 +1289,10 @@ class AppState extends ChangeNotifier {
         final res = isEdit
             ? await _api.updatePlan(plan.remoteId!, plan.toApiPayload())
             : await _api.createPlan(plan.toApiPayload());
-        final remote = WorkoutPlanRecord.fromJson(Map<String, dynamic>.from((res['plan'] as Map?) ?? {}));
-        await _db.upsertPlan(plan.copyWith(remoteId: remote.remoteId ?? plan.remoteId, synced: true));
+        final remote = WorkoutPlanRecord.fromJson(
+            Map<String, dynamic>.from((res['plan'] as Map?) ?? {}));
+        await _db.upsertPlan(plan.copyWith(
+            remoteId: remote.remoteId ?? plan.remoteId, synced: true));
         _plans = await _db.getPlans();
       } catch (_) {
         await _db.enqueueSync(isEdit ? 'plan_update' : 'plan', plan.localId, {
@@ -931,8 +1332,10 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> addExerciseToExistingPlan(WorkoutPlanRecord plan, ExerciseItem ex) async {
-    final alreadyExists = plan.exercises.any((e) => e.name.toLowerCase() == ex.name.toLowerCase());
+  Future<void> addExerciseToExistingPlan(
+      WorkoutPlanRecord plan, ExerciseItem ex) async {
+    final alreadyExists = plan.exercises
+        .any((e) => e.name.toLowerCase() == ex.name.toLowerCase());
     if (alreadyExists) return;
     final nextExercises = [
       ...plan.exercises,
@@ -945,7 +1348,8 @@ class AppState extends ChangeNotifier {
         muscle: ex.muscleGroup,
       ),
     ];
-    await savePlan(plan.copyWith(exercises: nextExercises, updatedAt: DateTime.now(), synced: false));
+    await savePlan(plan.copyWith(
+        exercises: nextExercises, updatedAt: DateTime.now(), synced: false));
   }
 
   Future<void> saveCustomSplit(CustomSplitRecord split) async {
@@ -967,18 +1371,21 @@ class AppState extends ChangeNotifier {
     } else {
       _favoriteSplitIds.remove(splitId);
     }
-    await _db.setKV('favorite_split_ids', jsonEncode(_favoriteSplitIds.toList()));
+    await _db.setKV(
+        'favorite_split_ids', jsonEncode(_favoriteSplitIds.toList()));
     notifyListeners();
     if (isCloudUser && _isOnline) {
       unawaited(_api.toggleFavoriteSplit(splitId, next).catchError((_) {}));
     }
   }
 
-  Future<WorkoutPlanRecord> cloneLegendWorkoutToPlan(LegendProfile legend) async {
+  Future<WorkoutPlanRecord> cloneLegendWorkoutToPlan(
+      LegendProfile legend) async {
     final plan = WorkoutPlanRecord(
       localId: 'legend-${legend.id}-${DateTime.now().millisecondsSinceEpoch}',
       name: '${legend.name} Signature Split',
-      description: '${legend.titleTag} (${legend.achievement}) — ${legend.quote}',
+      description:
+          '${legend.titleTag} (${legend.achievement}) — ${legend.quote}',
       category: 'Hypertrophy',
       updatedAt: DateTime.now(),
       exercises: legend.sampleWorkout
@@ -1003,7 +1410,8 @@ class AppState extends ChangeNotifier {
     if (isCloudUser && _isOnline) {
       try {
         final res = await _api.createMeal(meal.toApiPayload());
-        final remoteData = Map<String, dynamic>.from((res['data'] as Map?) ?? {});
+        final remoteData =
+            Map<String, dynamic>.from((res['data'] as Map?) ?? {});
         await _db.upsertMeal(MealLogRecord(
           localId: meal.localId,
           remoteId: (remoteData['_id'] ?? remoteData['id'])?.toString(),
@@ -1090,7 +1498,8 @@ class AppState extends ChangeNotifier {
     await _db.setKV('nutrition_targets', jsonEncode(targets.toJson()));
     notifyListeners();
     if (isCloudUser && _isOnline) {
-      unawaited(_api.updateNutritionTargets(targets.toJson()).catchError((_) {}));
+      unawaited(
+          _api.updateNutritionTargets(targets.toJson()).catchError((_) {}));
     }
   }
 
@@ -1113,10 +1522,12 @@ class AppState extends ChangeNotifier {
         ));
         _bodyMetrics = await _db.getBodyMetrics();
       } catch (_) {
-        await _db.enqueueSync('body_metric', metric.localId, metric.toApiPayload());
+        await _db.enqueueSync(
+            'body_metric', metric.localId, metric.toApiPayload());
       }
     } else if (isCloudUser) {
-      await _db.enqueueSync('body_metric', metric.localId, metric.toApiPayload());
+      await _db.enqueueSync(
+          'body_metric', metric.localId, metric.toApiPayload());
     }
 
     _pendingSyncCount = await _db.getSyncQueueCount();
@@ -1143,7 +1554,8 @@ class AppState extends ChangeNotifier {
     try {
       final list = await _api.fetchReviews(exerciseId);
       for (final raw in list) {
-        final rev = ExerciseReviewRecord.fromJson(Map<String, dynamic>.from(raw as Map));
+        final rev = ExerciseReviewRecord.fromJson(
+            Map<String, dynamic>.from(raw as Map));
         await _db.upsertReview(rev);
       }
       _reviewsByExercise[exerciseId] = await _db.getReviews(exerciseId);
@@ -1151,7 +1563,8 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> submitExerciseReview(String exerciseId, int rating, String comment) async {
+  Future<void> submitExerciseReview(
+      String exerciseId, int rating, String comment) async {
     final author = _currentUser?.name ?? 'Gym Athlete';
     final local = ExerciseReviewRecord(
       localId: 'rev-${DateTime.now().millisecondsSinceEpoch}',
@@ -1201,7 +1614,8 @@ class AppState extends ChangeNotifier {
       pending: review.pending,
     );
     await _db.upsertReview(updated);
-    _reviewsByExercise[review.exerciseId] = await _db.getReviews(review.exerciseId);
+    _reviewsByExercise[review.exerciseId] =
+        await _db.getReviews(review.exerciseId);
     notifyListeners();
     if (isCloudUser && _isOnline && review.remoteId != null) {
       unawaited(_api.markReviewHelpful(review.remoteId!).catchError((_) {}));
@@ -1323,12 +1737,17 @@ class AppState extends ChangeNotifier {
     final cutoff = now.subtract(Duration(days: days));
     final prevCutoff = cutoff.subtract(Duration(days: days));
 
-    final curWorkouts = _workouts.where((w) => w.completedAt.isAfter(cutoff)).toList();
-    final prevWorkouts =
-        _workouts.where((w) => w.completedAt.isAfter(prevCutoff) && !w.completedAt.isAfter(cutoff)).toList();
+    final curWorkouts =
+        _workouts.where((w) => w.completedAt.isAfter(cutoff)).toList();
+    final prevWorkouts = _workouts
+        .where((w) =>
+            w.completedAt.isAfter(prevCutoff) && !w.completedAt.isAfter(cutoff))
+        .toList();
     final curMeals = _meals.where((m) => m.consumedAt.isAfter(cutoff)).toList();
-    final prevMeals =
-        _meals.where((m) => m.consumedAt.isAfter(prevCutoff) && !m.consumedAt.isAfter(cutoff)).toList();
+    final prevMeals = _meals
+        .where((m) =>
+            m.consumedAt.isAfter(prevCutoff) && !m.consumedAt.isAfter(cutoff))
+        .toList();
 
     final curVol = curWorkouts.fold<double>(0, (s, w) => s + w.totalVolume);
     final prevVol = prevWorkouts.fold<double>(0, (s, w) => s + w.totalVolume);
@@ -1353,7 +1772,8 @@ class AppState extends ChangeNotifier {
         muscleFreq[m] = (muscleFreq[m] ?? 0) + 1;
       }
     }
-    final topEx = exFreq.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    final topEx = exFreq.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
     final mTotal = muscleFreq.values.fold<int>(0, (s, v) => s + v);
     final mDist = mTotal == 0
         ? <String, int>{}
@@ -1362,7 +1782,8 @@ class AppState extends ChangeNotifier {
     final wMetrics = _bodyMetrics.where((b) => b.date.isAfter(cutoff)).toList()
       ..sort((a, b) => a.date.compareTo(b.date));
     final wDelta = wMetrics.length >= 2
-        ? double.parse((wMetrics.last.weight - wMetrics.first.weight).toStringAsFixed(1))
+        ? double.parse(
+            (wMetrics.last.weight - wMetrics.first.weight).toStringAsFixed(1))
         : 0.0;
     final diffW = curWorkouts.length - prevWorkouts.length;
 
@@ -1377,7 +1798,9 @@ class AppState extends ChangeNotifier {
       avgDailyCalories: (totalCalIn / days).round(),
       avgDailyProtein: (totalProIn / days).round(),
       weightChange: wDelta,
-      prsSet: _personalRecords.values.where((p) => p.achievedAt.isAfter(cutoff)).length,
+      prsSet: _personalRecords.values
+          .where((p) => p.achievedAt.isAfter(cutoff))
+          .length,
       streakDays: currentStreakDays,
       topExercises: topEx.take(3).map((e) => e.key).toList(),
       muscleDistribution: mDist,
@@ -1401,7 +1824,11 @@ class AppState extends ChangeNotifier {
       'title': 'Push Day Strength',
       'reason': 'Balanced compound upper-body push session',
       'estimatedDuration': 45,
-      'exercises': ['Barbell Bench Press', 'Overhead Press', 'Incline Dumbbell Press'],
+      'exercises': [
+        'Barbell Bench Press',
+        'Overhead Press',
+        'Incline Dumbbell Press'
+      ],
     };
   }
 
@@ -1416,7 +1843,8 @@ class AppState extends ChangeNotifier {
     final overloadHints = <String>[];
     for (final pr in _personalRecords.values.take(3)) {
       final nextW = (pr.maxWeight + 2.5);
-      overloadHints.add('${pr.exerciseName}: aim for ${nextW.toStringAsFixed(1)}kg x ${pr.maxReps} reps');
+      overloadHints.add(
+          '${pr.exerciseName}: aim for ${nextW.toStringAsFixed(1)}kg x ${pr.maxReps} reps');
     }
     return {
       'todayFocus': _todaysSuggestion ?? _buildOfflineTodaySuggestion(),
@@ -1425,7 +1853,7 @@ class AppState extends ChangeNotifier {
       'recoveryTip': _workouts.isEmpty
           ? 'Log your first session to unlock personalized overload & balance cues.'
           : (weeklyWorkouts >= 5
-              ? 'High weekly volume detected (${weeklyWorkouts} sessions) — prioritize sleep & hydration today.'
+              ? 'High weekly volume detected ($weeklyWorkouts sessions) — prioritize sleep & hydration today.'
               : 'Recovery capacity looks strong — push for +1 rep or +2.5kg on compound lifts.'),
     };
   }
@@ -1437,7 +1865,8 @@ class AppState extends ChangeNotifier {
         final list = await _api.fetchAchievements();
         if (list.isNotEmpty) {
           _achievements = list
-              .map((e) => AchievementRecord.fromJson(Map<String, dynamic>.from(e as Map)))
+              .map((e) => AchievementRecord.fromJson(
+                  Map<String, dynamic>.from(e as Map)))
               .toList();
         }
       } catch (_) {}
@@ -1445,7 +1874,8 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<WeeklyProgressReportRecord> loadWeeklyReport({String range = 'week'}) async {
+  Future<WeeklyProgressReportRecord> loadWeeklyReport(
+      {String range = 'week'}) async {
     _weeklyReport = _buildLocalReport(range);
     if (isCloudUser && _isOnline) {
       try {
@@ -1465,7 +1895,8 @@ class AppState extends ChangeNotifier {
       try {
         final todayRes = await _api.fetchTodaysWorkoutSuggestion();
         if (todayRes['suggestion'] is Map) {
-          _todaysSuggestion = Map<String, dynamic>.from(todayRes['suggestion'] as Map);
+          _todaysSuggestion =
+              Map<String, dynamic>.from(todayRes['suggestion'] as Map);
         }
       } catch (_) {}
       try {
@@ -1478,13 +1909,576 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  // ---- REAL-TIME CHAT & COMMUNITY ----
-  Future<void> switchChatRoom(String room) async {
-    if (_activeChatRoom != room) {
-      _socket.leaveRoom(_activeChatRoom);
-      _activeChatRoom = room;
-      _socket.joinRoom(room);
+  // ---- CARDIO & STEP TRACKING ----
+  void _wireStepTracker() {
+    _steps.onStatusChanged = () {
+      notifyListeners();
+    };
+    _steps.onTodayStepsChanged = (dateKey, measuredSteps, _) {
+      unawaited(_handleSensorStepsUpdate(dateKey, measuredSteps));
+    };
+  }
+
+  void _wireGpsTracker() {
+    _gps.onChanged = () {
+      if (_cardioHasActiveSession) {
+        unawaited(_persistActiveCardioSession());
+      }
+      notifyListeners();
+    };
+  }
+
+  // ---- PUSH NOTIFICATIONS (FCM) ----
+  void _wireFcmListeners() {
+    _fcm.onStatusChanged = () {
+      notifyListeners();
+    };
+    _fcm.onNotificationTapped = (target) {
+      _pendingNotificationRoute = target;
+      notifyListeners();
+    };
+    _fcm.onTokenRefreshForSync = (newToken) async {
+      await _registerTokenForCurrentCloudUser(newToken);
+    };
+  }
+
+  NotificationRouteTarget? consumePendingNotificationRoute() {
+    final target = _pendingNotificationRoute;
+    _pendingNotificationRoute = null;
+    return target;
+  }
+
+  Future<bool> _registerTokenForCurrentCloudUser(String token) async {
+    if (!isCloudUser || !_settings.pushNotifications) return false;
+    final clean = token.trim();
+    if (clean.isEmpty) return false;
+
+    final payload = {
+      'token': clean,
+      'platform': _fcm.platformName,
+      if (_fcm.deviceId != null) 'deviceId': _fcm.deviceId,
+      'appVersion': '1.0.0',
+    };
+
+    if (_isOnline) {
+      final ok = await _api.registerFcmToken(
+        token: clean,
+        platform: _fcm.platformName,
+        deviceId: _fcm.deviceId,
+        appVersion: '1.0.0',
+      );
+      if (ok) {
+        await loadNotificationStatus();
+        return true;
+      }
     }
+    await _db.enqueueSync('fcm_register', 'active-device', payload);
+    _pendingSyncCount = await _db.getSyncQueueCount();
+    notifyListeners();
+    return false;
+  }
+
+  Future<bool> _syncFcmForCurrentSession(
+      {bool requestPermissionIfNeeded = false}) async {
+    final user = _currentUser;
+    if (!isCloudUser || user == null) {
+      await _fcm.clearAccountRegistrationState();
+      return false;
+    }
+
+    if (!_settings.pushNotifications) {
+      await _fcm.markPreferencesPaused();
+      return false;
+    }
+
+    return _fcm.syncForAuthenticatedUser(
+      userId: user.id,
+      pushEnabled: _settings.pushNotifications,
+      requestPermissionIfNeeded: requestPermissionIfNeeded,
+      registerOnBackend: ({
+        required String token,
+        required String platform,
+        required String deviceId,
+      }) async {
+        final payload = {
+          'token': token,
+          'platform': platform,
+          'deviceId': deviceId,
+          'appVersion': '1.0.0',
+        };
+        if (_isOnline) {
+          final ok = await _api.registerFcmToken(
+            token: token,
+            platform: platform,
+            deviceId: deviceId,
+            appVersion: '1.0.0',
+          );
+          if (ok) {
+            await loadNotificationStatus();
+            return true;
+          }
+        }
+        await _db.enqueueSync('fcm_register', 'active-device', payload);
+        _pendingSyncCount = await _db.getSyncQueueCount();
+        return false;
+      },
+    );
+  }
+
+  Future<void> _unregisterFcmTokenBeforeAuthClear(
+      {bool keepSignedInState = false}) async {
+    try {
+      if (isCloudUser && _isOnline) {
+        final knownToken = await _fcm.getKnownToken();
+        if (knownToken != null && knownToken.isNotEmpty) {
+          await _api.unregisterFcmToken(token: knownToken);
+        }
+      }
+    } catch (_) {}
+    if (!keepSignedInState) {
+      await _fcm.clearAccountRegistrationState();
+    }
+  }
+
+  Future<bool> requestNotificationPermission() async {
+    if (!isCloudUser) {
+      return _fcm.syncForAuthenticatedUser(
+        userId: 'local',
+        pushEnabled: true,
+        requestPermissionIfNeeded: true,
+        registerOnBackend: ({
+          required String token,
+          required String platform,
+          required String deviceId,
+        }) async =>
+            false,
+      );
+    }
+    return _syncFcmForCurrentSession(requestPermissionIfNeeded: true);
+  }
+
+  Future<bool> openAppNotificationSettings() =>
+      _fcm.openSystemNotificationSettings();
+
+  Future<void> loadNotificationStatus() async {
+    if (!isCloudUser || !_isOnline) return;
+    final statusMap = await _api.fetchNotificationStatus();
+    if (statusMap == null) return;
+    final firebaseMap = statusMap['firebase'] is Map
+        ? Map<String, dynamic>.from(statusMap['firebase'] as Map)
+        : null;
+    if (firebaseMap != null) {
+      _backendFcmConfigured = firebaseMap['configured'] == true;
+    }
+    if (statusMap['registeredDevicesCount'] is num) {
+      _registeredDevicesCount =
+          (statusMap['registeredDevicesCount'] as num).toInt();
+    }
+    notifyListeners();
+  }
+
+  Future<({bool success, String message})> sendTestPushNotification() async {
+    if (!isCloudUser) {
+      return (
+        success: false,
+        message: 'Sign in with a Cloud account to test push notifications.'
+      );
+    }
+    if (!_isOnline) {
+      return (
+        success: false,
+        message: 'Connect to the internet before sending a test push.'
+      );
+    }
+    try {
+      final res = await _api.sendTestPushNotification();
+      return (
+        success: res['success'] == true,
+        message:
+            (res['message'] ?? 'Unable to send test notification.').toString(),
+      );
+    } catch (e) {
+      return (
+        success: false,
+        message: e.toString().replaceFirst('Exception: ', ''),
+      );
+    }
+  }
+
+  void _ensureCardioTicker() {
+    _cardioTicker?.cancel();
+    if (!_cardioRunning) return;
+    _cardioTicker = Timer.periodic(const Duration(seconds: 1), (_) {
+      notifyListeners();
+    });
+  }
+
+  Future<void> _persistActiveCardioSession() async {
+    if (!_cardioHasActiveSession) {
+      await _db.setKV('active_cardio_timer', '');
+      return;
+    }
+    final payload = {
+      'activityType': _cardioActivityType,
+      'intensity': _cardioIntensity,
+      'trackGps': _cardioTrackGps,
+      'isRunning': _cardioRunning,
+      'runStartMs': _cardioRunStartMs,
+      'accumulatedMs': _cardioAccumulatedMs,
+      'distanceMeters': _gps.totalDistanceMeters,
+      'routePoints': _gps.routePoints.map((p) => p.toJson()).toList(),
+    };
+    await _db.setKV('active_cardio_timer', jsonEncode(payload));
+  }
+
+  Future<void> _restoreActiveCardioSession() async {
+    final raw = await _db.getKV('active_cardio_timer');
+    if (raw == null || raw.trim().isEmpty) return;
+    try {
+      final map = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      _cardioActivityType = (map['activityType'] ?? 'Running').toString();
+      _cardioIntensity = (map['intensity'] ?? 'Moderate').toString();
+      _cardioTrackGps = map['trackGps'] == true;
+      _cardioAccumulatedMs = (map['accumulatedMs'] as num?)?.toInt() ?? 0;
+      _cardioRunStartMs = (map['runStartMs'] as num?)?.toInt() ?? 0;
+      _cardioRunning = map['isRunning'] == true;
+      final distMeters = (map['distanceMeters'] as num?)?.toDouble() ?? 0.0;
+      final pts = (map['routePoints'] as List? ?? const [])
+          .whereType<Map>()
+          .map((e) => CardioRoutePoint.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+      if (distMeters > 0 || pts.isNotEmpty) {
+        _gps.restorePersistedRoute(distanceMeters: distMeters, points: pts);
+      }
+      _cardioHasActiveSession = _cardioRunning ||
+          _cardioAccumulatedMs > 0 ||
+          _gps.totalDistanceMeters > 0;
+      if (_cardioRunning) {
+        _ensureCardioTicker();
+        if (_cardioTrackGps) {
+          unawaited(_gps.startTracking(resetExisting: false));
+        }
+      }
+    } catch (_) {
+      await _db.setKV('active_cardio_timer', '');
+    }
+  }
+
+  void setCardioActivityAndIntensity(
+      {String? activityType, String? intensity}) {
+    if (activityType != null && activityType.isNotEmpty) {
+      _cardioActivityType = activityType;
+    }
+    if (intensity != null && intensity.isNotEmpty) {
+      _cardioIntensity = intensity;
+    }
+    if (_cardioHasActiveSession) {
+      unawaited(_persistActiveCardioSession());
+    }
+    notifyListeners();
+  }
+
+  Future<bool> setCardioTrackGps(bool enabled) async {
+    if (!enabled) {
+      _cardioTrackGps = false;
+      if (_gps.isStreaming) {
+        await _gps.pauseTracking();
+      }
+      await _persistActiveCardioSession();
+      notifyListeners();
+      return true;
+    }
+    final ok = await _gps.checkAvailabilityAndPermission(requestIfNeeded: true);
+    if (!ok) {
+      _cardioTrackGps = false;
+      notifyListeners();
+      return false;
+    }
+    _cardioTrackGps = true;
+    if (_cardioRunning) {
+      await _gps.startTracking(resetExisting: false);
+    }
+    await _persistActiveCardioSession();
+    notifyListeners();
+    return true;
+  }
+
+  Future<void> openGpsLocationSettings() async {
+    await _gps.openDeviceLocationSettings();
+  }
+
+  Future<void> openGpsPermissionSettings() async {
+    await _gps.openAppPermissionSettings();
+  }
+
+  Future<void> toggleCardioTimer() async {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    if (_cardioRunning) {
+      if (_cardioRunStartMs > 0) {
+        _cardioAccumulatedMs += (nowMs - _cardioRunStartMs).clamp(0, 86400000);
+      }
+      _cardioRunStartMs = 0;
+      _cardioRunning = false;
+      _cardioTicker?.cancel();
+      await _gps.pauseTracking();
+      await _persistActiveCardioSession();
+      notifyListeners();
+      return;
+    }
+
+    _cardioHasActiveSession = true;
+    _cardioRunning = true;
+    _cardioRunStartMs = nowMs;
+    _ensureCardioTicker();
+    if (_cardioTrackGps) {
+      final ok = await _gps.startTracking(resetExisting: false);
+      if (!ok) {
+        _cardioTrackGps = false;
+      }
+    }
+    await _persistActiveCardioSession();
+    notifyListeners();
+  }
+
+  Future<void> resetCardioTimer() async {
+    _cardioTicker?.cancel();
+    _cardioRunning = false;
+    _cardioHasActiveSession = false;
+    _cardioRunStartMs = 0;
+    _cardioAccumulatedMs = 0;
+    await _gps.stopAndReset();
+    await _db.setKV('active_cardio_timer', '');
+    notifyListeners();
+  }
+
+  double estimateDistanceKmForSteps(int steps) {
+    final heightCm = _currentUser?.heightCm ?? 172.0;
+    final strideMeters = (heightCm * 0.415 / 100).clamp(0.55, 0.95);
+    return double.parse(((steps * strideMeters) / 1000).toStringAsFixed(2));
+  }
+
+  int estimateCaloriesForSteps(int steps) {
+    final weightKg = _currentUser?.currentWeightKg ?? 72.0;
+    // Honest step-based kcal estimate (~0.04 kcal * (weight/70) per step)
+    return ((steps * 0.04) * (weightKg / 70.0)).round();
+  }
+
+  Future<void> _handleSensorStepsUpdate(
+      String dateKey, int measuredSteps) async {
+    final existing = _dailySteps.firstWhere(
+      (r) => r.dateKey == dateKey,
+      orElse: () => DailyStepRecord(
+        dateKey: dateKey,
+        goalSteps: _dailyStepGoal,
+        updatedAt: DateTime.now(),
+      ),
+    );
+    final total = measuredSteps + existing.manualSteps;
+    final updated = existing.copyWith(
+      measuredSteps: measuredSteps,
+      goalSteps: _dailyStepGoal,
+      distanceKm: estimateDistanceKmForSteps(total),
+      caloriesBurned: estimateCaloriesForSteps(total),
+      activeMinutes: (total / 105).round(),
+      source: existing.manualSteps > 0 ? 'hybrid' : 'device_sensor',
+      synced: false,
+      updatedAt: DateTime.now(),
+    );
+    await _db.upsertDailyStep(updated);
+    _dailySteps = await _db.getDailySteps(limit: 30);
+    notifyListeners();
+    if (isCloudUser && _isOnline) {
+      final res = await _api.upsertDailySteps(updated.toJson());
+      if (res != null) {
+        await _db.upsertDailyStep(updated.copyWith(synced: true));
+        _dailySteps = await _db.getDailySteps(limit: 30);
+        notifyListeners();
+      } else {
+        await _db.enqueueSync('cardio_steps', dateKey, updated.toJson());
+        _pendingSyncCount = await _db.getSyncQueueCount();
+        notifyListeners();
+      }
+    } else if (isCloudUser) {
+      await _db.enqueueSync('cardio_steps', dateKey, updated.toJson());
+      _pendingSyncCount = await _db.getSyncQueueCount();
+      notifyListeners();
+    }
+  }
+
+  Future<bool> requestStepSensorPermission() async {
+    final ok = await _steps.requestPermissionAndStart();
+    notifyListeners();
+    return ok;
+  }
+
+  Future<void> openStepSensorSettings() async {
+    await _steps.openSystemSettings();
+  }
+
+  Future<void> setDailyStepGoal(int goal) async {
+    final clamped = goal.clamp(1000, 100000);
+    _dailyStepGoal = clamped;
+    await _db.setKV('daily_step_goal', clamped.toString());
+    final current = todayStepRecord.copyWith(
+        goalSteps: clamped, updatedAt: DateTime.now(), synced: false);
+    await _db.upsertDailyStep(current);
+    _dailySteps = await _db.getDailySteps(limit: 30);
+    notifyListeners();
+    if (isCloudUser && _isOnline) {
+      final res = await _api.upsertDailySteps(current.toJson());
+      if (res != null) {
+        await _db.upsertDailyStep(current.copyWith(synced: true));
+        _dailySteps = await _db.getDailySteps(limit: 30);
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> addManualSteps(int deltaSteps) async {
+    if (deltaSteps == 0) return;
+    final todayKey = _dateKeyFor(DateTime.now());
+    final current = todayStepRecord;
+    final nextManual = (current.manualSteps + deltaSteps).clamp(0, 250000);
+    final total = current.measuredSteps + nextManual;
+    final updated = current.copyWith(
+      manualSteps: nextManual,
+      goalSteps: _dailyStepGoal,
+      distanceKm: estimateDistanceKmForSteps(total),
+      caloriesBurned: estimateCaloriesForSteps(total),
+      activeMinutes: (total / 105).round(),
+      source: current.measuredSteps > 0 ? 'hybrid' : 'manual',
+      synced: false,
+      updatedAt: DateTime.now(),
+    );
+    await _db.upsertDailyStep(updated);
+    _dailySteps = await _db.getDailySteps(limit: 30);
+    notifyListeners();
+    if (isCloudUser && _isOnline) {
+      final res = await _api.upsertDailySteps(updated.toJson());
+      if (res != null) {
+        await _db.upsertDailyStep(updated.copyWith(synced: true));
+        _dailySteps = await _db.getDailySteps(limit: 30);
+        notifyListeners();
+      }
+    } else if (isCloudUser) {
+      await _db.enqueueSync('cardio_steps', todayKey, updated.toJson());
+      _pendingSyncCount = await _db.getSyncQueueCount();
+      notifyListeners();
+    }
+  }
+
+  Future<void> logCardioSession(CardioSessionRecord session) async {
+    var rec = session;
+    await _db.upsertCardioSession(rec);
+    _cardioSessions = await _db.getCardioSessions(limit: 100);
+    notifyListeners();
+
+    if (isCloudUser && _isOnline) {
+      final res = await _api.createCardioSession(rec.toJson());
+      if (res != null && res['session'] is Map) {
+        rec = CardioSessionRecord.fromJson(
+          Map<String, dynamic>.from(res['session'] as Map),
+        ).copyWith(synced: true);
+        await _db.upsertCardioSession(rec);
+      } else {
+        await _db.enqueueSync('cardio_session', rec.localId, rec.toJson());
+      }
+    } else if (isCloudUser) {
+      await _db.enqueueSync('cardio_session', rec.localId, rec.toJson());
+    }
+    _cardioSessions = await _db.getCardioSessions(limit: 100);
+    _pendingSyncCount = await _db.getSyncQueueCount();
+    notifyListeners();
+  }
+
+  Future<void> deleteCardioSession(CardioSessionRecord session) async {
+    await _db.deleteCardioSession(session.localId);
+    _cardioSessions = await _db.getCardioSessions(limit: 100);
+    notifyListeners();
+    if (isCloudUser && _isOnline && session.remoteId != null) {
+      unawaited(_api.deleteCardioSession(session.remoteId!));
+    }
+  }
+
+  Future<void> loadCardioSummary() async {
+    if (!isCloudUser || !_isOnline) return;
+    final res = await _api.fetchCardioSummary(days: 14);
+    if (res == null) return;
+    final stepsRaw = (res['dailySteps'] as List?) ?? const [];
+    for (final raw in stepsRaw) {
+      final item =
+          DailyStepRecord.fromJson(Map<String, dynamic>.from(raw as Map));
+      if (item.dateKey.isNotEmpty) {
+        DailyStepRecord? existing;
+        for (final d in _dailySteps) {
+          if (d.dateKey == item.dateKey) {
+            existing = d;
+            break;
+          }
+        }
+        if (existing != null && existing.totalSteps > item.totalSteps) {
+          continue;
+        }
+        await _db.upsertDailyStep(item.copyWith(synced: true));
+      }
+    }
+    final sessionsRaw = (res['sessions'] as List?) ?? const [];
+    for (final raw in sessionsRaw) {
+      final sess =
+          CardioSessionRecord.fromJson(Map<String, dynamic>.from(raw as Map));
+      await _db.upsertCardioSession(sess.copyWith(synced: true));
+    }
+    _dailySteps = await _db.getDailySteps(limit: 30);
+    _cardioSessions = await _db.getCardioSessions(limit: 100);
+    notifyListeners();
+  }
+
+  // ---- REAL-TIME CHAT & COMMUNITY ----
+  Future<void> _markRoomRead(String room) async {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    _chatLastReadMs[room] = nowMs;
+    _chatUnreadByRoom[room] = 0;
+    await _db.setKV('chat_last_read_$room', nowMs.toString());
+  }
+
+  Future<void> setConversationOpen(String? room) async {
+    _openConversationRoom = room;
+    if (room != null) {
+      await _markRoomRead(room);
+      notifyListeners();
+    }
+  }
+
+  Future<void> loadChatRooms() async {
+    if (!isCloudUser || !_isOnline) return;
+    try {
+      final res = await _api.fetchChatRooms();
+      final rawRooms = (res['rooms'] as List?) ?? const [];
+      if (rawRooms.isNotEmpty) {
+        _chatRooms = rawRooms
+            .map((e) =>
+                ChatRoomInfo.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList();
+      }
+      if (res['onlineCount'] is num) {
+        _onlineAthletes = (res['onlineCount'] as num).toInt();
+      }
+      for (final roomInfo in _chatRooms) {
+        if (!_chatByRoom.containsKey(roomInfo.id)) {
+          _chatByRoom[roomInfo.id] = await _db.getChatMessages(roomInfo.id);
+        }
+        if (_socket.isConnected) {
+          _socket.joinRoom(roomInfo.id);
+        }
+      }
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> switchChatRoom(String room) async {
+    _activeChatRoom = room;
+    _socket.joinRoom(room);
+    await _markRoomRead(room);
     _chatByRoom[room] = await _db.getChatMessages(room);
     notifyListeners();
     if (isCloudUser && _isOnline) {
@@ -1494,15 +2488,82 @@ class AppState extends ChangeNotifier {
 
   Future<void> loadChatRoomMessages(String room) async {
     if (!isCloudUser || !_isOnline) return;
+    _chatLoadingByRoom[room] = true;
+    _chatErrorByRoom[room] = null;
+    notifyListeners();
     try {
-      final list = await _api.fetchChatMessages(room);
-      final parsed = list.map((e) => ChatMessageRecord.fromJson(Map<String, dynamic>.from(e as Map))).toList();
-      for (final m in parsed) {
-        await _db.upsertChatMessage(m);
+      final page = await _api.fetchChatMessagesPage(room, limit: 50);
+      final list = (page['messages'] as List?) ?? const [];
+      _chatHasMoreByRoom[room] = page['hasMore'] == true;
+      for (final raw in list) {
+        final m =
+            ChatMessageRecord.fromJson(Map<String, dynamic>.from(raw as Map))
+                .copyWith(
+                    pending: false,
+                    sendStatus: ChatSendStatus.sent,
+                    clearError: true);
+        if (m.message.isNotEmpty) {
+          await _db.upsertChatMessage(m);
+        }
       }
       _chatByRoom[room] = await _db.getChatMessages(room);
+      if (_openConversationRoom != room) {
+        final lastRead = _chatLastReadMs[room] ?? 0;
+        if (lastRead > 0) {
+          final uid = _currentUser?.id;
+          _chatUnreadByRoom[room] = (_chatByRoom[room] ?? const [])
+              .where((m) =>
+                  m.createdAt.millisecondsSinceEpoch > lastRead &&
+                  m.senderId != uid)
+              .length;
+        }
+      }
+    } catch (e) {
+      _chatErrorByRoom[room] = e.toString().replaceFirst('Exception: ', '');
+    } finally {
+      _chatLoadingByRoom[room] = false;
       notifyListeners();
-    } catch (_) {}
+    }
+  }
+
+  Future<void> loadOlderChatMessages(String room) async {
+    if (!isCloudUser || !_isOnline) return;
+    if (_chatLoadingMoreByRoom[room] == true) return;
+    final current = _chatByRoom[room] ?? const <ChatMessageRecord>[];
+    if (current.isEmpty) return;
+
+    final oldest = current.first;
+    final cursor = oldest.remoteId?.isNotEmpty == true
+        ? oldest.remoteId!
+        : oldest.createdAt.toIso8601String();
+
+    _chatLoadingMoreByRoom[room] = true;
+    _chatErrorByRoom[room] = null;
+    notifyListeners();
+    try {
+      final page =
+          await _api.fetchChatMessagesPage(room, before: cursor, limit: 50);
+      final list = (page['messages'] as List?) ?? const [];
+      _chatHasMoreByRoom[room] = page['hasMore'] == true;
+      for (final raw in list) {
+        final m =
+            ChatMessageRecord.fromJson(Map<String, dynamic>.from(raw as Map))
+                .copyWith(
+                    pending: false,
+                    sendStatus: ChatSendStatus.sent,
+                    clearError: true);
+        if (m.message.isNotEmpty) {
+          await _db.upsertChatMessage(m);
+        }
+      }
+      _chatByRoom[room] = await _db.getChatMessages(room,
+          limit: current.length + list.length + 20);
+    } catch (e) {
+      _chatErrorByRoom[room] = e.toString().replaceFirst('Exception: ', '');
+    } finally {
+      _chatLoadingMoreByRoom[room] = false;
+      notifyListeners();
+    }
   }
 
   void emitTyping(String room, bool isTyping) {
@@ -1510,12 +2571,27 @@ class AppState extends ChangeNotifier {
     _socket.sendTyping(room, _currentUser!.name, isTyping);
   }
 
-  Future<void> sendChatMessage(String room, String text, {String type = 'text'}) async {
+  Future<bool> sendChatMessage(String room, String text,
+      {String type = 'text'}) async {
     final trimmed = text.trim();
-    if (trimmed.isEmpty) return;
+    if (trimmed.isEmpty) return false;
+    if (containsObjectionableUgc(trimmed)) {
+      throw Exception(
+          'Message violates GRIND-X Community Guidelines. Harassment, hate speech, and threats are prohibited.');
+    }
+
+    final now = DateTime.now();
+    final dedupKey = '$room|$type|$trimmed';
+    if (_lastChatSubmitKey == dedupKey &&
+        _lastChatSubmitAt != null &&
+        now.difference(_lastChatSubmitAt!).inMilliseconds < 900) {
+      return false;
+    }
+    _lastChatSubmitKey = dedupKey;
+    _lastChatSubmitAt = now;
 
     final user = _currentUser ?? UserProfile.offlineGuest();
-    final clientId = 'msg-${DateTime.now().millisecondsSinceEpoch}-${user.id}';
+    final clientId = 'msg-${now.millisecondsSinceEpoch}-${user.id}';
     final localMsg = ChatMessageRecord(
       localId: clientId,
       room: room,
@@ -1523,8 +2599,14 @@ class AppState extends ChangeNotifier {
       senderName: user.name,
       message: trimmed,
       messageType: type,
-      createdAt: DateTime.now(),
-      pending: !isCloudUser || !_isOnline,
+      createdAt: now,
+      pending: true,
+      sendStatus: isCloudUser && _isOnline
+          ? ChatSendStatus.sending
+          : ChatSendStatus.failed,
+      errorMessage: !isCloudUser
+          ? 'Sign in with a cloud account to sync chat globally.'
+          : (!_isOnline ? 'Offline: tap retry when back online.' : null),
     );
 
     await _db.upsertChatMessage(localMsg);
@@ -1533,50 +2615,129 @@ class AppState extends ChangeNotifier {
     _chatByRoom[room] = current;
     notifyListeners();
 
-    if (isCloudUser && _isOnline) {
-      if (_socket.isConnected) {
-        _socket.sendChatMessage(
-          room: room,
-          message: trimmed,
-          senderName: user.name,
-          clientMessageId: clientId,
-          messageType: type,
-          onAck: (ok) async {
-            if (!ok) {
-              try {
-                await _api.sendChatMessageRest(localMsg.toJson());
-              } catch (_) {
-                await _db.enqueueSync('chat', clientId, localMsg.toJson());
-                _pendingSyncCount = await _db.getSyncQueueCount();
-                notifyListeners();
-              }
-            }
-          },
-        );
-      } else {
-        try {
-          final res = await _api.sendChatMessageRest(localMsg.toJson());
-          final saved = ChatMessageRecord.fromJson(Map<String, dynamic>.from((res['data'] as Map?) ?? {}));
-          await _db.upsertChatMessage(saved);
-          _chatByRoom[room] = await _db.getChatMessages(room);
-          notifyListeners();
-        } catch (_) {
-          await _db.enqueueSync('chat', clientId, localMsg.toJson());
-          _pendingSyncCount = await _db.getSyncQueueCount();
-          notifyListeners();
-        }
-      }
-    } else if (isCloudUser) {
-      await _db.enqueueSync('chat', clientId, localMsg.toJson());
-      _pendingSyncCount = await _db.getSyncQueueCount();
-      notifyListeners();
+    return _deliverChatMessage(localMsg);
+  }
+
+  Future<bool> retryChatMessage(ChatMessageRecord failedMsg) async {
+    final updated = failedMsg.copyWith(
+      pending: true,
+      sendStatus: ChatSendStatus.sending,
+      clearError: true,
+    );
+    await _db.upsertChatMessage(updated);
+    final list =
+        List<ChatMessageRecord>.from(_chatByRoom[updated.room] ?? const []);
+    final idx = list.indexWhere((m) => m.localId == updated.localId);
+    if (idx >= 0) list[idx] = updated;
+    _chatByRoom[updated.room] = list;
+    notifyListeners();
+    return _deliverChatMessage(updated);
+  }
+
+  Future<bool> _deliverChatMessage(ChatMessageRecord msg) async {
+    if (!isCloudUser) {
+      final blocked = msg.copyWith(
+        pending: true,
+        sendStatus: ChatSendStatus.failed,
+        errorMessage: 'Cloud sign-in required to deliver messages.',
+      );
+      await _updateLocalChatMessage(blocked);
+      return false;
     }
+
+    if (!_isOnline) {
+      await _db.enqueueSync('chat', msg.localId, msg.toJson());
+      _pendingSyncCount = await _db.getSyncQueueCount();
+      final queued = msg.copyWith(
+        pending: true,
+        sendStatus: ChatSendStatus.failed,
+        errorMessage: 'Offline — queued for sync (or tap to retry).',
+      );
+      await _updateLocalChatMessage(queued);
+      return false;
+    }
+
+    if (_socket.isConnected) {
+      final completer = Completer<bool>();
+      _socket.sendChatMessage(
+        room: msg.room,
+        message: msg.message,
+        senderName: msg.senderName,
+        clientMessageId: msg.localId,
+        messageType: msg.messageType,
+        onAck: (ok) async {
+          if (ok) {
+            final sent = msg.copyWith(
+              pending: false,
+              sendStatus: ChatSendStatus.sent,
+              clearError: true,
+            );
+            await _updateLocalChatMessage(sent);
+            if (!completer.isCompleted) completer.complete(true);
+          } else {
+            final restOk = await _sendChatViaRestFallback(msg);
+            if (!completer.isCompleted) completer.complete(restOk);
+          }
+        },
+      );
+      return completer.future.timeout(
+        const Duration(seconds: 6),
+        onTimeout: () => _sendChatViaRestFallback(msg),
+      );
+    }
+
+    return _sendChatViaRestFallback(msg);
+  }
+
+  Future<bool> _sendChatViaRestFallback(ChatMessageRecord msg) async {
+    try {
+      final res = await _api.sendChatMessageRest(msg.toJson());
+      final dataMap = (res['data'] as Map?) ?? {};
+      final saved =
+          ChatMessageRecord.fromJson(Map<String, dynamic>.from(dataMap))
+              .copyWith(
+        pending: false,
+        sendStatus: ChatSendStatus.sent,
+        clearError: true,
+      );
+      await _updateLocalChatMessage(saved);
+      return true;
+    } catch (e) {
+      final failed = msg.copyWith(
+        pending: true,
+        sendStatus: ChatSendStatus.failed,
+        errorMessage: e.toString().replaceFirst('Exception: ', ''),
+      );
+      await _updateLocalChatMessage(failed);
+      return false;
+    }
+  }
+
+  Future<void> _updateLocalChatMessage(ChatMessageRecord updated) async {
+    await _db.upsertChatMessage(updated);
+    final list =
+        List<ChatMessageRecord>.from(_chatByRoom[updated.room] ?? const []);
+    final idx = list.indexWhere(
+      (m) =>
+          m.localId == updated.localId ||
+          (updated.remoteId != null && m.remoteId == updated.remoteId),
+    );
+    if (idx >= 0) {
+      list[idx] = updated;
+    } else {
+      list.add(updated);
+    }
+    _chatByRoom[updated.room] = list;
+    notifyListeners();
   }
 
   Future<void> deleteOwnChatMessage(ChatMessageRecord msg) async {
     await _db.deleteChatMessage(msg.localId);
-    final list = List<ChatMessageRecord>.from(_chatByRoom[msg.room] ?? const []);
-    list.removeWhere((m) => m.localId == msg.localId || (msg.remoteId != null && m.remoteId == msg.remoteId));
+    final list =
+        List<ChatMessageRecord>.from(_chatByRoom[msg.room] ?? const []);
+    list.removeWhere((m) =>
+        m.localId == msg.localId ||
+        (msg.remoteId != null && m.remoteId == msg.remoteId));
     _chatByRoom[msg.room] = list;
     notifyListeners();
     if (isCloudUser && _isOnline && msg.remoteId != null) {
@@ -1586,23 +2747,41 @@ class AppState extends ChangeNotifier {
 
   Future<void> loadCommunityPosts() async {
     _communityPosts = await _db.getCommunityPosts();
+    _communityError = null;
+    if (isCloudUser && _isOnline && _communityPosts.isEmpty) {
+      _communityLoading = true;
+    }
     notifyListeners();
-    if (!isCloudUser || !_isOnline) return;
+    if (!isCloudUser || !_isOnline) {
+      _communityLoading = false;
+      return;
+    }
     try {
       final list = await _api.fetchPosts();
       final uid = _currentUser?.id;
       for (final raw in list) {
-        final p = CommunityPostRecord.fromJson(Map<String, dynamic>.from(raw as Map), currentUserId: uid);
+        final p = CommunityPostRecord.fromJson(
+            Map<String, dynamic>.from(raw as Map),
+            currentUserId: uid);
         await _db.upsertCommunityPost(p);
       }
       _communityPosts = await _db.getCommunityPosts();
+      _communityError = null;
+    } catch (e) {
+      _communityError = e.toString().replaceFirst('Exception: ', '');
+    } finally {
+      _communityLoading = false;
       notifyListeners();
-    } catch (_) {}
+    }
   }
 
   Future<void> createCommunityPost(String content, String category) async {
     final trimmed = content.trim();
     if (trimmed.isEmpty) return;
+    if (containsObjectionableUgc(trimmed)) {
+      throw Exception(
+          'Post violates GRIND-X Community Guidelines. Harassment, hate speech, and threats are prohibited.');
+    }
     final user = _currentUser ?? UserProfile.offlineGuest();
     final localId = 'post-${DateTime.now().millisecondsSinceEpoch}';
     final localPost = CommunityPostRecord(
@@ -1624,10 +2803,12 @@ class AppState extends ChangeNotifier {
         await _api.createPost(trimmed, category);
         await loadCommunityPosts();
       } catch (_) {
-        await _db.enqueueSync('post', localId, {'content': trimmed, 'category': category});
+        await _db.enqueueSync(
+            'post', localId, {'content': trimmed, 'category': category});
       }
     } else if (isCloudUser) {
-      await _db.enqueueSync('post', localId, {'content': trimmed, 'category': category});
+      await _db.enqueueSync(
+          'post', localId, {'content': trimmed, 'category': category});
     }
     _pendingSyncCount = await _db.getSyncQueueCount();
     notifyListeners();
@@ -1653,7 +2834,8 @@ class AppState extends ChangeNotifier {
       for (final item in queue) {
         final rowId = item['id'] as int;
         final type = item['entity_type'] as String;
-        final payload = Map<String, dynamic>.from(jsonDecode(item['payload_json'] as String) as Map);
+        final payload = Map<String, dynamic>.from(
+            jsonDecode(item['payload_json'] as String) as Map);
         try {
           switch (type) {
             case 'workout':
@@ -1674,17 +2856,47 @@ class AppState extends ChangeNotifier {
             case 'body_metric':
               await _api.createBodyMetric(payload);
               break;
+            case 'cardio_steps':
+              final stepsRes = await _api.upsertDailySteps(payload);
+              if (stepsRes == null) {
+                throw Exception('Cardio step sync failed');
+              }
+              break;
+            case 'cardio_session':
+              final cardioRes = await _api.createCardioSession(payload);
+              if (cardioRes == null) {
+                throw Exception('Cardio session sync failed');
+              }
+              break;
             case 'chat':
-              await _api.sendChatMessageRest(payload);
+              final res = await _api.sendChatMessageRest(payload);
+              final dataMap = (res['data'] as Map?) ?? {};
+              if (dataMap.isNotEmpty) {
+                final saved = ChatMessageRecord.fromJson(
+                        Map<String, dynamic>.from(dataMap))
+                    .copyWith(
+                  pending: false,
+                  sendStatus: ChatSendStatus.sent,
+                  clearError: true,
+                );
+                await _db.upsertChatMessage(saved);
+              }
               break;
             case 'post':
-              await _api.createPost((payload['content'] ?? '').toString(), (payload['category'] ?? 'General').toString());
+              await _api.createPost((payload['content'] ?? '').toString(),
+                  (payload['category'] ?? 'General').toString());
               break;
             case 'onboarding':
               await _api.submitOnboarding(payload);
               break;
             case 'profile':
               await _api.updateProfile(payload);
+              break;
+            case 'profile_picture':
+              final img = (payload['profileImage'] ?? '').toString();
+              if (img.isNotEmpty) {
+                await _api.updateProfilePicture(img);
+              }
               break;
             case 'streak_checkin':
               await _api.checkInStreak();
@@ -1695,6 +2907,21 @@ class AppState extends ChangeNotifier {
                 (payload['rating'] as num?)?.toInt() ?? 5,
                 (payload['comment'] ?? '').toString(),
               );
+              break;
+            case 'fcm_register':
+              final tok = (payload['token'] ?? '').toString();
+              if (tok.isNotEmpty && _settings.pushNotifications) {
+                final ok = await _api.registerFcmToken(
+                  token: tok,
+                  platform: (payload['platform'] ?? 'unknown').toString(),
+                  deviceId: payload['deviceId']?.toString(),
+                  deviceName: payload['deviceName']?.toString(),
+                  appVersion: payload['appVersion']?.toString(),
+                );
+                if (!ok) {
+                  throw Exception('FCM token sync deferred');
+                }
+              }
               break;
           }
           await _db.removeSyncItem(rowId);
@@ -1713,21 +2940,24 @@ class AppState extends ChangeNotifier {
         final targetsMap = await _api.fetchNutritionTargets();
         if (targetsMap.isNotEmpty) {
           _nutritionTargets = NutritionTargets.fromJson(targetsMap);
-          await _db.setKV('nutrition_targets', jsonEncode(_nutritionTargets.toJson()));
+          await _db.setKV(
+              'nutrition_targets', jsonEncode(_nutritionTargets.toJson()));
         }
       } catch (_) {}
 
       try {
         final remoteWorkouts = await _api.fetchWorkouts();
         for (final raw in remoteWorkouts) {
-          await _db.upsertWorkout(WorkoutSessionRecord.fromJson(Map<String, dynamic>.from(raw as Map)));
+          await _db.upsertWorkout(WorkoutSessionRecord.fromJson(
+              Map<String, dynamic>.from(raw as Map)));
         }
       } catch (_) {}
 
       try {
         final remotePrs = await _api.fetchPRs();
         for (final raw in remotePrs) {
-          final pr = PersonalRecord.fromJson(Map<String, dynamic>.from(raw as Map));
+          final pr =
+              PersonalRecord.fromJson(Map<String, dynamic>.from(raw as Map));
           if (pr.exerciseName.isNotEmpty) await _db.upsertPR(pr);
         }
       } catch (_) {}
@@ -1735,21 +2965,24 @@ class AppState extends ChangeNotifier {
       try {
         final remotePlans = await _api.fetchPlans();
         for (final raw in remotePlans) {
-          await _db.upsertPlan(WorkoutPlanRecord.fromJson(Map<String, dynamic>.from(raw as Map)));
+          await _db.upsertPlan(WorkoutPlanRecord.fromJson(
+              Map<String, dynamic>.from(raw as Map)));
         }
       } catch (_) {}
 
       try {
         final remoteMeals = await _api.fetchMeals();
         for (final raw in remoteMeals) {
-          await _db.upsertMeal(MealLogRecord.fromJson(Map<String, dynamic>.from(raw as Map)));
+          await _db.upsertMeal(
+              MealLogRecord.fromJson(Map<String, dynamic>.from(raw as Map)));
         }
       } catch (_) {}
 
       try {
         final remoteMetrics = await _api.fetchBodyMetrics();
         for (final raw in remoteMetrics) {
-          await _db.upsertBodyMetric(BodyMetricRecord.fromJson(Map<String, dynamic>.from(raw as Map)));
+          await _db.upsertBodyMetric(
+              BodyMetricRecord.fromJson(Map<String, dynamic>.from(raw as Map)));
         }
       } catch (_) {}
 
@@ -1757,16 +2990,27 @@ class AppState extends ChangeNotifier {
         final remoteFavSplits = await _api.fetchFavoriteSplits();
         if (remoteFavSplits.isNotEmpty) {
           _favoriteSplitIds.addAll(remoteFavSplits);
-          await _db.setKV('favorite_split_ids', jsonEncode(_favoriteSplitIds.toList()));
+          await _db.setKV(
+              'favorite_split_ids', jsonEncode(_favoriteSplitIds.toList()));
         }
       } catch (_) {}
 
+      await loadCardioSummary();
+      await loadChatRooms();
       await loadChatRoomMessages(_activeChatRoom);
+      try {
+        final remoteBlocked = await _api.fetchBlockedUsers();
+        _blockedUserIds = remoteBlocked.toSet();
+        await _db.setKV(
+            'blocked_user_ids', jsonEncode(_blockedUserIds.toList()));
+      } catch (_) {}
       await loadCommunityPosts();
       await loadAchievements();
       await loadIntelligence();
+      await loadNotificationStatus();
       await _loadFromLocalDb();
       _recomputeOfflineDerivedInsights();
+      unawaited(_syncFcmForCurrentSession(requestPermissionIfNeeded: false));
     } finally {
       _isSyncing = false;
       _pendingSyncCount = await _db.getSyncQueueCount();
@@ -1775,6 +3019,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> clearLocalCache() async {
+    await resetCardioTimer();
     await _db.clearAllUserData();
     await _loadFromLocalDb();
     await _seedStarterPlansIfEmpty();
@@ -1782,10 +3027,110 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Blocks a user immediately in local state/SQLite and syncs when online.
+  Future<void> blockUser(String userId) async {
+    final trimmed = userId.trim();
+    if (trimmed.isEmpty || trimmed == _currentUser?.id) return;
+    _blockedUserIds = {..._blockedUserIds, trimmed};
+    await _db.setKV('blocked_user_ids', jsonEncode(_blockedUserIds.toList()));
+    notifyListeners();
+
+    if (isCloudUser && _isOnline) {
+      try {
+        final serverList = await _api.blockUser(trimmed);
+        _blockedUserIds = serverList.toSet();
+        await _db.setKV(
+            'blocked_user_ids', jsonEncode(_blockedUserIds.toList()));
+        notifyListeners();
+      } catch (_) {}
+    }
+  }
+
+  Future<void> unblockUser(String userId) async {
+    final trimmed = userId.trim();
+    if (trimmed.isEmpty) return;
+    _blockedUserIds = Set<String>.from(_blockedUserIds)..remove(trimmed);
+    await _db.setKV('blocked_user_ids', jsonEncode(_blockedUserIds.toList()));
+    notifyListeners();
+
+    if (isCloudUser && _isOnline) {
+      try {
+        final serverList = await _api.unblockUser(trimmed);
+        _blockedUserIds = serverList.toSet();
+        await _db.setKV(
+            'blocked_user_ids', jsonEncode(_blockedUserIds.toList()));
+        notifyListeners();
+      } catch (_) {}
+    }
+  }
+
+  Future<void> reportCommunityContent({
+    required String targetType,
+    required String targetId,
+    String? targetUserId,
+    required String reason,
+    String details = '',
+  }) async {
+    if (isCloudUser && _isOnline) {
+      await _api.reportModerationContent(
+        targetType: targetType,
+        targetId: targetId,
+        targetUserId: targetUserId,
+        reason: reason,
+        details: details,
+      );
+    }
+  }
+
+  /// Permanently deletes the authenticated Cloud account and wipes all device data.
+  Future<void> deleteCloudAccount(String password) async {
+    if (!isCloudUser) {
+      await deleteLocalGuestData();
+      return;
+    }
+    if (!_isOnline) {
+      throw Exception(
+          'Internet connection is required to delete your cloud account.');
+    }
+    await _api.deleteAccount(password);
+    try {
+      await _unregisterFcmTokenBeforeAuthClear();
+    } catch (_) {}
+    await _wipeAllLocalAccountState();
+  }
+
+  /// Wipes local guest profile and all offline SQLite/SharedPreferences records.
+  Future<void> deleteLocalGuestData() async {
+    await _wipeAllLocalAccountState();
+  }
+
+  Future<void> _wipeAllLocalAccountState() async {
+    await resetCardioTimer();
+    _socket.disconnect();
+    _token = null;
+    _currentUser = null;
+    _blockedUserIds = {};
+    _registeredDevicesCount = 0;
+    _backendFcmConfigured = null;
+    _pendingNotificationRoute = null;
+    _api.setToken(null);
+    await _db.clearAllUserData();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('auth_token');
+    await prefs.remove('auth_user');
+    await _loadFromLocalDb();
+    _recomputeOfflineDerivedInsights();
+    notifyListeners();
+  }
+
   @override
   void dispose() {
     _connSub?.cancel();
+    _cardioTicker?.cancel();
     _socket.disconnect();
+    unawaited(_steps.dispose());
+    unawaited(_gps.dispose());
+    unawaited(_fcm.dispose());
     super.dispose();
   }
 }

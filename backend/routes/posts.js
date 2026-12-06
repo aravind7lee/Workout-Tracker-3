@@ -5,6 +5,7 @@ import auth from '../middleware/auth.js';
 import upload from '../middleware/upload.js';
 import mongoose from 'mongoose';
 import { emitPublic } from '../services/realtimeGateway.js';
+import { containsObjectionableContent, getBlockedUserIds } from '../services/moderationService.js';
 
 const router = express.Router();
 
@@ -12,7 +13,11 @@ router.get('/', auth, async (req, res) => {
   try {
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
     const limit = Math.min(50, Math.max(1, Number.parseInt(req.query.limit, 10) || 15));
+    const blockedIds = await getBlockedUserIds({ viewerId: req.user._id });
     const query = { isPublic: true };
+    if (blockedIds.length > 0) {
+      query.user = { $nin: blockedIds };
+    }
     if (req.query.category) query.category = req.query.category;
     const [posts, total] = await Promise.all([
       Post.find(query).populate('user', 'name profileImage').populate('comments.user', 'name profileImage').populate('attachedWorkout', 'title date exercises durationMinutes totalVolume').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit),
@@ -26,6 +31,9 @@ router.post('/', auth, upload.single('image'), async (req, res) => {
   try {
     const content = String(req.body.content || '').trim();
     if (!content) return res.status(400).json({ success: false, message: 'Post content is required.' });
+    if (containsObjectionableContent(content)) {
+      return res.status(400).json({ success: false, message: 'Post violates GRIND-X Community Guidelines.' });
+    }
     const category = ['General', 'PRs', 'Tips', 'Motivation', 'Nutrition', 'Progress'].includes(req.body.category) ? req.body.category : 'General';
     const attachedWorkout = mongoose.Types.ObjectId.isValid(req.body.attachedWorkout) ? req.body.attachedWorkout : null;
     const attachedPR = typeof req.body.attachedPR === 'string' ? JSON.parse(req.body.attachedPR || '{}') : req.body.attachedPR;
@@ -63,6 +71,9 @@ router.post('/:id/comment', auth, async (req, res) => {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid post ID.' });
     const content = String(req.body.content || '').trim();
     if (!content) return res.status(400).json({ success: false, message: 'Comment is required.' });
+    if (containsObjectionableContent(content)) {
+      return res.status(400).json({ success: false, message: 'Comment violates GRIND-X Community Guidelines.' });
+    }
     const post = await Post.findById(req.params.id);
     if (!post) return res.status(404).json({ success: false, message: 'Post not found.' });
     post.comments.push({ user: req.user._id, content });

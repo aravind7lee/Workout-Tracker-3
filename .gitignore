@@ -2,4 +2,10 @@ node_modules/
 .env
 .env.*
 !.env.example
-*.log
+*.log
+**/google-services.json
+**/GoogleService-Info.plist
+*firebase-adminsdk*.json
+*service-account*.json
+grindx-flutter-apks/
+grindx-flutter-apks.zip

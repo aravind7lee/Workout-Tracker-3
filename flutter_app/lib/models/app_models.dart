@@ -22,6 +22,7 @@ class UserProfile {
   final double? bodyFatPercentage;
   final List<int> favoriteSplitIds;
   final DateTime? lastStreakCheckIn;
+  final DateTime? createdAt;
 
   const UserProfile({
     required this.id,
@@ -47,6 +48,7 @@ class UserProfile {
     this.bodyFatPercentage,
     this.favoriteSplitIds = const [],
     this.lastStreakCheckIn,
+    this.createdAt,
   });
 
   UserProfile copyWith({
@@ -55,6 +57,7 @@ class UserProfile {
     String? email,
     bool? isOfflineGuest,
     String? profileImage,
+    bool clearProfileImage = false,
     int? currentStreak,
     int? longestStreak,
     int? totalCheckIns,
@@ -73,13 +76,15 @@ class UserProfile {
     double? bodyFatPercentage,
     List<int>? favoriteSplitIds,
     DateTime? lastStreakCheckIn,
+    DateTime? createdAt,
   }) {
     return UserProfile(
       id: id ?? this.id,
       name: name ?? this.name,
       email: email ?? this.email,
       isOfflineGuest: isOfflineGuest ?? this.isOfflineGuest,
-      profileImage: profileImage ?? this.profileImage,
+      profileImage:
+          clearProfileImage ? null : (profileImage ?? this.profileImage),
       currentStreak: currentStreak ?? this.currentStreak,
       longestStreak: longestStreak ?? this.longestStreak,
       totalCheckIns: totalCheckIns ?? this.totalCheckIns,
@@ -98,6 +103,7 @@ class UserProfile {
       bodyFatPercentage: bodyFatPercentage ?? this.bodyFatPercentage,
       favoriteSplitIds: favoriteSplitIds ?? this.favoriteSplitIds,
       lastStreakCheckIn: lastStreakCheckIn ?? this.lastStreakCheckIn,
+      createdAt: createdAt ?? this.createdAt,
     );
   }
 
@@ -119,7 +125,10 @@ class UserProfile {
         : <String, dynamic>{};
     final favRaw = json['favoriteWorkoutSplits'] ?? json['favoriteSplitIds'];
     final favIds = favRaw is List
-        ? favRaw.map((e) => (e as num?)?.toInt() ?? int.tryParse(e.toString()) ?? 0).where((v) => v > 0).toList()
+        ? favRaw
+            .map((e) => (e as num?)?.toInt() ?? int.tryParse(e.toString()) ?? 0)
+            .where((v) => v > 0)
+            .toList()
         : <int>[];
 
     return UserProfile(
@@ -135,24 +144,36 @@ class UserProfile {
       location: (json['location'] ?? '').toString(),
       onboardingCompleted: json['onboardingCompleted'] == true,
       goal: (goalsMap['goal'] ?? json['goal'] ?? 'maintenance').toString(),
-      activityLevel: (goalsMap['activityLevel'] ?? json['activityLevel'] ?? 'moderate').toString(),
-      experienceLevel: (goalsMap['experienceLevel'] ?? json['experienceLevel'] ?? 'intermediate').toString(),
+      activityLevel:
+          (goalsMap['activityLevel'] ?? json['activityLevel'] ?? 'moderate')
+              .toString(),
+      experienceLevel: (goalsMap['experienceLevel'] ??
+              json['experienceLevel'] ??
+              'intermediate')
+          .toString(),
       trainingFrequency: (goalsMap['trainingFrequency'] as num?)?.toInt() ??
           (goalsMap['weeklyGoal'] as num?)?.toInt() ??
           (json['trainingFrequency'] as num?)?.toInt() ??
           4,
-      age: (metricsMap['age'] as num?)?.toInt() ?? (json['age'] as num?)?.toInt(),
+      age: (metricsMap['age'] as num?)?.toInt() ??
+          (json['age'] as num?)?.toInt(),
       gender: (metricsMap['gender'] ?? json['gender'] ?? 'male').toString(),
-      heightCm: (metricsMap['height'] as num?)?.toDouble() ?? (json['heightCm'] as num?)?.toDouble(),
-      currentWeightKg: (metricsMap['currentWeight'] as num?)?.toDouble() ?? (json['currentWeightKg'] as num?)?.toDouble(),
+      heightCm: (metricsMap['height'] as num?)?.toDouble() ??
+          (json['heightCm'] as num?)?.toDouble(),
+      currentWeightKg: (metricsMap['currentWeight'] as num?)?.toDouble() ??
+          (json['currentWeightKg'] as num?)?.toDouble(),
       targetWeightKg: (metricsMap['targetWeight'] as num?)?.toDouble() ??
           (goalsMap['targetWeight'] as num?)?.toDouble() ??
           (json['targetWeightKg'] as num?)?.toDouble(),
-      bodyFatPercentage: (metricsMap['bodyFatPercentage'] as num?)?.toDouble() ??
-          (json['bodyFatPercentage'] as num?)?.toDouble(),
+      bodyFatPercentage:
+          (metricsMap['bodyFatPercentage'] as num?)?.toDouble() ??
+              (json['bodyFatPercentage'] as num?)?.toDouble(),
       favoriteSplitIds: favIds,
       lastStreakCheckIn: json['lastStreakCheckIn'] != null
           ? DateTime.tryParse(json['lastStreakCheckIn'].toString())
+          : null,
+      createdAt: json['createdAt'] != null
+          ? DateTime.tryParse(json['createdAt'].toString())
           : null,
     );
   }
@@ -181,6 +202,7 @@ class UserProfile {
         'bodyFatPercentage': bodyFatPercentage,
         'favoriteSplitIds': favoriteSplitIds,
         'lastStreakCheckIn': lastStreakCheckIn?.toIso8601String(),
+        'createdAt': createdAt?.toIso8601String(),
       };
 }
 
@@ -240,16 +262,28 @@ class UserSettingsRecord {
   }
 
   factory UserSettingsRecord.fromJson(Map<String, dynamic> json) {
-    final prefs = json['preferences'] is Map ? Map<String, dynamic>.from(json['preferences'] as Map) : json;
-    final notifs = json['notifications'] is Map ? Map<String, dynamic>.from(json['notifications'] as Map) : json;
-    final privacy = json['privacy'] is Map ? Map<String, dynamic>.from(json['privacy'] as Map) : json;
-    final data = json['data'] is Map ? Map<String, dynamic>.from(json['data'] as Map) : json;
+    final prefs = json['preferences'] is Map
+        ? Map<String, dynamic>.from(json['preferences'] as Map)
+        : json;
+    final notifs = json['notifications'] is Map
+        ? Map<String, dynamic>.from(json['notifications'] as Map)
+        : json;
+    final privacy = json['privacy'] is Map
+        ? Map<String, dynamic>.from(json['privacy'] as Map)
+        : json;
+    final data = json['data'] is Map
+        ? Map<String, dynamic>.from(json['data'] as Map)
+        : json;
 
     return UserSettingsRecord(
       units: (prefs['units'] ?? json['units'] ?? 'metric').toString(),
-      timeFormat: (prefs['timeFormat'] ?? json['timeFormat'] ?? '12h').toString(),
+      timeFormat:
+          (prefs['timeFormat'] ?? json['timeFormat'] ?? '12h').toString(),
       language: (prefs['language'] ?? json['language'] ?? 'en').toString(),
-      profileVisibility: (privacy['profileVisibility'] ?? json['profileVisibility'] ?? 'public').toString(),
+      profileVisibility: (privacy['profileVisibility'] ??
+              json['profileVisibility'] ??
+              'public')
+          .toString(),
       emailNotifications: notifs['emailNotifications'] != false,
       pushNotifications: notifs['pushNotifications'] != false,
       workoutReminders: notifs['workoutReminders'] != false,
@@ -317,9 +351,13 @@ class ExerciseItem {
       difficulty: (json['difficulty'] ?? 'intermediate').toString(),
       equipment: (json['equipment'] ?? 'Bodyweight').toString(),
       videoUrl: (json['videoUrl'] ?? '').toString(),
-      formTips: (json['formTips'] as List?)?.map((e) => e.toString()).toList() ?? const [],
-      commonMistakes:
-          (json['commonMistakes'] as List?)?.map((e) => e.toString()).toList() ?? const [],
+      formTips:
+          (json['formTips'] as List?)?.map((e) => e.toString()).toList() ??
+              const [],
+      commonMistakes: (json['commonMistakes'] as List?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const [],
       breathingTip: (json['breathingTip'] ?? '').toString(),
       restPeriodTip: (json['restPeriodTip'] ?? '').toString(),
     );
@@ -331,12 +369,16 @@ class ExerciseSetLog {
   final double weight;
   final int restSeconds;
   final bool completed;
+  final String setType; // 'normal' | 'warmup' | 'dropset' | 'failure'
+  final double? rpe; // 5.0 - 10.0
 
   const ExerciseSetLog({
     required this.reps,
     required this.weight,
     this.restSeconds = 60,
     this.completed = true,
+    this.setType = 'normal',
+    this.rpe,
   });
 
   ExerciseSetLog copyWith({
@@ -344,12 +386,17 @@ class ExerciseSetLog {
     double? weight,
     int? restSeconds,
     bool? completed,
+    String? setType,
+    double? rpe,
+    bool clearRpe = false,
   }) {
     return ExerciseSetLog(
       reps: reps ?? this.reps,
       weight: weight ?? this.weight,
       restSeconds: restSeconds ?? this.restSeconds,
       completed: completed ?? this.completed,
+      setType: setType ?? this.setType,
+      rpe: clearRpe ? null : (rpe ?? this.rpe),
     );
   }
 
@@ -358,6 +405,8 @@ class ExerciseSetLog {
         weight: (json['weight'] as num?)?.toDouble() ?? 0,
         restSeconds: (json['rest'] as num?)?.toInt() ?? 60,
         completed: json['completed'] != false,
+        setType: (json['setType'] ?? 'normal').toString(),
+        rpe: (json['rpe'] as num?)?.toDouble(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -365,6 +414,8 @@ class ExerciseSetLog {
         'weight': weight,
         'rest': restSeconds,
         'completed': completed,
+        if (setType != 'normal') 'setType': setType,
+        if (rpe != null) 'rpe': rpe,
       };
 }
 
@@ -385,12 +436,15 @@ class WorkoutExerciseLog {
 
   double get volume => sets.fold(0.0, (sum, s) => sum + (s.reps * s.weight));
 
-  factory WorkoutExerciseLog.fromJson(Map<String, dynamic> json) => WorkoutExerciseLog(
-        exerciseName: (json['exerciseName'] ?? json['name'] ?? 'Exercise').toString(),
+  factory WorkoutExerciseLog.fromJson(Map<String, dynamic> json) =>
+      WorkoutExerciseLog(
+        exerciseName:
+            (json['exerciseName'] ?? json['name'] ?? 'Exercise').toString(),
         muscle: (json['muscle'] ?? 'Strength').toString(),
         category: (json['category'] ?? 'Strength').toString(),
         sets: (json['sets'] as List? ?? const [])
-            .map((e) => ExerciseSetLog.fromJson(Map<String, dynamic>.from(e as Map)))
+            .map((e) =>
+                ExerciseSetLog.fromJson(Map<String, dynamic>.from(e as Map)))
             .toList(),
         notes: (json['notes'] ?? '').toString(),
       );
@@ -470,11 +524,15 @@ class WorkoutSessionRecord {
 
   factory WorkoutSessionRecord.fromJson(Map<String, dynamic> json) {
     final exList = (json['exercises'] as List? ?? const [])
-        .map((e) => WorkoutExerciseLog.fromJson(Map<String, dynamic>.from(e as Map)))
+        .map((e) =>
+            WorkoutExerciseLog.fromJson(Map<String, dynamic>.from(e as Map)))
         .toList();
     final computedVol = exList.fold(0.0, (s, e) => s + e.volume);
     return WorkoutSessionRecord(
-      localId: (json['localId'] ?? json['_id'] ?? DateTime.now().millisecondsSinceEpoch).toString(),
+      localId: (json['localId'] ??
+              json['_id'] ??
+              DateTime.now().millisecondsSinceEpoch)
+          .toString(),
       remoteId: json['_id']?.toString(),
       title: (json['title'] ?? 'Workout Session').toString(),
       category: (json['category'] ?? 'Strength').toString(),
@@ -483,7 +541,9 @@ class WorkoutSessionRecord {
       calories: (json['calories'] as num?)?.toInt() ?? 200,
       totalVolume: (json['totalVolume'] as num?)?.toDouble() ?? computedVol,
       exercises: exList,
-      completedAt: DateTime.tryParse((json['completedAt'] ?? json['date'] ?? json['createdAt'] ?? '').toString()) ??
+      completedAt: DateTime.tryParse(
+              (json['completedAt'] ?? json['date'] ?? json['createdAt'] ?? '')
+                  .toString()) ??
           DateTime.now(),
       synced: json['synced'] == true || json['_id'] != null,
       isPublic: json['isPublic'] == true,
@@ -492,6 +552,7 @@ class WorkoutSessionRecord {
   }
 
   Map<String, dynamic> toApiPayload() => {
+        'clientLocalId': localId,
         'title': title,
         'category': category,
         'muscle': muscle,
@@ -523,7 +584,8 @@ class PlanExerciseItem {
     this.muscle = 'Strength',
   });
 
-  factory PlanExerciseItem.fromJson(Map<String, dynamic> json) => PlanExerciseItem(
+  factory PlanExerciseItem.fromJson(Map<String, dynamic> json) =>
+      PlanExerciseItem(
         name: (json['name'] ?? '').toString(),
         sets: (json['sets'] as num?)?.toInt() ?? 3,
         reps: (json['reps'] ?? '10').toString(),
@@ -585,16 +647,22 @@ class WorkoutPlanRecord {
     );
   }
 
-  factory WorkoutPlanRecord.fromJson(Map<String, dynamic> json) => WorkoutPlanRecord(
-        localId: (json['localId'] ?? json['_id'] ?? DateTime.now().millisecondsSinceEpoch).toString(),
+  factory WorkoutPlanRecord.fromJson(Map<String, dynamic> json) =>
+      WorkoutPlanRecord(
+        localId: (json['localId'] ??
+                json['_id'] ??
+                DateTime.now().millisecondsSinceEpoch)
+            .toString(),
         remoteId: json['_id']?.toString(),
         name: (json['name'] ?? 'Custom Plan').toString(),
         description: (json['description'] ?? '').toString(),
         category: (json['category'] ?? 'Strength').toString(),
         exercises: (json['exercises'] as List? ?? const [])
-            .map((e) => PlanExerciseItem.fromJson(Map<String, dynamic>.from(e as Map)))
+            .map((e) =>
+                PlanExerciseItem.fromJson(Map<String, dynamic>.from(e as Map)))
             .toList(),
-        updatedAt: DateTime.tryParse((json['updatedAt'] ?? json['createdAt'] ?? '').toString()) ??
+        updatedAt: DateTime.tryParse(
+                (json['updatedAt'] ?? json['createdAt'] ?? '').toString()) ??
             DateTime.now(),
         synced: json['synced'] == true || json['_id'] != null,
       );
@@ -635,12 +703,14 @@ class CustomSplitDaySchedule {
     );
   }
 
-  factory CustomSplitDaySchedule.fromJson(Map<String, dynamic> json) => CustomSplitDaySchedule(
+  factory CustomSplitDaySchedule.fromJson(Map<String, dynamic> json) =>
+      CustomSplitDaySchedule(
         day: (json['day'] ?? 'Monday').toString(),
         isRestDay: json['isRestDay'] == true,
         focusLabel: (json['focusLabel'] ?? '').toString(),
         exercises: (json['exercises'] as List? ?? const [])
-            .map((e) => PlanExerciseItem.fromJson(Map<String, dynamic>.from(e as Map)))
+            .map((e) =>
+                PlanExerciseItem.fromJson(Map<String, dynamic>.from(e as Map)))
             .toList(),
       );
 
@@ -669,7 +739,8 @@ class CustomSplitRecord {
     required this.updatedAt,
   });
 
-  int get trainingDaysCount => schedule.where((d) => !d.isRestDay && d.exercises.isNotEmpty).length;
+  int get trainingDaysCount =>
+      schedule.where((d) => !d.isRestDay && d.exercises.isNotEmpty).length;
 
   CustomSplitRecord copyWith({
     String? localId,
@@ -689,15 +760,19 @@ class CustomSplitRecord {
     );
   }
 
-  factory CustomSplitRecord.fromJson(Map<String, dynamic> json) => CustomSplitRecord(
-        localId: (json['localId'] ?? DateTime.now().millisecondsSinceEpoch).toString(),
+  factory CustomSplitRecord.fromJson(Map<String, dynamic> json) =>
+      CustomSplitRecord(
+        localId: (json['localId'] ?? DateTime.now().millisecondsSinceEpoch)
+            .toString(),
         name: (json['name'] ?? 'Custom Split').toString(),
         description: (json['description'] ?? '').toString(),
         category: (json['category'] ?? 'Hypertrophy').toString(),
         schedule: (json['schedule'] as List? ?? const [])
-            .map((e) => CustomSplitDaySchedule.fromJson(Map<String, dynamic>.from(e as Map)))
+            .map((e) => CustomSplitDaySchedule.fromJson(
+                Map<String, dynamic>.from(e as Map)))
             .toList(),
-        updatedAt: DateTime.tryParse((json['updatedAt'] ?? '').toString()) ?? DateTime.now(),
+        updatedAt: DateTime.tryParse((json['updatedAt'] ?? '').toString()) ??
+            DateTime.now(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -736,7 +811,11 @@ class MealLogRecord {
   });
 
   factory MealLogRecord.fromJson(Map<String, dynamic> json) => MealLogRecord(
-        localId: (json['localId'] ?? json['_id'] ?? json['id'] ?? DateTime.now().millisecondsSinceEpoch).toString(),
+        localId: (json['localId'] ??
+                json['_id'] ??
+                json['id'] ??
+                DateTime.now().millisecondsSinceEpoch)
+            .toString(),
         remoteId: (json['_id'] ?? json['id'])?.toString(),
         name: (json['name'] ?? json['parsedName'] ?? 'Meal').toString(),
         calories: (json['calories'] as num?)?.toDouble() ?? 0,
@@ -744,9 +823,11 @@ class MealLogRecord {
         carbs: (json['carbs'] as num?)?.toDouble() ?? 0,
         fat: (json['fat'] as num?)?.toDouble() ?? 0,
         mealType: (json['mealType'] ?? 'lunch').toString(),
-        consumedAt: DateTime.tryParse((json['consumedAt'] ?? json['createdAt'] ?? '').toString()) ??
+        consumedAt: DateTime.tryParse(
+                (json['consumedAt'] ?? json['createdAt'] ?? '').toString()) ??
             DateTime.now(),
-        synced: json['synced'] == true || json['_id'] != null || json['id'] != null,
+        synced:
+            json['synced'] == true || json['_id'] != null || json['id'] != null,
       );
 
   Map<String, dynamic> toApiPayload() => {
@@ -779,7 +860,8 @@ class MealTemplateRecord {
     required this.fat,
   });
 
-  factory MealTemplateRecord.fromJson(Map<String, dynamic> json) => MealTemplateRecord(
+  factory MealTemplateRecord.fromJson(Map<String, dynamic> json) =>
+      MealTemplateRecord(
         localId: (json['localId'] ?? '').toString(),
         name: (json['name'] ?? 'Saved Meal').toString(),
         mealType: (json['mealType'] ?? 'lunch').toString(),
@@ -815,31 +897,57 @@ class HydrationRecord {
 class FoodCatalogItem {
   final String name;
   final String serving;
+  final double servingGrams;
   final double calories;
   final double protein;
   final double carbs;
   final double fat;
+  final double fiber;
+  final double sugar;
+  final double sodium;
   final String category;
+  final List<String> tags;
 
   const FoodCatalogItem({
     required this.name,
     required this.serving,
+    this.servingGrams = 100,
     required this.calories,
     required this.protein,
     required this.carbs,
     required this.fat,
+    this.fiber = 0,
+    this.sugar = 0,
+    this.sodium = 0,
     required this.category,
+    this.tags = const [],
   });
 
-  factory FoodCatalogItem.fromJson(Map<String, dynamic> json) => FoodCatalogItem(
-        name: (json['name'] ?? '').toString(),
-        serving: (json['serving'] ?? '100g').toString(),
-        calories: (json['calories'] as num?)?.toDouble() ?? 0,
-        protein: (json['protein'] as num?)?.toDouble() ?? 0,
-        carbs: (json['carbs'] as num?)?.toDouble() ?? 0,
-        fat: (json['fat'] as num?)?.toDouble() ?? 0,
-        category: (json['category'] ?? 'general').toString(),
-      );
+  factory FoodCatalogItem.fromJson(Map<String, dynamic> json) {
+    final servingText =
+        (json['serving'] ?? json['servingText'] ?? '100g').toString();
+    double? grams = (json['servingGrams'] as num?)?.toDouble();
+    if (grams == null || grams <= 0) {
+      final m = RegExp(r'(\d+(?:\.\d+)?)\s*g', caseSensitive: false)
+          .firstMatch(servingText);
+      grams = m != null ? (double.tryParse(m.group(1)!) ?? 100.0) : 100.0;
+    }
+    return FoodCatalogItem(
+      name: (json['name'] ?? json['parsedName'] ?? '').toString(),
+      serving: servingText,
+      servingGrams: grams > 0 ? grams : 100.0,
+      calories: (json['calories'] as num?)?.toDouble() ?? 0,
+      protein: (json['protein'] as num?)?.toDouble() ?? 0,
+      carbs: (json['carbs'] as num?)?.toDouble() ?? 0,
+      fat: (json['fat'] as num?)?.toDouble() ?? 0,
+      fiber: (json['fiber'] as num?)?.toDouble() ?? 0,
+      sugar: (json['sugar'] as num?)?.toDouble() ?? 0,
+      sodium: (json['sodium'] as num?)?.toDouble() ?? 0,
+      category: (json['category'] ?? 'general').toString(),
+      tags:
+          (json['tags'] as List? ?? const []).map((e) => e.toString()).toList(),
+    );
+  }
 }
 
 class NutritionTargets {
@@ -858,7 +966,9 @@ class NutritionTargets {
   });
 
   factory NutritionTargets.fromJson(Map<String, dynamic> json) {
-    final macros = json['macroTargets'] is Map ? Map<String, dynamic>.from(json['macroTargets'] as Map) : json;
+    final macros = json['macroTargets'] is Map
+        ? Map<String, dynamic>.from(json['macroTargets'] as Map)
+        : json;
     double pickNum(dynamic a, dynamic b, double fallback) {
       if (a is num) return a.toDouble();
       if (b is num) return b.toDouble();
@@ -902,13 +1012,20 @@ class BodyMetricRecord {
     this.synced = false,
   });
 
-  factory BodyMetricRecord.fromJson(Map<String, dynamic> json) => BodyMetricRecord(
-        localId: (json['localId'] ?? json['_id'] ?? json['id'] ?? DateTime.now().millisecondsSinceEpoch).toString(),
+  factory BodyMetricRecord.fromJson(Map<String, dynamic> json) =>
+      BodyMetricRecord(
+        localId: (json['localId'] ??
+                json['_id'] ??
+                json['id'] ??
+                DateTime.now().millisecondsSinceEpoch)
+            .toString(),
         remoteId: (json['_id'] ?? json['id'])?.toString(),
         weight: (json['weight'] as num?)?.toDouble() ?? 70.0,
         bodyFatPercentage: (json['bodyFatPercentage'] as num?)?.toDouble(),
         notes: (json['notes'] ?? '').toString(),
-        date: DateTime.tryParse((json['date'] ?? json['createdAt'] ?? '').toString()) ?? DateTime.now(),
+        date: DateTime.tryParse(
+                (json['date'] ?? json['createdAt'] ?? '').toString()) ??
+            DateTime.now(),
         synced: json['synced'] == true || json['_id'] != null,
       );
 
@@ -937,7 +1054,8 @@ class PersonalRecord {
         exerciseName: (json['_id'] ?? json['exerciseName'] ?? '').toString(),
         maxWeight: (json['maxWeight'] as num?)?.toDouble() ?? 0,
         maxReps: (json['maxReps'] as num?)?.toInt() ?? 0,
-        achievedAt: DateTime.tryParse((json['latestDate'] ?? json['achievedAt'] ?? '').toString()) ??
+        achievedAt: DateTime.tryParse(
+                (json['latestDate'] ?? json['achievedAt'] ?? '').toString()) ??
             DateTime.now(),
       );
 }
@@ -965,15 +1083,20 @@ class ExerciseReviewRecord {
     this.pending = false,
   });
 
-  factory ExerciseReviewRecord.fromJson(Map<String, dynamic> json) => ExerciseReviewRecord(
-        localId: (json['localId'] ?? json['_id'] ?? DateTime.now().millisecondsSinceEpoch).toString(),
+  factory ExerciseReviewRecord.fromJson(Map<String, dynamic> json) =>
+      ExerciseReviewRecord(
+        localId: (json['localId'] ??
+                json['_id'] ??
+                DateTime.now().millisecondsSinceEpoch)
+            .toString(),
         remoteId: json['_id']?.toString(),
         exerciseId: (json['exerciseId'] ?? '').toString(),
         author: (json['author'] ?? 'GrindX Athlete').toString(),
         rating: ((json['rating'] as num?)?.toInt() ?? 5).clamp(1, 5),
         comment: (json['comment'] ?? '').toString(),
         helpful: (json['helpful'] as num?)?.toInt() ?? 0,
-        createdAt: DateTime.tryParse((json['createdAt'] ?? '').toString()) ?? DateTime.now(),
+        createdAt: DateTime.tryParse((json['createdAt'] ?? '').toString()) ??
+            DateTime.now(),
         pending: json['pending'] == true,
       );
 
@@ -1011,17 +1134,24 @@ class AchievementRecord {
     required this.target,
   });
 
-  double get ratio => target <= 0 ? (unlocked ? 1.0 : 0.0) : (progress / target).clamp(0.0, 1.0);
+  double get ratio => target <= 0
+      ? (unlocked ? 1.0 : 0.0)
+      : (progress / target).clamp(0.0, 1.0);
 
-  factory AchievementRecord.fromJson(Map<String, dynamic> json) => AchievementRecord(
+  factory AchievementRecord.fromJson(Map<String, dynamic> json) =>
+      AchievementRecord(
         id: (json['id'] ?? json['_id'] ?? json['code'] ?? '').toString(),
         title: (json['title'] ?? json['name'] ?? 'Achievement').toString(),
         description: (json['description'] ?? '').toString(),
         category: (json['category'] ?? 'General').toString(),
         tier: (json['tier'] ?? json['rarity'] ?? 'Bronze').toString(),
         unlocked: json['unlocked'] == true || json['achieved'] == true,
-        progress: (json['progress'] as num?)?.toInt() ?? (json['current'] as num?)?.toInt() ?? 0,
-        target: (json['target'] as num?)?.toInt() ?? (json['requirement'] as num?)?.toInt() ?? 1,
+        progress: (json['progress'] as num?)?.toInt() ??
+            (json['current'] as num?)?.toInt() ??
+            0,
+        target: (json['target'] as num?)?.toInt() ??
+            (json['requirement'] as num?)?.toInt() ??
+            1,
       );
 }
 
@@ -1084,11 +1214,36 @@ class WeeklyProgressReportRecord {
       weightChange: (json['weightChange'] as num?)?.toDouble() ?? 0,
       prsSet: (json['prsSet'] as num?)?.toInt() ?? 0,
       streakDays: (json['streakDays'] as num?)?.toInt() ?? 0,
-      topExercises: (json['topExercises'] as List? ?? const []).map((e) => e.toString()).toList(),
-      muscleDistribution: rawDist.map((k, v) => MapEntry(k, (v as num?)?.toInt() ?? 0)),
+      topExercises: (json['topExercises'] as List? ?? const [])
+          .map((e) => e.toString())
+          .toList(),
+      muscleDistribution:
+          rawDist.map((k, v) => MapEntry(k, (v as num?)?.toInt() ?? 0)),
       deltaWorkouts: (comp['workouts'] ?? '+0').toString(),
       deltaVolume: (comp['volume'] ?? '0%').toString(),
       deltaProtein: (comp['protein'] ?? '0%').toString(),
+    );
+  }
+}
+
+enum ChatSendStatus { sending, sent, failed }
+
+class ChatRoomInfo {
+  final String id;
+  final String name;
+  final String description;
+
+  const ChatRoomInfo({
+    required this.id,
+    required this.name,
+    required this.description,
+  });
+
+  factory ChatRoomInfo.fromJson(Map<String, dynamic> json) {
+    return ChatRoomInfo(
+      id: (json['id'] ?? 'general').toString(),
+      name: (json['name'] ?? 'General').toString(),
+      description: (json['description'] ?? '').toString(),
     );
   }
 }
@@ -1103,6 +1258,8 @@ class ChatMessageRecord {
   final String messageType;
   final DateTime createdAt;
   final bool pending;
+  final ChatSendStatus sendStatus;
+  final String? errorMessage;
 
   const ChatMessageRecord({
     required this.localId,
@@ -1114,25 +1271,74 @@ class ChatMessageRecord {
     this.messageType = 'text',
     required this.createdAt,
     this.pending = false,
+    this.sendStatus = ChatSendStatus.sent,
+    this.errorMessage,
   });
 
-  factory ChatMessageRecord.fromJson(Map<String, dynamic> json) {
+  ChatMessageRecord copyWith({
+    String? remoteId,
+    bool? pending,
+    ChatSendStatus? sendStatus,
+    String? errorMessage,
+    bool clearError = false,
+  }) {
+    return ChatMessageRecord(
+      localId: localId,
+      remoteId: remoteId ?? this.remoteId,
+      room: room,
+      senderId: senderId,
+      senderName: senderName,
+      message: message,
+      messageType: messageType,
+      createdAt: createdAt,
+      pending: pending ?? this.pending,
+      sendStatus: sendStatus ?? this.sendStatus,
+      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+    );
+  }
+
+  factory ChatMessageRecord.fromJson(Map<String, dynamic> rawJson) {
+    Map<String, dynamic> json = rawJson;
+    if (json['data'] is Map) {
+      json = Map<String, dynamic>.from(json['data'] as Map);
+    } else if (json['message'] is Map) {
+      json = Map<String, dynamic>.from(json['message'] as Map);
+    }
     final senderObj = json['sender'];
-    final sId = senderObj is Map ? (senderObj['_id'] ?? senderObj['id'] ?? '').toString() : (json['senderId'] ?? senderObj ?? '').toString();
+    final sId = senderObj is Map
+        ? (senderObj['_id'] ?? senderObj['id'] ?? '').toString()
+        : (json['senderId'] ?? senderObj ?? '').toString();
     final sName = senderObj is Map
         ? (senderObj['name'] ?? json['senderName'] ?? 'Athlete').toString()
         : (json['senderName'] ?? 'Athlete').toString();
+    final rawStatus = (json['sendStatus'] ?? '').toString();
+    final status = switch (rawStatus) {
+      'sending' => ChatSendStatus.sending,
+      'failed' => ChatSendStatus.failed,
+      _ =>
+        json['pending'] == true ? ChatSendStatus.sending : ChatSendStatus.sent,
+    };
     return ChatMessageRecord(
-      localId: (json['clientMessageId'] ?? json['localId'] ?? json['_id'] ?? DateTime.now().millisecondsSinceEpoch).toString(),
+      localId: (json['clientMessageId'] ??
+              json['localId'] ??
+              json['_id'] ??
+              DateTime.now().millisecondsSinceEpoch)
+          .toString(),
       remoteId: json['_id']?.toString(),
-      room: (json['room'] ?? 'general').toString(),
+      room: (json['room'] ?? rawJson['room'] ?? 'general').toString(),
       senderId: sId,
       senderName: sName,
-      message: (json['message'] ?? '').toString(),
+      message: (json['message'] is Map
+              ? (json['message'] as Map)['message']
+              : json['message'] ?? '')
+          .toString(),
       messageType: (json['messageType'] ?? 'text').toString(),
-      createdAt: DateTime.tryParse((json['createdAt'] ?? json['timestamp'] ?? '').toString()) ??
+      createdAt: DateTime.tryParse(
+              (json['createdAt'] ?? json['timestamp'] ?? '').toString()) ??
           DateTime.now(),
       pending: json['pending'] == true,
+      sendStatus: status,
+      errorMessage: json['errorMessage']?.toString(),
     );
   }
 
@@ -1147,17 +1353,21 @@ class ChatMessageRecord {
         'messageType': messageType,
         'createdAt': createdAt.toIso8601String(),
         'pending': pending,
+        'sendStatus': sendStatus.name,
+        if (errorMessage != null) 'errorMessage': errorMessage,
       };
 }
 
 class CommunityCommentRecord {
   final String id;
+  final String authorId;
   final String authorName;
   final String content;
   final DateTime createdAt;
 
   const CommunityCommentRecord({
     required this.id,
+    this.authorId = '',
     required this.authorName,
     required this.content,
     required this.createdAt,
@@ -1167,9 +1377,15 @@ class CommunityCommentRecord {
     final userObj = json['user'];
     return CommunityCommentRecord(
       id: (json['_id'] ?? json['id'] ?? '').toString(),
-      authorName: userObj is Map ? (userObj['name'] ?? 'Athlete').toString() : (json['authorName'] ?? 'Athlete').toString(),
+      authorId: userObj is Map
+          ? (userObj['_id'] ?? userObj['id'] ?? '').toString()
+          : (json['user'] ?? json['authorId'] ?? '').toString(),
+      authorName: userObj is Map
+          ? (userObj['name'] ?? 'Athlete').toString()
+          : (json['authorName'] ?? 'Athlete').toString(),
       content: (json['content'] ?? '').toString(),
-      createdAt: DateTime.tryParse((json['createdAt'] ?? '').toString()) ?? DateTime.now(),
+      createdAt: DateTime.tryParse((json['createdAt'] ?? '').toString()) ??
+          DateTime.now(),
     );
   }
 }
@@ -1201,7 +1417,8 @@ class CommunityPostRecord {
     this.pending = false,
   });
 
-  factory CommunityPostRecord.fromJson(Map<String, dynamic> json, {String? currentUserId}) {
+  factory CommunityPostRecord.fromJson(Map<String, dynamic> json,
+      {String? currentUserId}) {
     final userObj = json['user'];
     final likesRaw = json['likes'];
     int likesCount = 0;
@@ -1209,13 +1426,15 @@ class CommunityPostRecord {
     if (likesRaw is List) {
       likesCount = likesRaw.length;
       if (currentUserId != null) {
-        liked = likesRaw.any((e) => (e is Map ? e['_id'] : e).toString() == currentUserId);
+        liked = likesRaw
+            .any((e) => (e is Map ? e['_id'] : e).toString() == currentUserId);
       }
     } else if (likesRaw is num) {
       likesCount = likesRaw.toInt();
     }
     final commentsList = (json['comments'] as List? ?? const [])
-        .map((c) => CommunityCommentRecord.fromJson(Map<String, dynamic>.from(c as Map)))
+        .map((c) => CommunityCommentRecord.fromJson(
+            Map<String, dynamic>.from(c as Map)))
         .toList();
 
     final aId = userObj is Map
@@ -1223,17 +1442,253 @@ class CommunityPostRecord {
         : (json['authorId'] ?? userObj ?? '').toString();
 
     return CommunityPostRecord(
-      localId: (json['localId'] ?? json['_id'] ?? DateTime.now().millisecondsSinceEpoch).toString(),
+      localId: (json['localId'] ??
+              json['_id'] ??
+              DateTime.now().millisecondsSinceEpoch)
+          .toString(),
       remoteId: json['_id']?.toString(),
       authorId: aId,
-      authorName: userObj is Map ? (userObj['name'] ?? 'GRIND-X Athlete').toString() : (json['authorName'] ?? 'GRIND-X Athlete').toString(),
+      authorName: userObj is Map
+          ? (userObj['name'] ?? 'GRIND-X Athlete').toString()
+          : (json['authorName'] ?? 'GRIND-X Athlete').toString(),
       category: (json['category'] ?? 'General').toString(),
       content: (json['content'] ?? '').toString(),
       likesCount: likesCount,
       likedByMe: liked,
       comments: commentsList,
-      createdAt: DateTime.tryParse((json['createdAt'] ?? '').toString()) ?? DateTime.now(),
+      createdAt: DateTime.tryParse((json['createdAt'] ?? '').toString()) ??
+          DateTime.now(),
       pending: json['pending'] == true,
     );
   }
+}
+
+class DailyStepRecord {
+  final String dateKey;
+  final int measuredSteps;
+  final int manualSteps;
+  final int goalSteps;
+  final double distanceKm;
+  final int caloriesBurned;
+  final int activeMinutes;
+  final String source; // 'device_sensor' | 'manual' | 'hybrid'
+  final bool synced;
+  final DateTime updatedAt;
+
+  const DailyStepRecord({
+    required this.dateKey,
+    this.measuredSteps = 0,
+    this.manualSteps = 0,
+    this.goalSteps = 8000,
+    this.distanceKm = 0,
+    this.caloriesBurned = 0,
+    this.activeMinutes = 0,
+    this.source = 'device_sensor',
+    this.synced = false,
+    required this.updatedAt,
+  });
+
+  int get totalSteps => measuredSteps + manualSteps;
+
+  double get progress =>
+      goalSteps <= 0 ? 0 : (totalSteps / goalSteps).clamp(0.0, 1.0);
+
+  DailyStepRecord copyWith({
+    int? measuredSteps,
+    int? manualSteps,
+    int? goalSteps,
+    double? distanceKm,
+    int? caloriesBurned,
+    int? activeMinutes,
+    String? source,
+    bool? synced,
+    DateTime? updatedAt,
+  }) {
+    return DailyStepRecord(
+      dateKey: dateKey,
+      measuredSteps: measuredSteps ?? this.measuredSteps,
+      manualSteps: manualSteps ?? this.manualSteps,
+      goalSteps: goalSteps ?? this.goalSteps,
+      distanceKm: distanceKm ?? this.distanceKm,
+      caloriesBurned: caloriesBurned ?? this.caloriesBurned,
+      activeMinutes: activeMinutes ?? this.activeMinutes,
+      source: source ?? this.source,
+      synced: synced ?? this.synced,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  factory DailyStepRecord.fromJson(Map<String, dynamic> json) {
+    return DailyStepRecord(
+      dateKey: (json['dateKey'] ?? '').toString(),
+      measuredSteps: (json['measuredSteps'] as num?)?.toInt() ?? 0,
+      manualSteps: (json['manualSteps'] as num?)?.toInt() ?? 0,
+      goalSteps: (json['goalSteps'] as num?)?.toInt() ?? 8000,
+      distanceKm: (json['distanceKm'] as num?)?.toDouble() ?? 0,
+      caloriesBurned: (json['caloriesBurned'] as num?)?.toInt() ?? 0,
+      activeMinutes: (json['activeMinutes'] as num?)?.toInt() ?? 0,
+      source: (json['source'] ?? 'device_sensor').toString(),
+      synced: json['synced'] != false,
+      updatedAt: DateTime.tryParse((json['updatedAt'] ?? '').toString()) ??
+          DateTime.now(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'dateKey': dateKey,
+        'measuredSteps': measuredSteps,
+        'manualSteps': manualSteps,
+        'goalSteps': goalSteps,
+        'distanceKm': distanceKm,
+        'caloriesBurned': caloriesBurned,
+        'activeMinutes': activeMinutes,
+        'source': source,
+        'updatedAt': updatedAt.toIso8601String(),
+      };
+}
+
+class CardioRoutePoint {
+  final double lat;
+  final double lng;
+
+  const CardioRoutePoint({required this.lat, required this.lng});
+
+  factory CardioRoutePoint.fromJson(Map<String, dynamic> json) =>
+      CardioRoutePoint(
+        lat: (json['lat'] as num?)?.toDouble() ?? 0,
+        lng: (json['lng'] as num?)?.toDouble() ?? 0,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'lat': double.parse(lat.toStringAsFixed(6)),
+        'lng': double.parse(lng.toStringAsFixed(6)),
+      };
+}
+
+class CardioSessionRecord {
+  final String localId;
+  final String? remoteId;
+  final String activityType;
+  final String title;
+  final int durationMinutes;
+  final double distanceKm;
+  final String distanceSource; // 'none' | 'gps_measured' | 'manual'
+  final List<CardioRoutePoint> routePoints;
+  final int calories;
+  final int? avgHeartRate;
+  final int steps;
+  final String intensity;
+  final String source; // 'measured_timer' | 'manual'
+  final String notes;
+  final DateTime completedAt;
+  final bool synced;
+
+  const CardioSessionRecord({
+    required this.localId,
+    this.remoteId,
+    required this.activityType,
+    required this.title,
+    required this.durationMinutes,
+    this.distanceKm = 0,
+    this.distanceSource = 'none',
+    this.routePoints = const [],
+    this.calories = 0,
+    this.avgHeartRate,
+    this.steps = 0,
+    this.intensity = 'Moderate',
+    this.source = 'manual',
+    this.notes = '',
+    required this.completedAt,
+    this.synced = false,
+  });
+
+  bool get hasGpsRoute =>
+      routePoints.length >= 2 || distanceSource == 'gps_measured';
+
+  double get paceMinPerKm =>
+      distanceKm > 0.05 ? durationMinutes / distanceKm : 0;
+
+  CardioSessionRecord copyWith({
+    String? remoteId,
+    bool? synced,
+  }) {
+    return CardioSessionRecord(
+      localId: localId,
+      remoteId: remoteId ?? this.remoteId,
+      activityType: activityType,
+      title: title,
+      durationMinutes: durationMinutes,
+      distanceKm: distanceKm,
+      distanceSource: distanceSource,
+      routePoints: routePoints,
+      calories: calories,
+      avgHeartRate: avgHeartRate,
+      steps: steps,
+      intensity: intensity,
+      source: source,
+      notes: notes,
+      completedAt: completedAt,
+      synced: synced ?? this.synced,
+    );
+  }
+
+  factory CardioSessionRecord.fromJson(Map<String, dynamic> json) {
+    final distKm = (json['distanceKm'] as num?)?.toDouble() ?? 0;
+    final pts = (json['routePoints'] as List? ?? const [])
+        .whereType<Map>()
+        .map((e) => CardioRoutePoint.fromJson(Map<String, dynamic>.from(e)))
+        .where(
+            (p) => p.lat >= -90 && p.lat <= 90 && p.lng >= -180 && p.lng <= 180)
+        .toList();
+    final rawDistSrc = (json['distanceSource'] ?? '').toString();
+    final distSrc = (rawDistSrc == 'gps_measured' ||
+            rawDistSrc == 'manual' ||
+            rawDistSrc == 'none')
+        ? rawDistSrc
+        : (pts.length >= 2 ? 'gps_measured' : (distKm > 0 ? 'manual' : 'none'));
+    return CardioSessionRecord(
+      localId: (json['clientLocalId'] ??
+              json['localId'] ??
+              json['_id'] ??
+              DateTime.now().millisecondsSinceEpoch)
+          .toString(),
+      remoteId: json['_id']?.toString(),
+      activityType: (json['activityType'] ?? 'Running').toString(),
+      title: (json['title'] ?? 'Cardio Session').toString(),
+      durationMinutes: (json['durationMinutes'] as num?)?.toInt() ?? 1,
+      distanceKm: distKm,
+      distanceSource: distSrc,
+      routePoints: pts,
+      calories: (json['calories'] as num?)?.toInt() ?? 0,
+      avgHeartRate: (json['avgHeartRate'] as num?)?.toInt(),
+      steps: (json['steps'] as num?)?.toInt() ?? 0,
+      intensity: (json['intensity'] ?? 'Moderate').toString(),
+      source: (json['source'] ?? 'manual').toString(),
+      notes: (json['notes'] ?? '').toString(),
+      completedAt: DateTime.tryParse(
+              (json['completedAt'] ?? json['createdAt'] ?? '').toString()) ??
+          DateTime.now(),
+      synced: json['synced'] != false,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'localId': localId,
+        'clientLocalId': localId,
+        if (remoteId != null) '_id': remoteId,
+        'activityType': activityType,
+        'title': title,
+        'durationMinutes': durationMinutes,
+        'distanceKm': distanceKm,
+        'distanceSource': distanceSource,
+        if (routePoints.isNotEmpty)
+          'routePoints': routePoints.map((p) => p.toJson()).toList(),
+        'calories': calories,
+        if (avgHeartRate != null) 'avgHeartRate': avgHeartRate,
+        'steps': steps,
+        'intensity': intensity,
+        'source': source,
+        'notes': notes,
+        'completedAt': completedAt.toIso8601String(),
+      };
 }

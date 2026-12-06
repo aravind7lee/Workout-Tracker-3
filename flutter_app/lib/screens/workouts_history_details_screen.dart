@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../models/app_models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/grindx_widgets.dart';
 
 class WorkoutsHistoryScreen extends StatefulWidget {
   const WorkoutsHistoryScreen({super.key});
@@ -100,8 +101,9 @@ class _WorkoutsHistoryScreenState extends State<WorkoutsHistoryScreen> {
       appBar: AppBar(
         title: const Text('WORKOUT HISTORY'),
       ),
-      body: Column(
-        children: [
+      body: GrindPageContainer(
+        child: Column(
+          children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: TextField(
@@ -282,6 +284,7 @@ class _WorkoutsHistoryScreenState extends State<WorkoutsHistoryScreen> {
                   ),
           ),
         ],
+        ),
       ),
     );
   }
@@ -830,9 +833,15 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-        children: [
+      body: GrindPageContainer(
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+            GrindLayout.gutter(context),
+            12,
+            GrindLayout.gutter(context),
+            32,
+          ),
+          children: [
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -1000,6 +1009,7 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
             );
           }),
         ],
+        ),
       ),
     );
   }
@@ -1104,6 +1114,15 @@ class _ExerciseBreakdownCard extends StatelessWidget {
                   Divider(height: 1, color: border),
                   ...List.generate(exerciseLog.sets.length, (i) {
                     final s = exerciseLog.sets[i];
+                    final setBadge = switch (s.setType) {
+                      'warmup' => 'W${i + 1}',
+                      'dropset' => 'D${i + 1}',
+                      'failure' => 'F${i + 1}',
+                      _ => '#${i + 1}',
+                    };
+                    final rpeSuffix = s.rpe != null
+                        ? ' @${s.rpe == s.rpe!.roundToDouble() ? s.rpe!.round() : s.rpe}'
+                        : '';
                     return Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(
@@ -1116,17 +1135,19 @@ class _ExerciseBreakdownCard extends StatelessWidget {
                           SizedBox(
                             width: 44,
                             child: Text(
-                              '#${i + 1}',
-                              style: const TextStyle(
+                              setBadge,
+                              style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w800,
-                                color: GrindColors.red,
+                                color: s.setType == 'failure'
+                                    ? GrindColors.purple
+                                    : (s.setType == 'warmup' ? GrindColors.amber : GrindColors.red),
                               ),
                             ),
                           ),
                           Expanded(
                             child: Text(
-                              '${_fmtWeight(s.weight)} kg',
+                              '${_fmtWeight(s.weight)} kg$rpeSuffix',
                               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
                             ),
                           ),
