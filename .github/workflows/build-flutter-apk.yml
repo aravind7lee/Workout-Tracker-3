@@ -37,13 +37,14 @@ jobs:
             cp -r /tmp/grindx_runner/android flutter_app/android
           fi
           if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
-            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > flutter_app/android/app/google-services.json
+            mkdir -p flutter_app/android/app
+            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '[:space:]' | base64 -d > flutter_app/android/app/google-services.json
             echo "Injected google-services.json from GitHub secret."
           else
             echo "Notice: GOOGLE_SERVICES_JSON_BASE64 secret not set; building without Firebase google-services.json."
           fi
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > /tmp/grindx-upload.jks
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > /tmp/grindx-upload.jks
             printf 'storeFile=/tmp/grindx-upload.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
               "$ANDROID_KEYSTORE_PASSWORD" \
               "$ANDROID_KEY_ALIAS" \
