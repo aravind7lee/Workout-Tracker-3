@@ -44,12 +44,11 @@ jobs:
           fi
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ]; then
             echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > /tmp/grindx-upload.jks
-            cat > flutter_app/android/key.properties <<EOF
-storeFile=/tmp/grindx-upload.jks
-storePassword=$ANDROID_KEYSTORE_PASSWORD
-keyAlias=$ANDROID_KEY_ALIAS
-keyPassword=${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}
-EOF
+            printf 'storeFile=/tmp/grindx-upload.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+              "$ANDROID_KEYSTORE_PASSWORD" \
+              "$ANDROID_KEY_ALIAS" \
+              "${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}" \
+              > flutter_app/android/key.properties
             echo "Configured Android release upload signing from GitHub secrets."
           else
             echo "Notice: Android release keystore secrets not configured; release artifacts will be unsigned."
