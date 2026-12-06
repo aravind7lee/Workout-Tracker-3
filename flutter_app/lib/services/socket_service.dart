@@ -6,7 +6,17 @@ class SocketService {
   static final SocketService instance = SocketService._();
 
   io.Socket? _socket;
+  final Set<String> _joinedRooms = <String>{};
   bool get isConnected => _socket?.connected == true;
+  Set<String> get joinedRooms => Set.unmodifiable(_joinedRooms);
+
+  Map<String, dynamic>? _asMap(dynamic data) {
+    if (data is Map) return Map<String, dynamic>.from(data);
+    if (data is List && data.isNotEmpty && data.first is Map) {
+      return Map<String, dynamic>.from(data.first as Map);
+    }
+    return null;
+  }
 
   void Function(bool connected)? onConnectionChanged;
   void Function(Map<String, dynamic> msg)? onChatMessage;
@@ -24,7 +34,9 @@ class SocketService {
   void connect(String token) {
     if (token.isEmpty) return;
     if (_socket != null && _socket!.connected) return;
+    final roomsToRestore = Set<String>.from(_joinedRooms);
     disconnect();
+    _joinedRooms.addAll(roomsToRestore);
 
     final socket = io.io(
       ApiService.socketUrl,
@@ -39,6 +51,9 @@ class SocketService {
     );
 
     socket.onConnect((_) {
+      for (final room in _joinedRooms) {
+        socket.emit('chat:join', {'room': room});
+      }
       onConnectionChanged?.call(true);
     });
 
@@ -51,48 +66,58 @@ class SocketService {
     });
 
     socket.on('chat:message', (data) {
-      if (data is Map) {
-        onChatMessage?.call(Map<String, dynamic>.from(data));
+      final map = _asMap(data);
+      if (map != null) {
+        onChatMessage?.call(map);
       }
     });
 
     socket.on('chat:typing', (data) {
-      if (data is Map) {
-        onTyping?.call(Map<String, dynamic>.from(data));
+      final map = _asMap(data);
+      if (map != null) {
+        onTyping?.call(map);
       }
     });
 
     socket.on('chat:online_count', (data) {
-      if (data is Map && data['count'] is num) {
-        onOnlineCount?.call((data['count'] as num).toInt());
+      final map = _asMap(data);
+      if (map != null && map['count'] is num) {
+        onOnlineCount?.call((map['count'] as num).toInt());
       }
     });
 
     socket.on('chat:deleted', (data) {
-      if (data is Map) {
-        onChatDeleted?.call(Map<String, dynamic>.from(data));
+      final map = _asMap(data);
+      if (map != null) {
+        onChatDeleted?.call(map);
       }
     });
 
     socket.on('community:post_created', (data) {
-      if (data is Map) onCommunityPostCreated?.call(Map<String, dynamic>.from(data));
+      final map = _asMap(data);
+      if (map != null) onCommunityPostCreated?.call(map);
     });
     socket.on('community:post_liked', (data) {
-      if (data is Map) onCommunityPostLiked?.call(Map<String, dynamic>.from(data));
+      final map = _asMap(data);
+      if (map != null) onCommunityPostLiked?.call(map);
     });
     socket.on('community:post_commented', (data) {
-      if (data is Map) onCommunityPostCommented?.call(Map<String, dynamic>.from(data));
+      final map = _asMap(data);
+      if (map != null) onCommunityPostCommented?.call(map);
     });
     socket.on('community:post_deleted', (data) {
-      if (data is Map) onCommunityPostDeleted?.call(Map<String, dynamic>.from(data));
+      final map = _asMap(data);
+      if (map != null) onCommunityPostDeleted?.call(map);
     });
 
     socket.on('achievement_unlocked', (data) {
-      if (data is Map) onAchievementUnlocked?.call(Map<String, dynamic>.from(data));
+      final map = _asMap(data);
+      if (map != null) onAchievementUnlocked?.call(map);
     });
 
     socket.on('streak_updated', (data) {
-      if (data is Map) onStreakUpdated?.call(Map<String, dynamic>.from(data));
+      final map = _asMap(data);
+      if (map != null) onStreakUpdated?.call(map);
     });
 
     for (final evt in ['workout_updated', 'nutrition_updated', 'profile_updated']) {
@@ -103,14 +128,20 @@ class SocketService {
   }
 
   void joinRoom(String room) {
+    final trimmed = room.trim();
+    if (trimmed.isEmpty) return;
+    _joinedRooms.add(trimmed);
     if (_socket?.connected == true) {
-      _socket!.emit('chat:join', {'room': room});
+      _socket!.emit('chat:join', {'room': trimmed});
     }
   }
 
   void leaveRoom(String room) {
+    final trimmed = room.trim();
+    if (trimmed.isEmpty) return;
+    _joinedRooms.remove(trimmed);
     if (_socket?.connected == true) {
-      _socket!.emit('chat:leave', {'room': room});
+      _socket!.emit('chat:leave', {'room': trimmed});
     }
   }
 
@@ -148,13 +179,15 @@ class SocketService {
         if (attachment != null) 'attachment': attachment,
       },
       ack: (res) {
-        final ok = res is Map && res['success'] == true;
+        final map = _asMap(res);
+        final ok = map != null && map['success'] == true;
         onAck?.call(ok);
       },
     );
   }
 
   void disconnect() {
+    _joinedRooms.clear();
     if (_socket != null) {
       _socket!.dispose();
       _socket = null;

@@ -987,13 +987,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           _step == 0 ? Icons.arrow_back_rounded : Icons.chevron_left_rounded,
                         ),
                       ),
+                      const SizedBox(width: 8),
+                      const GrindBrandLogo(height: 22, maxWidth: 92),
+                      const SizedBox(width: 8),
                       const Spacer(),
-                      Text(
-                        'Setup Step',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: muted,
+                      Flexible(
+                        child: Text(
+                          'Setup Step',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: muted,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -1083,11 +1089,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         OutlinedButton.icon(
                           onPressed: _saving ? null : _prevStep,
                           style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(124, 48),
+                            minimumSize: const Size(116, 48),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                           ),
                           icon: const Icon(Icons.chevron_left_rounded, size: 18),
-                          label: const Text('Previous Step', style: TextStyle(fontWeight: FontWeight.w800)),
+                          label: const Text(
+                            'Previous Step',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontWeight: FontWeight.w800),
+                          ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
@@ -1102,7 +1113,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             child: const Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Text('Next Step', style: TextStyle(fontWeight: FontWeight.w900)),
+                                Flexible(
+                                  child: Text(
+                                    'Next Step',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontWeight: FontWeight.w900),
+                                  ),
+                                ),
                                 SizedBox(width: 6),
                                 Icon(Icons.chevron_right_rounded, size: 18),
                               ],
@@ -1487,9 +1504,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               children: [
                 Icon(Icons.monitor_weight_rounded, color: bmiData.color),
                 const SizedBox(width: 10),
-                Text(
-                  'Live BMI: ${bmiData.bmi.toStringAsFixed(1)} (${bmiData.label})',
-                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900),
+                Expanded(
+                  child: Text(
+                    'Live BMI: ${bmiData.bmi.toStringAsFixed(1)} (${bmiData.label})',
+                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900),
+                  ),
                 ),
               ],
             ),
@@ -1587,7 +1606,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Days per week', style: TextStyle(fontSize: 14, color: muted, fontWeight: FontWeight.w700)),
+                    Flexible(
+                      child: Text(
+                        'Days per week',
+                        style: TextStyle(fontSize: 14, color: muted, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
                     Text(
                       '$_trainingFrequency',
                       style: const TextStyle(
@@ -1691,10 +1716,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
+                          Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            runSpacing: 4,
                             children: [
                               Text(opt.title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-                              const SizedBox(width: 8),
                               _SmallPill(label: opt.mult, color: GrindColors.blue),
                             ],
                           ),
@@ -1869,6 +1896,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               const SizedBox(height: 6),
               Text(
                 'Protein ${t.protein.round()}g  •  Carbs ${t.carbs.round()}g  •  Fat ${t.fat.round()}g',
+                textAlign: TextAlign.center,
                 style: TextStyle(color: Colors.white.withValues(alpha: 0.92), fontSize: 12.5, fontWeight: FontWeight.w700),
               ),
             ],

@@ -2219,6 +2219,8 @@ class _NutritionScreenState extends State<NutritionScreen> {
           const SizedBox(height: 12),
           _buildSummaryCard(context, state, totals, targets),
           const SizedBox(height: 14),
+          _buildWeeklyConsistencyCard(context, state, targets),
+          const SizedBox(height: 14),
           _buildHydrationCard(context, state),
           const SizedBox(height: 14),
           _buildChartsCard(context, state, totals, targets),
@@ -2654,6 +2656,325 @@ class _NutritionScreenState extends State<NutritionScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// MacroFactor-inspired 7-day calorie & protein consistency summary computed
+  /// strictly from real logged meals in [state.meals] against [targets].
+  Widget _buildWeeklyConsistencyCard(
+    BuildContext context,
+    AppState state,
+    NutritionTargets targets,
+  ) {
+    final today = _dateOnly(DateTime.now());
+    final days = List<DateTime>.generate(
+      7,
+      (i) => today.subtract(Duration(days: 6 - i)),
+    );
+
+    final dailyCal = List<double>.filled(7, 0.0);
+    final dailyPro = List<double>.filled(7, 0.0);
+    final hasMeals = List<bool>.filled(7, false);
+
+    for (final meal in state.meals) {
+      final local = meal.consumedAt.toLocal();
+      final mealDay = _dateOnly(local);
+      final diff = mealDay.difference(days.first).inDays;
+      if (diff >= 0 && diff < 7) {
+        dailyCal[diff] += meal.calories;
+        dailyPro[diff] += meal.protein;
+        hasMeals[diff] = true;
+      }
+    }
+
+    int daysTracked = 0;
+    double sumCal = 0;
+    double sumPro = 0;
+    double adherenceSum = 0;
+
+    for (var i = 0; i < 7; i++) {
+      if (!hasMeals[i]) continue;
+      daysTracked++;
+      sumCal += dailyCal[i];
+      sumPro += dailyPro[i];
+      if (targets.calories > 0) {
+        final dayScore =
+            (1.0 - (dailyCal[i] - targets.calories).abs() / targets.calories)
+                .clamp(0.0, 1.0);
+        adherenceSum += dayScore;
+      }
+    }
+
+    final avgCalories = daysTracked > 0 ? sumCal / daysTracked : 0.0;
+    final avgProtein = daysTracked > 0 ? sumPro / daysTracked : 0.0;
+    final double? adherencePct = (daysTracked > 0 && targets.calories > 0)
+        ? (adherenceSum / daysTracked) * 100.0
+        : null;
+
+    double? weightKg;
+    if (state.bodyMetrics.isNotEmpty) {
+      final sorted = List<BodyMetricRecord>.from(state.bodyMetrics)
+        ..sort((a, b) => b.date.compareTo(a.date));
+      if (sorted.first.weight > 0) {
+        weightKg = sorted.first.weight;
+      }
+    }
+    if ((weightKg == null || weightKg <= 0) &&
+        (state.currentUser?.currentWeightKg ?? 0) > 0) {
+      weightKg = state.currentUser!.currentWeightKg;
+    }
+    final double? proteinPerKg = (weightKg != null && weightKg > 0 && daysTracked > 0)
+        ? avgProtein / weightKg
+        : null;
+
+    final badgeColor = daysTracked >= 5
+        ? GrindColors.emerald
+        : daysTracked >= 3
+            ? GrindColors.amber
+            : _mutedColor(context);
+
+    final tiles = <({String label, String value, String sub, Color accent})>[
+      (
+        label: 'Days Tracked',
+        value: '$daysTracked / 7',
+        sub: daysTracked == 0 ? 'Log meals to track' : 'Last 7 days',
+        accent: badgeColor,
+      ),
+      (
+        label: 'Avg Daily Kcal',
+        value: daysTracked > 0 ? '${avgCalories.round()}' : '—',
+        sub: 'Target ${targets.calories.round()} kcal',
+        accent: GrindColors.red,
+      ),
+      (
+        label: 'Avg Protein',
+        value: daysTracked > 0 ? '${avgProtein.round()}g' : '—',
+        sub: 'Target ${targets.protein.round()}g',
+        accent: GrindColors.blue,
+      ),
+      (
+        label: 'Target Adherence',
+        value: adherencePct != null ? '${adherencePct.round()}%' : '—',
+        sub: adherencePct == null
+            ? 'Needs logged days'
+            : adherencePct >= 85
+                ? 'On-target consistency'
+                : 'Room to tighten',
+        accent: adherencePct == null
+            ? _mutedColor(context)
+            : adherencePct >= 85
+                ? GrindColors.emerald
+                : adherencePct >= 65
+                    ? GrindColors.amber
+                    : GrindColors.red,
+      ),
+      if (weightKg != null && weightKg > 0)
+        (
+          label: 'Protein / kg',
+          value: proteinPerKg != null ? '${proteinPerKg.toStringAsFixed(1)} g/kg' : '—',
+          sub: 'At ${weightKg.toStringAsFixed(1)} kg',
+          accent: GrindColors.violet,
+        ),
+    ];
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      '7-DAY CALORIE & PROTEIN CONSISTENCY',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.7,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Rolling 7-day average vs ${targets.calories.round()} kcal • ${targets.protein.round()}g target',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: _mutedColor(context),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: badgeColor.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(99),
+                    border: Border.all(color: badgeColor.withValues(alpha: 0.35)),
+                  ),
+                  child: Text(
+                    '$daysTracked/7 days',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w900,
+                      color: badgeColor,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            // 7-day mini adherence bar strip
+            Row(
+              children: List.generate(7, (i) {
+                final day = days[i];
+                final logged = hasMeals[i];
+                final cal = dailyCal[i];
+                final ratio = (targets.calories > 0 && logged)
+                    ? (cal / targets.calories).clamp(0.08, 1.2)
+                    : 0.0;
+                final diffRatio = (targets.calories > 0 && logged)
+                    ? (cal - targets.calories).abs() / targets.calories
+                    : 1.0;
+                final barColor = !logged
+                    ? _borderColor(context)
+                    : diffRatio <= 0.15
+                        ? GrindColors.emerald
+                        : diffRatio <= 0.30
+                            ? GrindColors.amber
+                            : GrindColors.red;
+                final weekdayLabel = _weekdayNames[day.weekday - 1].substring(0, 1);
+                final isTodayBar = i == 6;
+
+                return Expanded(
+                  child: Column(
+                    children: [
+                      Container(
+                        height: 36,
+                        width: 14,
+                        alignment: Alignment.bottomCenter,
+                        decoration: BoxDecoration(
+                          color: _borderColor(context).withValues(alpha: 0.35),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: logged
+                            ? FractionallySizedBox(
+                                heightFactor: (ratio / 1.2).clamp(0.12, 1.0),
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: barColor,
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                ),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        weekdayLabel,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: isTodayBar ? FontWeight.w900 : FontWeight.w700,
+                          color: isTodayBar
+                              ? GrindColors.red
+                              : _mutedColor(context),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+            ),
+            const SizedBox(height: 14),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final isCompact = constraints.maxWidth < 520;
+                const spacing = 10.0;
+                final tileWidth = isCompact
+                    ? (constraints.maxWidth - spacing) / 2
+                    : (constraints.maxWidth - spacing * (tiles.length - 1)) /
+                        tiles.length;
+
+                return Wrap(
+                  spacing: spacing,
+                  runSpacing: spacing,
+                  children: tiles
+                      .map(
+                        (tile) => SizedBox(
+                          width: math.max(120.0, tileWidth),
+                          child: _buildConsistencyStatTile(
+                            context,
+                            label: tile.label,
+                            value: tile.value,
+                            subtitle: tile.sub,
+                            accent: tile.accent,
+                          ),
+                        ),
+                      )
+                      .toList(),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildConsistencyStatTile(
+    BuildContext context, {
+    required String label,
+    required String value,
+    required String subtitle,
+    required Color accent,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _borderColor(context)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: _mutedColor(context),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GrindText.metric(context, size: 17).copyWith(color: accent),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+              color: _mutedColor(context),
+            ),
+          ),
+        ],
       ),
     );
   }

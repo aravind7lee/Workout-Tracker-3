@@ -104,16 +104,29 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                   ScaleTransition(
                     scale: _scaleAnimation,
                     child: Container(
-                      width: 220,
-                      height: 108,
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+                      width: 248,
+                      height: 112,
+                      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
                       decoration: BoxDecoration(
-                        color: cardColor,
+                        gradient: isDark
+                            ? const LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  GrindColors.darkHeroCrimson,
+                                  GrindColors.darkHeroSlate,
+                                ],
+                              )
+                            : null,
+                        color: isDark ? null : cardColor,
                         borderRadius: BorderRadius.circular(28),
-                        border: Border.all(color: borderColor, width: 1.2),
+                        border: Border.all(
+                          color: GrindColors.red.withValues(alpha: isDark ? 0.45 : 0.25),
+                          width: 1.3,
+                        ),
                         boxShadow: [
                           BoxShadow(
-                            color: GrindColors.red.withValues(alpha: isDark ? 0.24 : 0.14),
+                            color: GrindColors.red.withValues(alpha: isDark ? 0.28 : 0.14),
                             blurRadius: 36,
                             spreadRadius: 2,
                           ),

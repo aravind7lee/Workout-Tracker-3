@@ -317,87 +317,100 @@ class _AuthScreenState extends State<AuthScreen> {
     Color borderColor,
     bool isOnline,
   ) {
-    return Column(
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              height: 52,
-              constraints: const BoxConstraints(maxWidth: 164),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: borderColor),
-              ),
-              child: Image.asset(
-                'assets/images/logo.png',
-                fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) => const Icon(
-                  Icons.fitness_center_rounded,
-                  color: GrindColors.red,
-                  size: 28,
-                ),
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: isDark
+              ? const [GrindColors.darkHeroCrimson, GrindColors.darkHeroSlate]
+              : [
+                  GrindColors.red.withValues(alpha: 0.08),
+                  GrindColors.lightCard,
+                ],
+        ),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: GrindColors.red.withValues(alpha: isDark ? 0.35 : 0.25),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: GrindColors.red.withValues(alpha: isDark ? 0.14 : 0.06),
+            blurRadius: 28,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 54, maxWidth: 210),
+            child: Image.asset(
+              'assets/images/logo.png',
+              fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) => const Icon(
+                Icons.fitness_center_rounded,
+                color: GrindColors.red,
+                size: 40,
               ),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'TRAIN. TRACK. DOMINATE.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: textColor,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 1.6,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Strength Splits • GPS Cardio & Steps • Macros • Live Community',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: mutedColor,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (!isOnline) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: GrindColors.amber.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: GrindColors.amber.withValues(alpha: 0.45),
+                ),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    'ATHLETE PERFORMANCE',
-                    style: TextStyle(
-                      color: textColor,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1.1,
-                    ),
-                  ),
-                  Text(
-                    'Strength, Cardio & Nutrition Tracker',
-                    style: TextStyle(
-                      color: mutedColor,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
+                  Icon(Icons.wifi_off_rounded,
+                      size: 14, color: GrindColors.amber),
+                  SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      'No Signal Detected — Offline Gym Mode Ready',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: GrindColors.amber,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
           ],
-        ),
-        if (!isOnline) ...[
-          const SizedBox(height: 14),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            decoration: BoxDecoration(
-              color: GrindColors.amber.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: GrindColors.amber.withValues(alpha: 0.45)),
-            ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.wifi_off_rounded, size: 15, color: GrindColors.amber),
-                SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    'No Signal Detected — Offline Gym Mode Ready',
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: GrindColors.amber,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
         ],
-      ],
+      ),
     );
   }
 

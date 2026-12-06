@@ -924,59 +924,56 @@ class GrindSideMenuDrawer extends StatelessWidget {
                 children: [
                   GestureDetector(
                     onTap: () => selectAndRun(() => onNavigateTab(0)),
-                    child: const GrindBrandLogo(height: 24, maxWidth: 96),
+                    child: const GrindBrandLogo(height: 26, maxWidth: 110),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'GRIND-X',
-                          style: TextStyle(
-                            color: textColor,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.8,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: (isOnline
+                                  ? GrindColors.emerald
+                                  : GrindColors.amber)
+                              .withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: (isOnline
+                                    ? GrindColors.emerald
+                                    : GrindColors.amber)
+                                .withValues(alpha: 0.35),
                           ),
                         ),
-                        const SizedBox(height: 3),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: (isOnline ? GrindColors.emerald : GrindColors.amber)
-                                .withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(
-                              color: (isOnline ? GrindColors.emerald : GrindColors.amber)
-                                  .withValues(alpha: 0.35),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: isOnline
+                                    ? GrindColors.emerald
+                                    : GrindColors.amber,
+                                shape: BoxShape.circle,
+                              ),
                             ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 6,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  color: isOnline ? GrindColors.emerald : GrindColors.amber,
-                                  shape: BoxShape.circle,
-                                ),
+                            const SizedBox(width: 5),
+                            Text(
+                              isOnline ? 'ONLINE' : 'OFFLINE',
+                              style: TextStyle(
+                                color: isOnline
+                                    ? GrindColors.emerald
+                                    : GrindColors.amber,
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 0.8,
                               ),
-                              const SizedBox(width: 5),
-                              Text(
-                                isOnline ? 'ONLINE' : 'OFFLINE',
-                                style: TextStyle(
-                                  color: isOnline ? GrindColors.emerald : GrindColors.amber,
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 0.8,
-                                ),
-                              ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
                   IconButton(

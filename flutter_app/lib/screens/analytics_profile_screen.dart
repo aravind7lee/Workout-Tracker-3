@@ -271,6 +271,8 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
           const SizedBox(height: 14),
           _buildSevenDayWorkoutsChartCard(context, state),
           const SizedBox(height: 14),
+          _buildWeeklyMuscleDistributionCard(context, state),
+          const SizedBox(height: 14),
           _buildActivityHeatmapCard(context, state),
           const SizedBox(height: 14),
           _buildBodyWeightTrendCard(context, state),
@@ -289,15 +291,18 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
             padding: const EdgeInsets.fromLTRB(16, 10, 12, 2),
             child: Row(
               children: [
-                const Text(
-                  'ANALYTICS & PROFILE',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 0.7,
+                const Expanded(
+                  child: Text(
+                    'ANALYTICS & PROFILE',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.7,
+                    ),
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                const Spacer(),
+                const SizedBox(width: 8),
                 TextButton.icon(
                   onPressed: () => _openLogBodyMetricModal(state),
                   icon: const Icon(Icons.monitor_weight_outlined, size: 18),
@@ -1018,70 +1023,72 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'BODY WEIGHT TREND',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.8,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'BODY WEIGHT TREND',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.8,
+                        ),
                       ),
-                    ),
-                    if (latest != null) ...[
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          Text(
-                            '${_formatNum(latest.weight)} kg',
-                            style: const TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                          if (latest.bodyFatPercentage != null) ...[
-                            const SizedBox(width: 8),
+                      if (latest != null) ...[
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
                             Text(
-                              '• ${_formatNum(latest.bodyFatPercentage!)}% BF',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: _mutedColor(context),
+                              '${_formatNum(latest.weight)} kg',
+                              style: const TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w900,
                               ),
                             ),
-                          ],
-                          if (delta != null) ...[
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: (delta <= 0
-                                        ? GrindColors.emerald
-                                        : GrindColors.amber)
-                                    .withValues(alpha: 0.16),
-                                borderRadius: BorderRadius.circular(99),
-                              ),
-                              child: Text(
-                                '${delta >= 0 ? '+' : ''}${delta.toStringAsFixed(1)} kg',
+                            if (latest.bodyFatPercentage != null)
+                              Text(
+                                '• ${_formatNum(latest.bodyFatPercentage!)}% BF',
                                 style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                  color: delta <= 0
-                                      ? GrindColors.emerald
-                                      : GrindColors.amber,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: _mutedColor(context),
                                 ),
                               ),
-                            ),
+                            if (delta != null)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: (delta <= 0
+                                          ? GrindColors.emerald
+                                          : GrindColors.amber)
+                                      .withValues(alpha: 0.16),
+                                  borderRadius: BorderRadius.circular(99),
+                                ),
+                                child: Text(
+                                  '${delta >= 0 ? '+' : ''}${delta.toStringAsFixed(1)} kg',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    color: delta <= 0
+                                        ? GrindColors.emerald
+                                        : GrindColors.amber,
+                                  ),
+                                ),
+                              ),
                           ],
-                        ],
-                      ),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
+                const SizedBox(width: 8),
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
                     backgroundColor: GrindColors.red,
@@ -1334,6 +1341,182 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
     );
   }
 
+  Widget _buildWeeklyMuscleDistributionCard(
+    BuildContext context,
+    AppState state,
+  ) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final windowStart = today.subtract(const Duration(days: 6));
+
+    const groups = [
+      ('Chest', GrindColors.red),
+      ('Back', GrindColors.blue),
+      ('Legs', GrindColors.emerald),
+      ('Shoulders', GrindColors.amber),
+      ('Arms', GrindColors.purple),
+      ('Core', GrindColors.cyan),
+    ];
+
+    final counts = <String, int>{for (final g in groups) g.$1: 0};
+    int totalSets = 0;
+
+    for (final w in state.workouts) {
+      final local = w.completedAt.toLocal();
+      final day = DateTime(local.year, local.month, local.day);
+      if (day.isBefore(windowStart) || day.isAfter(today)) continue;
+      for (final ex in w.exercises) {
+        final completedCount = ex.sets.where((s) => s.completed).length;
+        if (completedCount == 0) continue;
+        final group =
+            _mapMuscleToGroup(ex.muscle) ?? _mapMuscleToGroup(w.muscle);
+        if (group != null) {
+          counts[group] = (counts[group] ?? 0) + completedCount;
+          totalSets += completedCount;
+        }
+      }
+    }
+
+    final maxGroupSets = counts.values.fold<int>(0, (a, b) => math.max(a, b));
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.bar_chart_rounded,
+                  size: 18,
+                  color: GrindColors.cyan,
+                ),
+                const SizedBox(width: 7),
+                const Expanded(
+                  child: Text(
+                    'WEEKLY MUSCLE SET DISTRIBUTION',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.8,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '$totalSets sets (7d)',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: GrindColors.cyan,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (totalSets == 0)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                child: Center(
+                  child: Text(
+                    'No completed sets logged in the last 7 days.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 13, color: _mutedColor(context)),
+                  ),
+                ),
+              )
+            else
+              ...List.generate(groups.length, (i) {
+                final name = groups[i].$1;
+                final color = groups[i].$2;
+                final count = counts[name] ?? 0;
+                final ratio =
+                    maxGroupSets > 0 ? (count / maxGroupSets).clamp(0.0, 1.0) : 0.0;
+                return Padding(
+                  padding: EdgeInsets.only(
+                    bottom: i == groups.length - 1 ? 0 : 10,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              name,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          Text(
+                            '$count ${count == 1 ? 'set' : 'sets'}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: count > 0 ? color : _mutedColor(context),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 5),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: LinearProgressIndicator(
+                          value: ratio,
+                          minHeight: 7,
+                          backgroundColor:
+                              _borderColor(context).withValues(alpha: 0.55),
+                          valueColor: AlwaysStoppedAnimation<Color>(color),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String? _mapMuscleToGroup(String raw) {
+    final m = raw.trim().toLowerCase();
+    if (m.isEmpty) return null;
+    if (m.contains('chest') || m.contains('pec')) return 'Chest';
+    if (m.contains('back') ||
+        m.contains('lat') ||
+        m.contains('trap') ||
+        m.contains('rhomboid')) {
+      return 'Back';
+    }
+    if (m.contains('leg') ||
+        m.contains('quad') ||
+        m.contains('hamstring') ||
+        m.contains('glute') ||
+        m.contains('calf') ||
+        m.contains('calves') ||
+        m.contains('lower body')) {
+      return 'Legs';
+    }
+    if (m.contains('shoulder') || m.contains('delt')) return 'Shoulders';
+    if (m.contains('arm') ||
+        m.contains('bicep') ||
+        m.contains('tricep') ||
+        m.contains('forearm')) {
+      return 'Arms';
+    }
+    if (m.contains('core') || m.contains('ab') || m.contains('oblique')) {
+      return 'Core';
+    }
+    return null;
+  }
+
   Widget _buildPrTrophyWallCard(
     BuildContext context,
     List<PersonalRecord> prs,
@@ -1346,26 +1529,25 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Row(
-                  children: [
-                    Icon(
-                      Icons.emoji_events_rounded,
-                      size: 18,
-                      color: GrindColors.amber,
-                    ),
-                    SizedBox(width: 7),
-                    Text(
-                      'PR TROPHY WALL',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.8,
-                      ),
-                    ),
-                  ],
+                const Icon(
+                  Icons.emoji_events_rounded,
+                  size: 18,
+                  color: GrindColors.amber,
                 ),
+                const SizedBox(width: 7),
+                const Expanded(
+                  child: Text(
+                    'PR TROPHY WALL',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.8,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 8),
                 Text(
                   '${prs.length} records',
                   style: TextStyle(fontSize: 12, color: _mutedColor(context)),
@@ -1389,6 +1571,8 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                 final pr = prs[i];
                 final d = pr.achievedAt.toLocal();
                 final isTop = i == 0;
+                final isTopThree = i < 3;
+                final est1Rm = pr.maxWeight * (1 + (pr.maxReps / 30.0));
                 return Padding(
                   padding: EdgeInsets.only(bottom: i == prs.length - 1 ? 0 : 8),
                   child: Container(
@@ -1447,21 +1631,45 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Text(
-                              '${_formatNum(pr.maxWeight)} kg',
+                              '${_formatNum(pr.maxWeight)} kg × ${pr.maxReps}',
                               style: const TextStyle(
                                 fontWeight: FontWeight.w900,
-                                fontSize: 14,
+                                fontSize: 13.5,
                                 color: GrindColors.amber,
                               ),
                             ),
-                            Text(
-                              '${pr.maxReps} reps • ~${_formatNum(pr.maxWeight * (1 + (pr.maxReps / 30.0)))} kg 1RM',
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
-                                color: _mutedColor(context),
+                            if (pr.maxWeight > 0 && pr.maxReps > 0) ...[
+                              const SizedBox(height: 3),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: (isTopThree
+                                          ? GrindColors.emerald
+                                          : GrindColors.blue)
+                                      .withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: (isTopThree
+                                            ? GrindColors.emerald
+                                            : GrindColors.blue)
+                                        .withValues(alpha: 0.35),
+                                  ),
+                                ),
+                                child: Text(
+                                  'Est. 1RM ${_formatNum(est1Rm)} kg',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                    color: isTopThree
+                                        ? GrindColors.emerald
+                                        : GrindColors.blue,
+                                  ),
+                                ),
                               ),
-                            ),
+                            ],
                           ],
                         ),
                       ],

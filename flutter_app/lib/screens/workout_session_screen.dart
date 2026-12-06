@@ -48,6 +48,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
     'Mobility',
   ];
 
+  static const List<String?> _supersetCycle = [null, 'SS-A', 'SS-B', 'SS-C'];
   static const List<int> _baseRestPresets = [60, 90, 120];
 
   final TextEditingController _titleController = TextEditingController();
@@ -281,6 +282,79 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
         SnackBar(content: Text('Loaded plan: ${plan.name}')),
       );
     }
+  }
+
+  void _repeatLastSession(WorkoutSessionRecord last) {
+    for (final ex in _activeExercises) {
+      ex.dispose();
+    }
+    _activeExercises.clear();
+
+    _titleController.text = last.title;
+    _loadedPlanName = null;
+    _selectedMuscle = _matchOption(
+      last.muscle,
+      _muscleCategories,
+      fallback: 'Full Body',
+    );
+    _selectedCategory = _matchOption(
+      last.category,
+      _workoutCategories,
+      fallback: 'Strength',
+    );
+
+    for (final exLog in last.exercises) {
+      final parsedNotes = _parseSupersetTagFromNotes(exLog.notes);
+      final sets = exLog.sets.isEmpty
+          ? [
+              _EditableSetEntry(
+                weight: 20,
+                reps: 10,
+                restSeconds: _restPresetSeconds,
+                completed: false,
+              ),
+            ]
+          : exLog.sets
+              .map(
+                (s) => _EditableSetEntry(
+                  weight: s.weight,
+                  reps: s.reps > 0 ? s.reps : 10,
+                  restSeconds: s.restSeconds > 0 ? s.restSeconds : _restPresetSeconds,
+                  completed: false,
+                  setType: s.setType,
+                  rpe: s.rpe,
+                ),
+              )
+              .toList();
+      _activeExercises.add(
+        _ActiveExerciseEntry(
+          exerciseName: exLog.exerciseName,
+          muscle: exLog.muscle,
+          category: exLog.category,
+          supersetGroup: parsedNotes.supersetGroup,
+          notes: parsedNotes.cleanNotes,
+          sets: sets,
+        ),
+      );
+    }
+
+    if (mounted) {
+      setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Loaded last session: ${last.title}')),
+      );
+    }
+  }
+
+  void _cycleSupersetGroup(int exIndex) {
+    if (exIndex < 0 || exIndex >= _activeExercises.length) return;
+    final entry = _activeExercises[exIndex];
+    final currentIdx = _supersetCycle.indexOf(entry.supersetGroup);
+    final nextIdx = (currentIdx + 1) % _supersetCycle.length;
+    HapticFeedback.selectionClick();
+    setState(() {
+      entry.supersetGroup = _supersetCycle[nextIdx];
+    });
   }
 
   String _inferPlanMuscle(WorkoutPlanRecord plan) {
@@ -729,6 +803,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
             muscle: ex.muscle,
             category: _selectedCategory,
             sets: completedSets,
+            notes: _composeSupersetNotes(ex.supersetGroup, ex.notes),
           ),
         );
       }
@@ -992,6 +1067,11 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
                 loadedPlanName: _loadedPlanName,
                 planCount: state.plans.length,
                 onPickPlan: () => _showPlanPicker(state),
+                lastWorkoutTitle:
+                    state.workouts.isNotEmpty ? state.workouts.first.title : null,
+                onRepeatLast: state.workouts.isNotEmpty
+                    ? () => _repeatLastSession(state.workouts.first)
+                    : null,
               ),
               const SizedBox(height: 12),
               _LiveTelemetryRow(
@@ -1164,6 +1244,16 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
                                 ),
                                 label: const Text('Load Plan'),
                               ),
+                            if (state.workouts.isNotEmpty)
+                              OutlinedButton.icon(
+                                onPressed: () =>
+                                    _repeatLastSession(state.workouts.first),
+                                icon: const Icon(
+                                  Icons.replay_rounded,
+                                  size: 18,
+                                ),
+                                label: const Text('Repeat Last Session'),
+                              ),
                           ],
                         ),
                       ],
@@ -1180,6 +1270,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
                     entry: ex,
                     personalRecord: pr,
                     previousHint: prevHint,
+                    onCycleSuperset: () => _cycleSupersetGroup(exIndex),
                     onSwapExercise: () => _showSwapExercisePicker(state, exIndex),
                     onOpenPlateCalculator: () {
                       final topWeight = ex.sets.isNotEmpty
@@ -1429,63 +1520,123 @@ class _PlanPickerBanner extends StatelessWidget {
     required this.loadedPlanName,
     required this.planCount,
     required this.onPickPlan,
+    this.lastWorkoutTitle,
+    this.onRepeatLast,
   });
 
   final String? loadedPlanName;
   final int planCount;
   final VoidCallback onPickPlan;
+  final String? lastWorkoutTitle;
+  final VoidCallback? onRepeatLast;
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
+    final border = isDark ? GrindColors.darkBorder : GrindColors.lightBorder;
 
     return Card(
-      child: InkWell(
-        onTap: onPickPlan,
-        borderRadius: BorderRadius.circular(18),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: GrindColors.red.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.playlist_add_check_rounded,
-                  color: GrindColors.red,
-                  size: 20,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      loadedPlanName ?? 'Freestyle Session',
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                      ),
-                      overflow: TextOverflow.ellipsis,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkWell(
+            onTap: onPickPlan,
+            borderRadius: onRepeatLast != null
+                ? const BorderRadius.vertical(top: Radius.circular(18))
+                : BorderRadius.circular(18),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: GrindColors.red.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    Text(
-                      planCount > 0
-                          ? 'Tap to load from $planCount saved plan${planCount == 1 ? '' : 's'}'
-                          : 'No saved plans yet — build below',
-                      style: TextStyle(fontSize: 12, color: muted),
+                    child: const Icon(
+                      Icons.playlist_add_check_rounded,
+                      color: GrindColors.red,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          loadedPlanName ?? 'Freestyle Session',
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          planCount > 0
+                              ? 'Tap to load from $planCount saved plan${planCount == 1 ? '' : 's'}'
+                              : 'No saved plans yet — build below',
+                          style: TextStyle(fontSize: 12, color: muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.keyboard_arrow_down_rounded),
+                ],
+              ),
+            ),
+          ),
+          if (onRepeatLast != null && lastWorkoutTitle != null) ...[
+            Divider(height: 1, color: border),
+            InkWell(
+              onTap: onRepeatLast,
+              borderRadius: const BorderRadius.vertical(
+                bottom: Radius.circular(18),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.replay_rounded,
+                      size: 16,
+                      color: GrindColors.cyan,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Repeat Last Session: $lastWorkoutTitle',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: GrindColors.cyan,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    const Text(
+                      'Repeat',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: GrindColors.cyan,
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      size: 16,
+                      color: GrindColors.cyan,
                     ),
                   ],
                 ),
               ),
-              const Icon(Icons.keyboard_arrow_down_rounded),
-            ],
-          ),
-        ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -1597,6 +1748,7 @@ class _ActiveExerciseCard extends StatelessWidget {
     required this.entry,
     required this.personalRecord,
     required this.previousHint,
+    required this.onCycleSuperset,
     required this.onSwapExercise,
     required this.onOpenPlateCalculator,
     required this.onRemoveExercise,
@@ -1609,6 +1761,7 @@ class _ActiveExerciseCard extends StatelessWidget {
   final _ActiveExerciseEntry entry;
   final PersonalRecord? personalRecord;
   final String? previousHint;
+  final VoidCallback onCycleSuperset;
   final VoidCallback onSwapExercise;
   final VoidCallback onOpenPlateCalculator;
   final VoidCallback onRemoveExercise;
@@ -1624,9 +1777,17 @@ class _ActiveExerciseCard extends StatelessWidget {
     final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
     final pr = personalRecord;
     final hint = previousHint;
+    final ssGroup = entry.supersetGroup;
+    final ssColor = _supersetBadgeColor(ssGroup) ?? muted;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
+      shape: ssGroup != null
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: BorderSide(color: ssColor.withValues(alpha: 0.45)),
+            )
+          : null,
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
@@ -1650,7 +1811,48 @@ class _ActiveExerciseCard extends StatelessWidget {
                       Wrap(
                         spacing: 8,
                         runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
+                          InkWell(
+                            onTap: onCycleSuperset,
+                            borderRadius: BorderRadius.circular(999),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: ssGroup != null
+                                    ? ssColor.withValues(alpha: 0.16)
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: ssGroup != null
+                                      ? ssColor.withValues(alpha: 0.55)
+                                      : border,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.link_rounded,
+                                    size: 12,
+                                    color: ssGroup != null ? ssColor : muted,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    ssGroup ?? 'None',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      color: ssGroup != null ? ssColor : muted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                           Text(
                             entry.muscle,
                             style: TextStyle(
@@ -2709,6 +2911,8 @@ class _ActiveExerciseEntry {
     required this.muscle,
     required this.category,
     required this.sets,
+    this.supersetGroup,
+    this.notes = '',
   }) : uid = '${DateTime.now().microsecondsSinceEpoch}-$exerciseName';
 
   final String uid;
@@ -2716,6 +2920,8 @@ class _ActiveExerciseEntry {
   final String muscle;
   final String category;
   final List<_EditableSetEntry> sets;
+  String? supersetGroup;
+  String notes;
 
   double get completedVolume => sets
       .where((s) => s.completed)
@@ -2734,6 +2940,8 @@ class _EditableSetEntry {
     required this.reps,
     this.restSeconds = 60,
     this.completed = false,
+    this.setType = 'normal',
+    this.rpe,
   })  : uid = '${_counter++}-${DateTime.now().microsecondsSinceEpoch}',
         weightController = TextEditingController(text: _formatWeight(weight)),
         repsController = TextEditingController(text: reps.toString());
@@ -2745,7 +2953,7 @@ class _EditableSetEntry {
   int reps;
   int restSeconds;
   bool completed;
-  String setType = 'normal';
+  String setType;
   double? rpe;
   final TextEditingController weightController;
   final TextEditingController repsController;
@@ -2802,4 +3010,38 @@ String _formatWeight(double value) {
     return value.toInt().toString();
   }
   return value.toStringAsFixed(1);
+}
+
+Color? _supersetBadgeColor(String? group) {
+  switch (group) {
+    case 'SS-A':
+      return GrindColors.purple;
+    case 'SS-B':
+      return GrindColors.cyan;
+    case 'SS-C':
+      return GrindColors.amber;
+    default:
+      return null;
+  }
+}
+
+String _composeSupersetNotes(String? supersetGroup, String existingNotes) {
+  final stripped = existingNotes
+      .replaceAll(RegExp(r'\[SS-[ABC]\]'), '')
+      .trim();
+  if (supersetGroup == null || supersetGroup.isEmpty) {
+    return stripped;
+  }
+  return stripped.isEmpty ? '[$supersetGroup]' : '[$supersetGroup] $stripped';
+}
+
+({String? supersetGroup, String cleanNotes}) _parseSupersetTagFromNotes(
+  String rawNotes,
+) {
+  final match = RegExp(r'\[(SS-[ABC])\]').firstMatch(rawNotes);
+  final group = match?.group(1);
+  final clean = rawNotes
+      .replaceAll(RegExp(r'\[SS-[ABC]\]'), '')
+      .trim();
+  return (supersetGroup: group, cleanNotes: clean);
 }

@@ -1006,6 +1006,7 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                 PopupMenuButton<String>(
                   tooltip: 'Post safety options',
                   padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
                   icon: Icon(
                     Icons.more_vert_rounded,
                     size: 19,
@@ -1187,11 +1188,18 @@ class _ChatConversationScaffold extends StatelessWidget {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('# ${room.name}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+            Text(
+              '# ${room.name}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+            ),
             Text(
               state.socketConnected
                   ? 'Real-time • ${state.onlineAthletes} online'
                   : 'Offline cached',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
@@ -1232,7 +1240,7 @@ class _ChatConversationBodyState extends State<_ChatConversationBody> {
   Timer? _typingTimer;
   bool _isCurrentlyTyping = false;
   bool _isSending = false;
-  int _lastMsgCount = 0;
+  String? _lastNewestMsgKey;
 
   @override
   void initState() {
@@ -1251,8 +1259,13 @@ class _ChatConversationBodyState extends State<_ChatConversationBody> {
   void didUpdateWidget(covariant _ChatConversationBody oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.room.id != widget.room.id) {
-      _lastMsgCount = 0;
-      _appState?.setConversationOpen(widget.room.id);
+      _typingTimer?.cancel();
+      if (_isCurrentlyTyping) {
+        _isCurrentlyTyping = false;
+        _appState?.emitTyping(oldWidget.room.id, false);
+      }
+      _lastNewestMsgKey = null;
+      unawaited(_appState?.setConversationOpen(widget.room.id));
       _scrollToBottom(animate: false);
     }
   }
@@ -1416,10 +1429,15 @@ class _ChatConversationBodyState extends State<_ChatConversationBody> {
         .where((name) => name != state.currentUser?.name)
         .toList();
 
-    if (messages.length > _lastMsgCount && _lastMsgCount > 0) {
+    final newestKey = messages.isEmpty
+        ? null
+        : (messages.last.remoteId ?? messages.last.localId);
+    if (newestKey != null &&
+        _lastNewestMsgKey != null &&
+        newestKey != _lastNewestMsgKey) {
       _scrollToBottom();
     }
-    _lastMsgCount = messages.length;
+    _lastNewestMsgKey = newestKey;
 
     final currentUid = state.currentUser?.id ?? 'offline-guest';
 
