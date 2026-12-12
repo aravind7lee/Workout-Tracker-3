@@ -198,3 +198,69 @@ class _WorkoutNotesSheetState extends State<WorkoutNotesSheet> {
         ),
       );
 }
+
+typedef WorkoutRestSettings = ({int seconds, bool autoStart});
+
+class WorkoutRestSettingsScreen extends StatefulWidget {
+  const WorkoutRestSettingsScreen(
+      {super.key, required this.initial, required this.presets});
+
+  final WorkoutRestSettings initial;
+  final List<int> presets;
+
+  @override
+  State<WorkoutRestSettingsScreen> createState() =>
+      _WorkoutRestSettingsScreenState();
+}
+
+class _WorkoutRestSettingsScreenState extends State<WorkoutRestSettingsScreen> {
+  late WorkoutRestSettings _settings = widget.initial;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Session settings')),
+        body: GrindPageContainer(
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              const GrindDataNotice(),
+              GrindSurfaceCard(
+                padding: EdgeInsets.zero,
+                child: SwitchListTile(
+                  title: const Text('Start rest automatically'),
+                  subtitle:
+                      const Text('Start the timer when you complete a set.'),
+                  value: _settings.autoStart,
+                  onChanged: (enabled) => setState(() => _settings =
+                      (seconds: _settings.seconds, autoStart: enabled)),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text('Rest duration', style: GrindText.sectionTitle(context)),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final seconds in widget.presets)
+                    ChoiceChip(
+                      label: Text('$seconds s'),
+                      selected: _settings.seconds == seconds,
+                      materialTapTargetSize: MaterialTapTargetSize.padded,
+                      onSelected: (_) => setState(() => _settings =
+                          (seconds: seconds, autoStart: _settings.autoStart)),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, _settings),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  shape: const StadiumBorder(),
+                ),
+                child: const Text('Apply to this session'),
+              ),
+            ],
+          ),
+        ),
+      );
+}

@@ -33,6 +33,8 @@ Map<String, Object?> localBackup(AppState state) => {
             ...plan.toApiPayload(),
           },
       ],
+      'customExercises':
+          state.customExercises.map((item) => item.toJson()).toList(),
       'customSplits': state.customSplits.map((s) => s.toJson()).toList(),
       'meals': [
         for (final meal in state.meals)

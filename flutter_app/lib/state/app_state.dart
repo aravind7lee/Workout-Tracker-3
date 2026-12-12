@@ -36,6 +36,7 @@ class AppState extends ChangeNotifier {
   String _activeChatRoom = 'general';
 
   List<ExerciseItem> _exercises = [];
+  List<ExerciseItem> _customExercises = const [];
   List<FoodCatalogItem> _foodCatalog = [];
   List<Map<String, dynamic>> _splitsCatalog = [];
 
@@ -154,7 +155,10 @@ class AppState extends ChangeNotifier {
   String get activeChatRoom => _activeChatRoom;
   List<ChatRoomInfo> get chatRooms => _chatRooms;
 
-  List<ExerciseItem> get exercises => _exercises;
+  List<ExerciseItem> get exercises => _customExercises.isEmpty
+      ? _exercises
+      : [..._exercises, ..._customExercises];
+  List<ExerciseItem> get customExercises => List.unmodifiable(_customExercises);
   List<FoodCatalogItem> get foodCatalog => _foodCatalog;
   List<Map<String, dynamic>> get splitsCatalog => _splitsCatalog;
   List<WorkoutSessionRecord> get workouts => _workouts;
@@ -356,7 +360,42 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
+  String get _customExercisesKey =>
+      'custom_exercises_${_currentUser?.id ?? 'device'}';
+
+  Future<void> _loadCustomExercises() async {
+    final key = _customExercisesKey;
+    final raw = await _db.getKV(key);
+    if (_customExercisesKey != key) return;
+    try {
+      final parsed = raw == null ? const [] : jsonDecode(raw) as List;
+      _customExercises = [
+        for (final row in parsed)
+          ExerciseItem.fromJson(Map<String, dynamic>.from(row as Map)),
+      ];
+    } on FormatException {
+      _customExercises = const [];
+    } on TypeError {
+      _customExercises = const [];
+    }
+  }
+
+  Future<void> createCustomExercise(ExerciseItem exercise) async {
+    final trimmed = exercise.name.trim().toLowerCase();
+    if (trimmed.isEmpty ||
+        exercises.any((item) => item.name.toLowerCase() == trimmed)) {
+      throw ArgumentError('Exercise names must be unique and non-empty.');
+    }
+    final next = [..._customExercises, exercise];
+    final key = _customExercisesKey;
+    await _db.setKV(key, jsonEncode([for (final item in next) item.toJson()]));
+    if (_customExercisesKey != key) return;
+    _customExercises = next;
+    notifyListeners();
+  }
+
   Future<void> _loadFromLocalDb() async {
+    await _loadCustomExercises();
     _workouts = await _db.getWorkouts();
     _plans = await _db.getPlans();
     _customSplits = await _db.getCustomSplits();
@@ -630,6 +669,7 @@ class AppState extends ChangeNotifier {
     _registeredDevicesCount = 0;
     _backendFcmConfigured = null;
     _pendingNotificationRoute = null;
+    await _loadCustomExercises();
     await _persistCurrentUser();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('auth_token');
@@ -655,6 +695,7 @@ class AppState extends ChangeNotifier {
     _api.setToken(token);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('auth_token', token);
+    await _loadCustomExercises();
     await _persistCurrentUser();
     _socket.connect(token);
     notifyListeners();
@@ -672,6 +713,7 @@ class AppState extends ChangeNotifier {
     _backendFcmConfigured = null;
     _pendingNotificationRoute = null;
     _api.setToken(null);
+    await _loadCustomExercises();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('auth_token');
     await prefs.remove('auth_user');
@@ -1179,6 +1221,22 @@ class AppState extends ChangeNotifier {
       }
     }
     return pts;
+  }
+
+  String get _strengthDraftKey =>
+      'strength_draft_${_currentUser?.id ?? 'device'}';
+
+  Future<Map<String, dynamic>?> loadStrengthDraft() async {
+    final raw = await _db.getKV(_strengthDraftKey);
+    if (raw == null) return null;
+    final json = jsonDecode(raw);
+    return json is Map ? Map<String, dynamic>.from(json) : null;
+  }
+
+  Future<void> saveStrengthDraft(
+      String? ownerId, Map<String, dynamic>? draft) async {
+    if (ownerId != _currentUser?.id) return;
+    await _db.setKV(_strengthDraftKey, jsonEncode(draft));
   }
 
   // ---- WORKOUT LOGGING, UPDATING, DELETING ----

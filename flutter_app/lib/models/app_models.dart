@@ -362,6 +362,22 @@ class ExerciseItem {
       restPeriodTip: (json['restPeriodTip'] ?? '').toString(),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'muscleGroup': muscleGroup,
+        'muscleKey': muscleKey,
+        'sets': sets,
+        'type': type,
+        'difficulty': difficulty,
+        'equipment': equipment,
+        'videoUrl': videoUrl,
+        'formTips': formTips,
+        'commonMistakes': commonMistakes,
+        'breathingTip': breathingTip,
+        'restPeriodTip': restPeriodTip,
+      };
 }
 
 class ExerciseSetLog {

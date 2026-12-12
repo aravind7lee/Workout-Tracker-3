@@ -21,16 +21,19 @@ class WorkoutSessionScreen extends StatefulWidget {
     super.key,
     this.initialPlan,
     this.initialExercise,
+    this.recoverDraft = false,
   });
 
   final WorkoutPlanRecord? initialPlan;
   final ExerciseItem? initialExercise;
+  final bool recoverDraft;
 
   @override
   State<WorkoutSessionScreen> createState() => _WorkoutSessionScreenState();
 }
 
-class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
+class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
+    with WidgetsBindingObserver {
   static const List<String> _muscleCategories = [
     'Full Body',
     'Chest',
@@ -59,6 +62,14 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
 
   WorkoutFeedback _feedback = (rating: null, notes: '');
   String? _finishLocalId;
+  late final AppState _appState;
+  late final String? _draftOwnerId;
+  Timer? _draftTimer;
+  Future<void> _draftWrites = Future.value();
+  bool _restoringDraft = false;
+  bool _restored = false;
+  bool _draftCommitted = false;
+  int _restoredSeconds = 0;
   final TextEditingController _titleController = TextEditingController();
   final List<_ActiveExerciseEntry> _activeExercises = [];
 
@@ -83,12 +94,13 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
   bool _saving = false;
   bool _reviewingFinish = false;
 
-  int get _elapsedSeconds => _workoutClock.elapsed.inSeconds;
+  int get _elapsedSeconds => _restoredSeconds + _workoutClock.elapsed.inSeconds;
 
   @override
   void initState() {
     super.initState();
-    final appState = context.read<AppState>();
+    final appState = _appState = context.read<AppState>();
+    _draftOwnerId = appState.currentUser?.id;
     final defaultRest = appState.settings.defaultRestSeconds.clamp(15, 600);
     _restPresetSeconds = defaultRest;
     _restRemainingSeconds = defaultRest;
@@ -103,6 +115,162 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
           initialEx, appState.personalRecords[initialEx.name]);
     } else {
       _titleController.text = 'Strength Workout';
+    }
+    if (widget.recoverDraft && appState.initialized) {
+      WidgetsBinding.instance.addObserver(this);
+      _titleController.addListener(_scheduleDraftWrite);
+      _restoringDraft = true;
+      unawaited(_restoreStrengthDraft());
+    }
+  }
+
+  Future<void> _restoreStrengthDraft() async {
+    try {
+      final draft = await _appState.loadStrengthDraft();
+      if (!mounted || draft == null) return;
+      final session = WorkoutSessionRecord.fromJson(draft);
+      if (_appState.workouts
+          .any((workout) => workout.localId == session.localId)) {
+        _queueDraft(null);
+        return;
+      }
+      if (session.exercises.isEmpty) return;
+      final imperial = _appState.settings.units == 'imperial';
+      final active = [
+        for (final exercise in session.exercises)
+          _ActiveExerciseEntry(
+            exerciseName: exercise.exerciseName,
+            muscle: exercise.muscle,
+            category: exercise.category,
+            notes: _parseSupersetTagFromNotes(exercise.notes).cleanNotes,
+            supersetGroup:
+                _parseSupersetTagFromNotes(exercise.notes).supersetGroup,
+            sets: [
+              for (final set in exercise.sets)
+                _EditableSetEntry(
+                    weight: set.weight,
+                    reps: set.reps,
+                    restSeconds: set.restSeconds,
+                    completed: set.completed,
+                    setType: set.setType,
+                    rpe: set.rpe,
+                    isImperial: imperial),
+            ],
+          ),
+      ];
+      super.setState(() {
+        _titleController.text = session.title;
+        _selectedCategory = _matchOption(session.category, _workoutCategories,
+            fallback: 'Strength');
+        _selectedMuscle = _matchOption(session.muscle, _muscleCategories,
+            fallback: 'Full Body');
+        _finishLocalId = session.localId;
+        _restoredSeconds =
+            (draft['elapsedSeconds'] as int? ?? 0).clamp(0, 86400);
+        _restPresetSeconds =
+            (draft['restPreset'] as int? ?? _restPresetSeconds).clamp(15, 600);
+        _restPresets = ({..._restPresets, _restPresetSeconds}.toList()..sort());
+        _restRemainingSeconds =
+            (draft['restRemaining'] as int? ?? _restPresetSeconds)
+                .clamp(0, 600);
+        _autoRestOnSet = draft['autoRest'] != false;
+        _feedback = (rating: session.rating, notes: session.notes);
+        _workoutStarted = true;
+        _restored = true;
+        for (final exercise in _activeExercises) {
+          exercise.dispose();
+        }
+        _activeExercises
+          ..clear()
+          ..addAll(active);
+      });
+    } catch (error) {
+      debugPrint('Could not recover strength workout: ${error.runtimeType}');
+    } finally {
+      if (mounted) super.setState(() => _restoringDraft = false);
+    }
+  }
+
+  void _queueDraft(Map<String, dynamic>? draft) {
+    if (!widget.recoverDraft || !_appState.initialized) return;
+    _draftWrites = _draftWrites
+        .then((_) => _appState.saveStrengthDraft(_draftOwnerId, draft))
+        .catchError((Object error, StackTrace stack) {
+      debugPrint('Could not save strength draft: ${error.runtimeType}');
+    });
+  }
+
+  void _writeStrengthDraft() {
+    _draftTimer?.cancel();
+    if (!widget.recoverDraft ||
+        !_workoutStarted ||
+        _draftCommitted ||
+        _restoringDraft) {
+      return;
+    }
+    if (_activeExercises.isEmpty) {
+      _queueDraft(null);
+      return;
+    }
+    final id =
+        _finishLocalId ??= 'workout-${DateTime.now().microsecondsSinceEpoch}';
+    _queueDraft({
+      'localId': id,
+      'title': _titleController.text,
+      'category': _selectedCategory,
+      'muscle': _selectedMuscle,
+      'notes': _feedback.notes,
+      'rating': _feedback.rating,
+      'elapsedSeconds': _elapsedSeconds,
+      'restPreset': _restPresetSeconds,
+      'restRemaining': _restRemainingSeconds,
+      'autoRest': _autoRestOnSet,
+      'exercises': [
+        for (final exercise in _activeExercises)
+          WorkoutExerciseLog(
+            exerciseName: exercise.exerciseName,
+            muscle: exercise.muscle,
+            category: exercise.category,
+            notes:
+                _composeSupersetNotes(exercise.supersetGroup, exercise.notes),
+            sets: [
+              for (final set in exercise.sets)
+                ExerciseSetLog(
+                    weight: set.weight,
+                    reps: set.reps,
+                    restSeconds: set.restSeconds,
+                    completed: set.completed,
+                    setType: set.setType,
+                    rpe: set.rpe),
+            ],
+          ).toJson(),
+      ],
+    });
+  }
+
+  void _scheduleDraftWrite() {
+    if (!widget.recoverDraft ||
+        !_appState.initialized ||
+        !_workoutStarted ||
+        _draftCommitted ||
+        _restoringDraft) {
+      return;
+    }
+    _draftTimer?.cancel();
+    _draftTimer = Timer(const Duration(milliseconds: 350), _writeStrengthDraft);
+  }
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _scheduleDraftWrite();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _writeStrengthDraft();
     }
   }
 
@@ -144,6 +312,9 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _draftTimer?.cancel();
+    _writeStrengthDraft();
     _elapsedTimer?.cancel();
     _titleController.dispose();
     for (final ex in _activeExercises) {
@@ -175,24 +346,34 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
           _restRemainingSeconds = rem;
         }
       }
-      setState(() {});
+      super.setState(() {});
       if (!_elapsedRunning && !_restRunning) _elapsedTimer?.cancel();
     });
   }
 
   void _startWorkout() {
-    if (_workoutStarted || _activeExercises.isEmpty || _saving) return;
+    if (_restoringDraft ||
+        _workoutStarted ||
+        _activeExercises.isEmpty ||
+        _saving) {
+      return;
+    }
     setState(() {
       _workoutStarted = true;
+      _draftCommitted = false;
       _workoutClock.start();
     });
+    _writeStrengthDraft();
     _startElapsedTicker();
   }
 
   Future<void> _toggleElapsed() async {
     if (!_workoutStarted || _saving || _reviewingFinish) return;
     if (!_elapsedRunning) {
-      setState(_workoutClock.start);
+      setState(() {
+        _workoutClock.start();
+        _restored = false;
+      });
       _startElapsedTicker();
       return;
     }
@@ -210,6 +391,25 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
     if (!mounted || resume != true) return;
     setState(_workoutClock.start);
     _startElapsedTicker();
+  }
+
+  Future<void> _openSessionSettings() async {
+    final settings = await Navigator.of(context).push<WorkoutRestSettings>(
+      MaterialPageRoute(
+          builder: (_) => WorkoutRestSettingsScreen(
+                initial: (
+                  seconds: _restPresetSeconds,
+                  autoStart: _autoRestOnSet
+                ),
+                presets: _restPresets,
+              )),
+    );
+    if (!mounted || settings == null) return;
+    setState(() {
+      _autoRestOnSet = settings.autoStart;
+      if (!_restRunning) _restRemainingSeconds = settings.seconds;
+      _restPresetSeconds = settings.seconds;
+    });
   }
 
   Future<void> _editWorkoutNotes() async {
@@ -1488,6 +1688,9 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
 
     try {
       await appState.logWorkout(session);
+      _draftCommitted = true;
+      _draftTimer?.cancel();
+      _queueDraft(null);
       if (!mounted) return;
 
       final unlockedPrs = <PersonalRecord>[];
@@ -1582,6 +1785,8 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
       _selectedMuscle = 'Full Body';
       _selectedCategory = 'Strength';
       _workoutClock.reset();
+      _restoredSeconds = 0;
+      _restored = false;
       _workoutStarted = false;
       _restRemainingSeconds = _restPresetSeconds;
       _restEndsAtMs = null;
@@ -1699,6 +1904,14 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_restoringDraft) {
+      return const GrindPageContainer(
+        child: Padding(
+          padding: EdgeInsets.all(16),
+          child: GrindSkeletonState(label: 'Loading workout'),
+        ),
+      );
+    }
     final state = context.watch<AppState>();
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final border = isDark ? GrindColors.darkBorder : GrindColors.lightBorder;
@@ -1711,6 +1924,14 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
 
     final mainColumn = Column(
       children: [
+        if (_restored)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: GrindSurfaceCard(
+              child: Text('Session restored · Tap the clock to resume',
+                  style: GrindText.body(context)),
+            ),
+          ),
         if (hasParentScaffold)
           Container(
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
@@ -1797,6 +2018,11 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
                         onPressed: _saving ? null : _editWorkoutNotes,
                         icon: const Icon(Icons.notes_rounded, size: 18),
                         label: const Text('Notes'),
+                      ),
+                      IconButton(
+                        tooltip: 'Session settings',
+                        onPressed: _saving ? null : _openSessionSettings,
+                        icon: const Icon(Icons.tune_rounded),
                       ),
                       if (_activeExercises.length > 1)
                         TextButton.icon(

@@ -17,6 +17,7 @@ import 'profile_settings_screen.dart';
 import 'progress_tools_screens.dart';
 import 'body_weight_screen.dart';
 import 'coach_readiness_screen.dart';
+import 'strength_trend_screen.dart';
 import 'training_insights_screen.dart';
 import 'workouts_history_details_screen.dart';
 
@@ -638,6 +639,13 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
         icon: Icons.insights_rounded,
         color: GrindColors.red,
         onTap: () => push(const CoachReadinessScreen()),
+      ),
+      (
+        title: 'Strength trends',
+        subtitle: 'Compare weekly best estimated lifts',
+        icon: Icons.show_chart_rounded,
+        color: GrindColors.red,
+        onTap: () => push(const StrengthTrendScreen()),
       ),
       (
         title: 'Muscle focus',

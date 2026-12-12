@@ -13,8 +13,10 @@ const _poundsPerKg = 2.20462;
 String _muscleGroup(String name) {
   final lower = name.toLowerCase();
   if (lower.contains('chest') || lower.contains('pec')) return 'Chest';
-  if (lower.contains('back') || lower.contains('lat')) return 'Back';
   if (lower.contains('shoulder') || lower.contains('delt')) return 'Shoulders';
+  if (lower.contains('back') || RegExp(r'\blats?\b').hasMatch(lower)) {
+    return 'Back';
+  }
   if (RegExp('arm|bicep|tricep').hasMatch(lower)) return 'Arms';
   if (RegExp('leg|quad|hamstring|calf|glute|calves').hasMatch(lower)) {
     return 'Legs';

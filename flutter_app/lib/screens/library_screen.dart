@@ -9,6 +9,7 @@ import '../models/app_models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
+import 'custom_exercise_screen.dart';
 import 'form_check_screen.dart';
 import 'workout_session_screen.dart';
 
@@ -57,6 +58,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
   void dispose() {
     _searchController.dispose();
     super.dispose();
+  }
+
+  Future<void> _newExercise() async {
+    final exercise = await Navigator.of(context).push<ExerciseItem>(
+      MaterialPageRoute(builder: (_) => const CustomExerciseScreen()),
+    );
+    if (!mounted || exercise == null) return;
+    _clearFilters();
+    _searchController.text = exercise.name;
+    setState(() => _searchQuery = exercise.name);
   }
 
   bool get _hasActiveFilters =>
@@ -314,6 +325,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     ),
                     overflow: TextOverflow.ellipsis,
                   ),
+                ),
+                IconButton(
+                  tooltip: 'New exercise',
+                  onPressed: _newExercise,
+                  icon: const Icon(Icons.add_rounded),
                 ),
                 if (_hasActiveFilters)
                   TextButton(
@@ -684,7 +700,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                               style: const TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w800,
-                                ),
+                              ),
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -775,7 +791,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
-                    ),
+                  ),
                 ),
             ],
           ),
@@ -1372,8 +1388,7 @@ class _AddToPlanBottomSheet extends StatelessWidget {
                     },
                     icon: const Icon(Icons.add_rounded),
                     label: Text('Create "${exercise.muscleGroup} Plan"'),
-                    style: FilledButton.styleFrom(
-                    ),
+                    style: FilledButton.styleFrom(),
                   ),
                 ],
               ),
@@ -1666,7 +1681,7 @@ class _QuickLogSetDialogState extends State<_QuickLogSetDialog> {
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    ),
+                  ),
                 ),
               ),
             const Text(

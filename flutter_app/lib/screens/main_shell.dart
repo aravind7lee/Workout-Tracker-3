@@ -272,7 +272,7 @@ class _MainShellState extends State<MainShell> {
           onOpenCardioSteps: _openCardioSteps,
         ),
         const LibraryScreen(),
-        const WorkoutSessionScreen(),
+        const WorkoutSessionScreen(recoverDraft: true),
         const NutritionScreen(),
         const ChatsCommunityScreen(),
         const AnalyticsProfileScreen(),
@@ -410,8 +410,8 @@ class _MainShellState extends State<MainShell> {
                     borderRadius: BorderRadius.circular(GrindRadii.pill),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black
-                            .withValues(alpha: isDark ? 0.5 : 0.08),
+                        color:
+                            Colors.black.withValues(alpha: isDark ? 0.5 : 0.08),
                         blurRadius: 24,
                         offset: const Offset(0, 8),
                       ),

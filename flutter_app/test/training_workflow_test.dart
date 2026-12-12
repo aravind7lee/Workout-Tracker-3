@@ -5,8 +5,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:grindx_app/models/app_models.dart';
+import 'package:grindx_app/screens/coach_readiness_screen.dart';
+import 'package:grindx_app/screens/custom_exercise_screen.dart';
 import 'package:grindx_app/screens/data_export_screen.dart';
 import 'package:grindx_app/screens/plan_week_calendar_screen.dart';
+import 'package:grindx_app/screens/strength_trend_screen.dart';
 import 'package:grindx_app/screens/training_settings_screens.dart';
 import 'package:grindx_app/screens/warmup_screen.dart';
 import 'package:grindx_app/screens/workout_feedback_screen.dart';
@@ -59,6 +62,25 @@ class _TrainingState extends AppState {
   @override
   Future<void> savePlanCalendar(Map<int, Set<String>> schedule) async =>
       planCalendar = schedule;
+
+  ExerciseItem? createdExercise;
+  Map<String, dynamic>? strengthDraft;
+  bool recoverDraft = false;
+
+  @override
+  bool get initialized => recoverDraft;
+
+  @override
+  Future<void> createCustomExercise(ExerciseItem exercise) async =>
+      createdExercise = exercise;
+
+  @override
+  Future<Map<String, dynamic>?> loadStrengthDraft() async => strengthDraft;
+
+  @override
+  Future<void> saveStrengthDraft(
+          String? ownerId, Map<String, dynamic>? draft) async =>
+      strengthDraft = draft;
 
   final bool offline;
 
@@ -153,6 +175,75 @@ void main() {
     expect(record.toApiPayload()['notes'], 'Felt strong');
   });
 
+  test('Strength trends use complete weeks and completed working sets', () {
+    final date = DateTime(2026, 12, 12);
+    final workouts = [
+      for (final day in [16, 23, 30])
+        WorkoutSessionRecord(
+          localId: '$day',
+          title: 'Strength',
+          durationMinutes: 20,
+          calories: 0,
+          totalVolume: 245,
+          completedAt: DateTime(2026, 11, day),
+          exercises: const [
+            WorkoutExerciseLog(exerciseName: 'Bench', sets: [
+              ExerciseSetLog(reps: 3, weight: 50),
+              ExerciseSetLog(reps: 3, weight: 200, setType: 'warmup'),
+              ExerciseSetLog(reps: 3, weight: 300, completed: false),
+            ]),
+          ],
+        ),
+    ];
+    final trends = strengthTrends(workouts, date);
+    expect(trends.single.exercise, 'Bench');
+    expect(trends.single.weeklyPeaks, everyElement(closeTo(55, .001)));
+    expect(strengthTrends(workouts.take(2).toList(), date), isEmpty);
+  });
+
+  testWidgets(
+      'New screens keep controls reachable at 1.6x text on a narrow phone',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final state = _TrainingState(offline: true);
+    addTearDown(state.dispose);
+    for (final (screen, expected) in <(Widget, String)>[
+      (const TrainingPreferencesScreen(), 'Save preferences'),
+      (const DataExportScreen(), 'Copy JSON'),
+      (const WorkoutRemindersScreen(), 'Save reminder schedule'),
+      (const CustomExerciseScreen(), 'Save exercise'),
+      (const CoachReadinessScreen(), 'No recent training logged'),
+      (
+        const WorkoutFeedbackScreen(
+            title: 'Heavy strength session',
+            summary: '24:52 / 10 sets',
+            initial: (rating: null, notes: '')),
+        'Save workout'
+      ),
+    ]) {
+      await tester.pumpWidget(ChangeNotifierProvider<AppState>.value(
+        value: state,
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.6)),
+            child: child!,
+          ),
+          home: screen,
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text(expected), 150,
+          scrollable: find.byType(Scrollable).first);
+      expect(find.text(expected).hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   for (final (theme, width) in [
     (AppTheme.lightTheme, 360.0),
     (AppTheme.darkTheme, 390.0),
@@ -214,6 +305,75 @@ void main() {
       await tester.tap(find.text('Barbell squat'));
       await tester.pumpAndSettle();
       expect(find.text('Barbell squat'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Strength draft restores paused with rest settings at $width',
+        (tester) async {
+      viewport(tester);
+      final state = _TrainingState()..recoverDraft = true;
+      addTearDown(state.dispose);
+      state.strengthDraft = {
+        'localId': 'draft',
+        'title': 'Restored strength',
+        'elapsedSeconds': 80,
+        'restPreset': 75,
+        'notes': 'Keep the same setup',
+        'exercises': [
+          const WorkoutExerciseLog(exerciseName: 'Bench press', sets: [
+            ExerciseSetLog(reps: 3, weight: 50),
+          ]).toJson(),
+        ],
+      };
+      await tester.pumpWidget(
+          _app(state, theme, const WorkoutSessionScreen(recoverDraft: true)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Session restored'), findsOneWidget);
+      expect(find.text('01:20'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.text('01:20'), findsOneWidget);
+      final settings = find.byTooltip('Session settings');
+      await tester.ensureVisible(settings);
+      await tester.tap(settings);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('90 s'));
+      await tester.tap(find.text('Start rest automatically'));
+      await tester.tap(find.text('Apply to this session'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(state.strengthDraft?['restPreset'], 90);
+      expect(state.strengthDraft?['autoRest'], false);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Create an exercise from required fields at $width',
+        (tester) async {
+      viewport(tester);
+      final state = _TrainingState();
+      addTearDown(state.dispose);
+      await tester.pumpWidget(_app(state, theme, const CustomExerciseScreen()));
+      await tester.tap(find.text('Save exercise'));
+      await tester.pump();
+      expect(find.text('Enter an exercise name.'), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField), 'Incline cable press');
+      final menu = find.byType(DropdownButtonFormField<String>);
+      await tester.tap(menu.first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Chest').last);
+      await tester.pumpAndSettle();
+      await tester.tap(menu.last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cable').last);
+      await tester.pumpAndSettle();
+      final save = find.text('Save exercise');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(state.createdExercise?.name, 'Incline cable press');
+      expect(state.createdExercise?.muscleKey, 'chest');
+      expect(state.createdExercise?.equipment, 'Cable');
       expect(tester.takeException(), isNull);
     });
 
