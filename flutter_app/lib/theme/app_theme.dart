@@ -296,7 +296,69 @@ class AppTheme {
     ),
   );
 
-  static ThemeData get darkTheme {
+  // Built once: recreating ThemeData on every app rebuild is expensive.
+  static final ThemeData darkTheme = _buildDarkTheme();
+  static final ThemeData lightTheme = _buildLightTheme();
+
+  static DatePickerThemeData _datePickerTheme(bool dark) {
+    final text = dark ? GrindColors.darkText : GrindColors.lightText;
+    final muted = dark ? GrindColors.darkMuted : GrindColors.lightMuted;
+    final bg = dark ? GrindColors.darkBg : GrindColors.lightSurface;
+    final surface = dark ? GrindColors.darkSurface : GrindColors.lightSurface;
+    const headline = TextStyle(
+        fontFamily: 'Inter', fontSize: 28, fontWeight: FontWeight.w800);
+    return DatePickerThemeData(
+      backgroundColor: surface,
+      surfaceTintColor: Colors.transparent,
+      headerBackgroundColor: surface,
+      headerForegroundColor: text,
+      headerHeadlineStyle: headline,
+      headerHelpStyle: const TextStyle(
+          fontFamily: 'Inter', fontSize: 14, fontWeight: FontWeight.w700),
+      rangePickerBackgroundColor: bg,
+      rangePickerSurfaceTintColor: Colors.transparent,
+      rangePickerHeaderBackgroundColor: bg,
+      rangePickerHeaderForegroundColor: text,
+      rangePickerHeaderHeadlineStyle: headline,
+      rangePickerHeaderHelpStyle: const TextStyle(
+          fontFamily: 'Inter', fontSize: 14, fontWeight: FontWeight.w700),
+      rangeSelectionBackgroundColor:
+          GrindColors.red.withValues(alpha: dark ? .28 : .16),
+      rangeSelectionOverlayColor: WidgetStatePropertyAll(
+          GrindColors.red.withValues(alpha: .12)),
+      weekdayStyle: TextStyle(
+          fontFamily: 'Inter', fontWeight: FontWeight.w700, color: muted),
+      dayStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w600),
+      dayForegroundColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) return Colors.white;
+        if (states.contains(WidgetState.disabled)) {
+          return muted.withValues(alpha: .45);
+        }
+        return text;
+      }),
+      dayBackgroundColor: WidgetStateProperty.resolveWith((states) =>
+          states.contains(WidgetState.selected) ? GrindColors.red : null),
+      todayForegroundColor: WidgetStateProperty.resolveWith((states) =>
+          states.contains(WidgetState.selected)
+              ? Colors.white
+              : GrindColors.red),
+      todayBackgroundColor: WidgetStateProperty.resolveWith((states) =>
+          states.contains(WidgetState.selected) ? GrindColors.red : null),
+      todayBorder: const BorderSide(color: GrindColors.red, width: 1.4),
+      yearForegroundColor: WidgetStateProperty.resolveWith((states) =>
+          states.contains(WidgetState.selected) ? Colors.white : text),
+      yearBackgroundColor: WidgetStateProperty.resolveWith((states) =>
+          states.contains(WidgetState.selected) ? GrindColors.red : null),
+      dividerColor: dark ? GrindColors.darkBorder : GrindColors.lightBorder,
+      confirmButtonStyle: TextButton.styleFrom(
+          foregroundColor: GrindColors.red,
+          textStyle: const TextStyle(
+              fontFamily: 'Inter', fontWeight: FontWeight.w800, fontSize: 15)),
+      cancelButtonStyle: TextButton.styleFrom(foregroundColor: text),
+    );
+  }
+
+  static ThemeData _buildDarkTheme() {
     const scheme = ColorScheme.dark(
       primary: GrindColors.red,
       onPrimary: Colors.white,
@@ -327,6 +389,7 @@ class AppTheme {
       fontFamily: 'Inter',
       brightness: Brightness.dark,
       colorScheme: scheme,
+      datePickerTheme: _datePickerTheme(true),
       splashFactory: InkRipple.splashFactory,
       scaffoldBackgroundColor: GrindColors.darkBg,
       canvasColor: GrindColors.darkSurface,
@@ -573,7 +636,7 @@ class AppTheme {
     );
   }
 
-  static ThemeData get lightTheme {
+  static ThemeData _buildLightTheme() {
     const scheme = ColorScheme.light(
       primary: GrindColors.red,
       onPrimary: Colors.white,
@@ -604,6 +667,7 @@ class AppTheme {
       fontFamily: 'Inter',
       brightness: Brightness.light,
       colorScheme: scheme,
+      datePickerTheme: _datePickerTheme(false),
       splashFactory: InkRipple.splashFactory,
       scaffoldBackgroundColor: GrindColors.lightBg,
       textTheme: _buildTextTheme(GrindColors.lightText, GrindColors.lightMuted),

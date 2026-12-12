@@ -1,7 +1,6 @@
 import express from 'express';
 import mongoose from 'mongoose';
 import Workout from '../models/Workout.js';
-import User from '../models/User.js';
 import auth from '../middleware/auth.js';
 import { broadcastToUser } from './sse.js';
 import { check as checkAchievements } from '../services/achievementEngine.js';
@@ -352,66 +351,6 @@ router.post('/', auth, async (req, res) => {
     const savedWorkout = await workout.save();
     await savedWorkout.populate('exercises.exercise');
     
-    // Automatically update streak on completed workout
-    let streakInfo = null;
-    if (validatedStatus === 'completed') {
-      try {
-        const user = await User.findById(userId);
-        if (user) {
-          const today = new Date();
-          today.setHours(0, 0, 0, 0);
-          const todayStr = today.toISOString().split('T')[0];
-          
-          const lastCheckIn = user.lastStreakCheckIn ? new Date(user.lastStreakCheckIn) : null;
-          let lastCheckInStr = null;
-          if (lastCheckIn) {
-            lastCheckIn.setHours(0, 0, 0, 0);
-            lastCheckInStr = lastCheckIn.toISOString().split('T')[0];
-          }
-
-          if (lastCheckInStr !== todayStr) {
-            let newStreak = 1;
-            let streakStartDate = today;
-            if (lastCheckIn) {
-              const yesterday = new Date(today);
-              yesterday.setDate(yesterday.getDate() - 1);
-              const yesterdayStr = yesterday.toISOString().split('T')[0];
-              if (lastCheckInStr === yesterdayStr) {
-                newStreak = (user.currentStreak || 0) + 1;
-                streakStartDate = user.streakStartDate || today;
-              }
-            }
-
-            const updatedUser = await User.findByIdAndUpdate(userId, {
-              currentStreak: newStreak,
-              longestStreak: Math.max(user.longestStreak || 0, newStreak),
-              lastStreakCheckIn: today,
-              streakStartDate: streakStartDate,
-              $inc: { totalCheckIns: 1 },
-              $push: {
-                streakHistory: {
-                  date: today,
-                  streakDay: newStreak,
-                  workoutId: savedWorkout._id,
-                  tier: newStreak <= 7 ? 'Beginner' : newStreak <= 30 ? 'Intermediate' : newStreak <= 100 ? 'Advanced' : 'Expert'
-                }
-              }
-            }, { new: true });
-
-            streakInfo = {
-              currentStreak: newStreak,
-              longestStreak: updatedUser.longestStreak,
-              totalCheckIns: updatedUser.totalCheckIns,
-              isActiveToday: true
-            };
-            broadcastToUser(userId, 'streak_updated', streakInfo);
-          }
-        }
-      } catch (streakErr) {
-        console.warn('⚠️ Streak auto-update warning:', streakErr.message);
-      }
-    }
-
     // Broadcast real-time event
     broadcastToUser(userId, 'workout_updated', { workoutId: savedWorkout._id });
     
@@ -423,14 +362,14 @@ router.post('/', auth, async (req, res) => {
       void notifyWorkoutCompleted({
         userId,
         workout: savedWorkout,
-        streakInfo,
+        streakInfo: null,
         achievements
       }).catch((err) => console.warn('Workout push notification skipped:', err.message));
     }
     res.status(201).json({ 
       success: true,
       workout: savedWorkout,
-      streak: streakInfo,
+      streak: null,
       message: 'Workout saved successfully',
       achievements
     });
@@ -593,7 +532,7 @@ router.delete('/:id', auth, async (req, res) => {
     await Workout.findByIdAndDelete(req.params.id);
     
     // Broadcast real-time event
-    broadcastToUser(userId, 'workout_updated', { workoutId: req.params.id });
+    broadcastToUser(userId, 'workout_updated', { action: 'deleted', workoutId: req.params.id });
     
     res.json({ success: true, message: 'Workout deleted successfully' });
   } catch (error) {

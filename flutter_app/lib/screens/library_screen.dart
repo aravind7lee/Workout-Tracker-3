@@ -261,12 +261,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
               padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 4),
               child: Row(
                 children: [
-                  Semantics(
-                    header: true,
-                    child:
-                        Text('Exercises', style: GrindText.pageTitle(context)),
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text('Exercises',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GrindText.pageTitle(context)),
+                    ),
                   ),
-                  const Spacer(),
                   IconButton(
                       onPressed: _openFilters,
                       tooltip: 'Filters',

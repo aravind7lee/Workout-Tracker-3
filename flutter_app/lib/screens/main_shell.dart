@@ -1,6 +1,3 @@
-import 'activity_history_screen.dart';
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -9,6 +6,7 @@ import '../services/fcm_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
+import 'activity_history_screen.dart';
 import 'analytics_profile_screen.dart';
 import 'auth_screen.dart';
 import 'cardio_steps_screen.dart';
@@ -39,6 +37,10 @@ class _MainShellState extends State<MainShell> {
   late int _currentIndex;
   String? _checkedOnboardingForUserId;
   bool _routingNotification = false;
+  // One setup flow at a time, across shell rebuilds and remounts.
+  static bool _onboardingOpen = false;
+  // The workout tab restores an interrupted session, so build it up front.
+  final Set<int> _visitedTabs = {2};
 
   @override
   void initState() {
@@ -56,15 +58,24 @@ class _MainShellState extends State<MainShell> {
       _checkedOnboardingForUserId = user.id;
       return;
     }
-    if (_checkedOnboardingForUserId == user.id) return;
+    if (_checkedOnboardingForUserId == user.id || _onboardingOpen) return;
     _checkedOnboardingForUserId = user.id;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => const OnboardingScreen(offerReminders: true),
-        ),
-      );
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted ||
+          _onboardingOpen ||
+          context.read<AppState>().currentUser?.onboardingCompleted == true) {
+        return;
+      }
+      _onboardingOpen = true;
+      try {
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => const OnboardingScreen(offerReminders: true),
+          ),
+        );
+      } finally {
+        _onboardingOpen = false;
+      }
     });
   }
 
@@ -247,9 +258,16 @@ class _MainShellState extends State<MainShell> {
 
   @override
   Widget build(BuildContext context) {
-    final state = context.watch<AppState>();
+    // Select only what the shell renders; tabs listen for themselves.
+    final state = context.read<AppState>();
+    final loggedIn = context.select<AppState, bool>((s) => s.isLoggedIn);
+    context.select<AppState, (String?, bool)>((s) =>
+        (s.currentUser?.id, s.currentUser?.onboardingCompleted ?? false));
+    context.select<AppState, Object?>((s) => s.pendingNotificationRoute);
+    final menuBadge = context.select<AppState, bool>(
+        (s) => s.totalUnreadChatCount > 0 || s.pendingSyncCount > 0);
 
-    if (!state.isLoggedIn) {
+    if (!loggedIn) {
       _checkedOnboardingForUserId = null;
       return AuthScreen(
         onAuthenticated: () {
@@ -268,27 +286,37 @@ class _MainShellState extends State<MainShell> {
     final isTabletRail = GrindLayout.isWideTablet(context);
     void openMenu() => _scaffoldKey.currentState?.openEndDrawer();
 
+    _visitedTabs.add(_currentIndex);
+    Widget tabAt(int index) => switch (index) {
+          0 => HomeDashboardScreen(
+              onNavigateTab: _navigateToTab,
+              onOpenPlans: () => _openPlans(initialTab: 0),
+              onOpenAnalytics: _openAnalytics,
+              onOpenCardioSteps: _openCardioSteps,
+            ),
+          1 => const LibraryScreen(),
+          2 => const WorkoutSessionScreen(recoverDraft: true),
+          3 => const NutritionScreen(),
+          4 => const ChatsCommunityScreen(),
+          5 => const AnalyticsProfileScreen(),
+          6 => MyProfileScreen(
+              onOpenMenu: openMenu, onOpenSearch: _openGlobalSearch),
+          _ => PlansSplitsScreen(
+              onOpenWorkout: () => _navigateToTab(2),
+              onOpenExercises: () => _navigateToTab(1),
+              onOpenSearch: _openGlobalSearch,
+              onOpenMenu: openMenu,
+            ),
+        };
+    // Tabs are built the first time they are opened and kept afterwards.
+    // Hidden tabs stop animating and skip state updates until shown again.
     final bodyStack = IndexedStack(
       index: _currentIndex,
       children: [
-        HomeDashboardScreen(
-          onNavigateTab: _navigateToTab,
-          onOpenPlans: () => _openPlans(initialTab: 0),
-          onOpenAnalytics: _openAnalytics,
-          onOpenCardioSteps: _openCardioSteps,
-        ),
-        const LibraryScreen(),
-        const WorkoutSessionScreen(recoverDraft: true),
-        const NutritionScreen(),
-        const ChatsCommunityScreen(),
-        const AnalyticsProfileScreen(),
-        MyProfileScreen(onOpenMenu: openMenu, onOpenSearch: _openGlobalSearch),
-        PlansSplitsScreen(
-          onOpenWorkout: () => _navigateToTab(2),
-          onOpenExercises: () => _navigateToTab(1),
-          onOpenSearch: _openGlobalSearch,
-          onOpenMenu: openMenu,
-        ),
+        for (var index = 0; index < 8; index++)
+          _visitedTabs.contains(index)
+              ? _TabGate(active: index == _currentIndex, child: tabAt(index))
+              : const SizedBox.shrink(),
       ],
     );
 
@@ -326,8 +354,9 @@ class _MainShellState extends State<MainShell> {
       },
       child: Scaffold(
         key: _scaffoldKey,
-        // Content stops above the floating bar, so nothing hides behind it.
-        extendBody: false,
+        // Scaffold exposes the measured overlay height as bottom MediaQuery
+        // padding so scroll views can bring their last item above the bar.
+        extendBody: true,
         endDrawer: GrindSideMenuDrawer(
           currentTabIndex: _currentIndex,
           onNavigateTab: _navigateToTab,
@@ -356,9 +385,7 @@ class _MainShellState extends State<MainShell> {
             ? null
             : AppBar(
                 automaticallyImplyLeading: false,
-                title: _currentIndex == 0
-                    ? const GrindBrandLogo(height: 24, maxWidth: 106)
-                    : null,
+                title: const GrindBrandLogo(height: 24, maxWidth: 106),
                 toolbarHeight: _currentIndex == 0 ? 56 : 48,
                 actions: [
                   IconButton(
@@ -379,8 +406,7 @@ class _MainShellState extends State<MainShell> {
                     onPressed: openMenu,
                     tooltip: 'More',
                     icon: Badge(
-                      isLabelVisible: state.totalUnreadChatCount > 0 ||
-                          state.pendingSyncCount > 0,
+                      isLabelVisible: menuBadge,
                       smallSize: 7,
                       backgroundColor: GrindColors.red,
                       child: const Icon(Icons.more_horiz_rounded),
@@ -413,15 +439,87 @@ class _MainShellState extends State<MainShell> {
                 ],
               )
             : bodyStack,
-        bottomNavigationBar: isTabletRail || MediaQuery.viewInsetsOf(context).bottom > 0
-            ? null
-            : _FloatingNavBar(
-                labels: labels,
-                icons: icons,
-                selectedIcons: selectedIcons,
-                selected: tab,
-                onSelect: (index) => _navigateToTab(tabs[index]),
-              ),
+        bottomNavigationBar:
+            isTabletRail || MediaQuery.viewInsetsOf(context).bottom > 0
+                ? null
+                : _FloatingNavBar(
+                    labels: labels,
+                    icons: icons,
+                    selectedIcons: selectedIcons,
+                    selected: tab,
+                    onSelect: (index) => _navigateToTab(tabs[index]),
+                  ),
+      ),
+    );
+  }
+}
+
+/// Re-provides [AppState] to one tab, forwarding change notifications only
+/// while the tab is visible. A hidden tab catches up once when shown again.
+class _TabGate extends StatefulWidget {
+  const _TabGate({required this.active, required this.child});
+
+  final bool active;
+  final Widget child;
+
+  @override
+  State<_TabGate> createState() => _TabGateState();
+}
+
+class _Gate extends ChangeNotifier {
+  void ping() => notifyListeners();
+}
+
+class _TabGateState extends State<_TabGate> {
+  final _gate = _Gate();
+  AppState? _source;
+  bool _dirty = false;
+  bool _visible = false;
+
+  void _onSource() {
+    if (_visible) {
+      _gate.ping();
+    } else {
+      _dirty = true;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final source = context.read<AppState>();
+    if (identical(source, _source)) return;
+    _source?.removeListener(_onSource);
+    _source = source..addListener(_onSource);
+  }
+
+  @override
+  void dispose() {
+    _source?.removeListener(_onSource);
+    _gate.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Also pause while another screen is pushed on top of the shell.
+    final visible = widget.active && (ModalRoute.isCurrentOf(context) ?? true);
+    if (visible != _visible) {
+      _visible = visible;
+      if (visible && _dirty) {
+        _dirty = false;
+        _gate.ping();
+      }
+    }
+    return InheritedProvider<AppState>.value(
+      value: _source!,
+      startListening: (element, _) {
+        _gate.addListener(element.markNeedsNotifyDependents);
+        return () => _gate.removeListener(element.markNeedsNotifyDependents);
+      },
+      child: TickerMode(
+        enabled: visible,
+        child: RepaintBoundary(child: widget.child),
       ),
     );
   }
@@ -447,23 +545,25 @@ class _FloatingNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final center = labels.length ~/ 2;
-    const barHeight = 62.0;
-    const lift = 16.0;
+    final barHeight = 62.0 +
+        (MediaQuery.textScalerOf(context).scale(11) - 11).clamp(0.0, 24.0);
+    const lift = 12.0;
     return SafeArea(
       top: false,
-      minimum: const EdgeInsets.only(bottom: 10),
+      minimum: const EdgeInsets.only(bottom: 12),
       child: Center(
         heightFactor: 1,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, lift, 20, 0),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
             child: SizedBox(
-              height: barHeight,
+              height: barHeight + lift,
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
                   Positioned.fill(
+                    top: lift,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(GrindRadii.pill),
@@ -476,54 +576,57 @@ class _FloatingNavBar extends StatelessWidget {
                           ),
                         ],
                       ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(GrindRadii.pill),
-                        child: BackdropFilter(
-                          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              borderRadius:
-                                  BorderRadius.circular(GrindRadii.pill),
-                              border: Border.all(
-                                color: isDark
-                                    ? Colors.white.withValues(alpha: .10)
-                                    : Colors.white.withValues(alpha: .7),
-                              ),
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: isDark
-                                    ? const [Color(0xCC2A2827), Color(0xE6121110)]
-                                    : const [Color(0xE6FFFFFF), Color(0xD9F1EEEA)],
-                              ),
-                            ),
+                      // A near-opaque glass tint instead of a live blur:
+                      // blurring the list behind the bar on every scroll frame
+                      // is the most expensive thing on low-end GPUs.
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(GrindRadii.pill),
+                          border: Border.all(
+                            color: isDark
+                                ? Colors.white.withValues(alpha: .10)
+                                : GrindColors.lightBorder.withValues(alpha: .85),
+                          ),
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: isDark
+                                ? const [Color(0xF7232121), Color(0xFA141312)]
+                                : const [Color(0xFAFFFFFF), Color(0xF7F3F0EC)],
                           ),
                         ),
                       ),
                     ),
                   ),
-                  Row(
-                    children: [
-                      for (var index = 0; index < labels.length; index++)
-                        Expanded(
-                          child: index == center
-                              ? _CenterNavButton(
-                                  label: labels[index],
-                                  icon: selectedIcons[index],
-                                  selected: selected == index,
-                                  lift: lift,
-                                  onTap: () => onSelect(index),
-                                )
-                              : _PillNavItem(
-                                  label: labels[index],
-                                  icon: selected == index
-                                      ? selectedIcons[index]
-                                      : icons[index],
-                                  selected: selected == index,
-                                  onTap: () => onSelect(index),
-                                ),
-                        ),
-                    ],
+                  Positioned.fill(
+                    child: Row(
+                      children: [
+                        for (var index = 0; index < labels.length; index++)
+                          Expanded(
+                            child: index == center
+                                ? Align(
+                                    alignment: Alignment.topCenter,
+                                    child: _CenterNavButton(
+                                      label: labels[index],
+                                      icon: selectedIcons[index],
+                                      selected: selected == index,
+                                      onTap: () => onSelect(index),
+                                    ),
+                                  )
+                                : Padding(
+                                    padding: const EdgeInsets.only(top: lift),
+                                    child: _PillNavItem(
+                                      label: labels[index],
+                                      icon: selected == index
+                                          ? selectedIcons[index]
+                                          : icons[index],
+                                      selected: selected == index,
+                                      onTap: () => onSelect(index),
+                                    ),
+                                  ),
+                          ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -540,14 +643,12 @@ class _CenterNavButton extends StatelessWidget {
     required this.label,
     required this.icon,
     required this.selected,
-    required this.lift,
     required this.onTap,
   });
 
   final String label;
   final IconData icon;
   final bool selected;
-  final double lift;
   final VoidCallback onTap;
 
   @override
@@ -560,41 +661,36 @@ class _CenterNavButton extends StatelessWidget {
       label: label,
       onTap: onTap,
       child: ExcludeSemantics(
-        child: Transform.translate(
-          offset: Offset(0, -lift),
-          child: Center(
-            child: GestureDetector(
-              onTap: onTap,
-              child: AnimatedContainer(
-                duration: duration,
-                curve: Curves.easeOutCubic,
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [GrindColors.redBright, GrindColors.redDark],
-                  ),
-                  border: Border.all(
-                    color: GrindColors.bgOf(context),
-                    width: 4,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: GrindColors.red
-                          .withValues(alpha: selected ? .55 : .32),
-                      blurRadius: selected ? 20 : 12,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-                ),
-                child: AnimatedScale(
-                  duration: duration,
-                  scale: selected ? 1.08 : 1,
-                  child: Icon(icon, color: Colors.white, size: 24),
-                ),
+        child: AnimatedContainer(
+          duration: duration,
+          curve: Curves.easeOutCubic,
+          width: 56,
+          height: 56,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: GrindColors.bgOf(context), width: 3),
+            boxShadow: [
+              BoxShadow(
+                color: GrindColors.red.withValues(alpha: selected ? .38 : .24),
+                blurRadius: selected ? 16 : 12,
+                offset: const Offset(0, 5),
+              ),
+            ],
+          ),
+          child: Material(
+            color: Colors.transparent,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: Ink(
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: GrindColors.ember,
+              ),
+              child: InkWell(
+                onTap: onTap,
+                customBorder: const CircleBorder(),
+                child:
+                    Icon(icon, color: Colors.white, size: selected ? 26 : 24),
               ),
             ),
           ),
@@ -629,43 +725,46 @@ class _PillNavItem extends StatelessWidget {
       label: label,
       onTap: onTap,
       child: ExcludeSemantics(
-        child: InkResponse(
-          onTap: onTap,
-          radius: 30,
-          highlightShape: BoxShape.circle,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              AnimatedScale(
-                duration: duration,
-                curve: Curves.easeOutBack,
-                scale: selected ? 1.12 : 1,
-                child: Icon(icon, size: 21, color: selected ? active : muted),
-              ),
-              const SizedBox(height: 3),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                    color: selected ? GrindColors.textOf(context) : muted,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkResponse(
+            onTap: onTap,
+            radius: 30,
+            highlightShape: BoxShape.circle,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                AnimatedScale(
+                  duration: duration,
+                  curve: Curves.easeOutCubic,
+                  scale: selected ? 1.12 : 1,
+                  child: Icon(icon, size: 21, color: selected ? active : muted),
+                ),
+                const SizedBox(height: 3),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                      color: selected ? GrindColors.textOf(context) : muted,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 2),
-              AnimatedContainer(
-                duration: duration,
-                width: selected ? 4 : 0,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: active,
-                  shape: BoxShape.circle,
+                const SizedBox(height: 2),
+                AnimatedContainer(
+                  duration: duration,
+                  width: selected ? 4 : 0,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: active,
+                    shape: BoxShape.circle,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

@@ -133,33 +133,6 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
   bool _checkingIn = false;
   String? _selectedDayKey;
 
-  int _computeLongestStreak(Set<String> activeKeys) {
-    if (activeKeys.isEmpty) return 0;
-    final sortedDays = <DateTime>[];
-    for (final k in activeKeys) {
-      final parsed = DateTime.tryParse(k);
-      if (parsed != null) {
-        sortedDays.add(DateTime(parsed.year, parsed.month, parsed.day));
-      }
-    }
-    if (sortedDays.isEmpty) return 0;
-    sortedDays.sort();
-
-    int longest = 1;
-    int run = 1;
-    for (var i = 1; i < sortedDays.length; i++) {
-      final diff = sortedDays[i].difference(sortedDays[i - 1]).inDays;
-      if (diff == 0) continue;
-      if (diff == 1) {
-        run++;
-        if (run > longest) longest = run;
-      } else {
-        run = 1;
-      }
-    }
-    return longest;
-  }
-
   Future<void> _handleCheckIn(AppState state) async {
     if (_checkingIn) return;
     setState(() => _checkingIn = true);
@@ -190,26 +163,14 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
       workoutCountsByDay[key] = (workoutCountsByDay[key] ?? 0) + 1;
     }
 
-    final allActiveKeys = <String>{
-      ...state.streakCheckInDates,
-      ...workoutCountsByDay.keys,
-    };
-
     final currentStreak = state.currentStreakDays;
-    final computedLongest = _computeLongestStreak(allActiveKeys);
-    final longestStreak = math.max(
-      computedLongest,
-      math.max(currentStreak, state.currentUser?.longestStreak ?? 0),
-    );
-    final totalCheckIns = math.max(
-      allActiveKeys.length,
-      state.currentUser?.totalCheckIns ?? 0,
-    );
+    final longestStreak = state.longestStreakDays;
+    final totalCheckIns = state.streakCheckInDates.length;
     final checkedInToday = state.streakCheckedInToday;
 
     final last30Days = List<DateTime>.generate(
       30,
-      (i) => today.subtract(Duration(days: 29 - i)),
+      (i) => DateTime(today.year, today.month, today.day - 29 + i),
     );
 
     final effectiveMilestoneStreak = math.max(currentStreak, longestStreak);
@@ -316,7 +277,7 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
                       Text(
                         checkedInToday
                             ? 'Daily consistency locked in today'
-                            : 'Check in or log a workout to keep your streak alive',
+                            : 'Check in each day to keep your streak alive',
                         style: TextStyle(
                           fontSize: 12,
                           color: _hubMutedColor(context),
@@ -397,8 +358,7 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
                       borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                  onPressed:
-                      _checkingIn ? null : () => _handleCheckIn(state),
+                  onPressed: _checkingIn ? null : () => _handleCheckIn(state),
                   icon: _checkingIn
                       ? const SizedBox(
                           width: 18,
@@ -505,12 +465,16 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  '$activeLast30 / 30 days active',
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
+                Flexible(
+                  child: Text(
+                    '$activeLast30 / 30 days active',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
                     ),
+                  ),
                 ),
               ],
             ),
@@ -578,7 +542,9 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
                         width: isSelected || isToday ? 2 : 1,
                       ),
                     ),
-                    child: Column(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(
@@ -600,6 +566,7 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
                           ),
                         ),
                       ],
+                    ),
                     ),
                   ),
                 );
@@ -685,12 +652,16 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  '$unlockedCount / ${_milestones.length} unlocked',
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
+                Flexible(
+                  child: Text(
+                    '$unlockedCount / ${_milestones.length} unlocked',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
                     ),
+                  ),
                 ),
               ],
             ),
@@ -733,7 +704,10 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
+                              Wrap(
+                                spacing: 7,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
                                   Container(
                                     padding: const EdgeInsets.symmetric(
@@ -753,15 +727,11 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(width: 7),
-                                  Flexible(
-                                    child: Text(
-                                      m.title,
-                                      style: const TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w900,
-                                      ),
-                                      overflow: TextOverflow.ellipsis,
+                                  Text(
+                                    m.title,
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w900,
                                     ),
                                   ),
                                 ],
@@ -785,7 +755,8 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color: GrindColors.emerald.withValues(alpha: 0.15),
+                              color:
+                                  GrindColors.emerald.withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(99),
                             ),
                             child: const Text(
@@ -793,7 +764,7 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
                               style: TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w900,
-                                ),
+                              ),
                             ),
                           )
                         else
@@ -923,73 +894,73 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
               28,
             ),
             children: [
-            _buildUnlockedBanner(context, all, unlockedCount),
-            const SizedBox(height: 12),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: _filters.map((f) {
-                  final count = f == 'All'
-                      ? all.length
-                      : (f == 'Unlocked' ? unlockedCount : lockedCount);
-                  final selected = _selectedFilter == f;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text('$f ($count)'),
-                      selected: selected,
-                      onSelected: (_) => setState(() => _selectedFilter = f),
-                      selectedColor: GrindColors.red,
-                      backgroundColor: _hubCardColor(context),
-                      side: BorderSide(
-                        color: selected
-                            ? GrindColors.red
-                            : _hubBorderColor(context),
-                      ),
-                      labelStyle: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: selected
-                            ? Colors.white
-                            : Theme.of(context).colorScheme.onSurface,
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            if (filtered.isEmpty)
-              Card(
-                margin: EdgeInsets.zero,
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    children: [
-                      Icon(
-                        Icons.emoji_events_outlined,
-                        size: 36,
-                        color: _hubMutedColor(context),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        _selectedFilter == 'Unlocked'
-                            ? 'No unlocked badges yet — log workouts and meals to unlock your first trophy!'
-                            : 'No locked achievements remaining — you conquered them all!',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: _hubMutedColor(context),
+              _buildUnlockedBanner(context, all, unlockedCount),
+              const SizedBox(height: 12),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: _filters.map((f) {
+                    final count = f == 'All'
+                        ? all.length
+                        : (f == 'Unlocked' ? unlockedCount : lockedCount);
+                    final selected = _selectedFilter == f;
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text('$f ($count)'),
+                        selected: selected,
+                        onSelected: (_) => setState(() => _selectedFilter = f),
+                        selectedColor: GrindColors.red,
+                        backgroundColor: _hubCardColor(context),
+                        side: BorderSide(
+                          color: selected
+                              ? GrindColors.red
+                              : _hubBorderColor(context),
+                        ),
+                        labelStyle: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: selected
+                              ? Colors.white
+                              : Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
-                    ],
-                  ),
+                    );
+                  }).toList(),
                 ),
-              )
-            else
-              ...filtered.map(
-                (a) => _buildAchievementCard(context, a),
               ),
+              const SizedBox(height: 12),
+              if (filtered.isEmpty)
+                Card(
+                  margin: EdgeInsets.zero,
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      children: [
+                        Icon(
+                          Icons.emoji_events_outlined,
+                          size: 36,
+                          color: _hubMutedColor(context),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          _selectedFilter == 'Unlocked'
+                              ? 'No unlocked badges yet — log workouts and meals to unlock your first trophy!'
+                              : 'No locked achievements remaining — you conquered them all!',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: _hubMutedColor(context),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                ...filtered.map(
+                  (a) => _buildAchievementCard(context, a),
+                ),
             ],
           ),
         ),
@@ -1411,7 +1382,8 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
       appBar: AppBar(
         title: const Text('Progress report'),
         actions: [
-          if (report != null) SendToUsersButton(summary: _buildShareableText(report)),
+          if (report != null)
+            SendToUsersButton(summary: _buildShareableText(report)),
           const HistoryCalendarButton(),
           if (_loading)
             const Padding(
@@ -1442,7 +1414,8 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
               _buildRangeToggleCard(context, report),
               const SizedBox(height: 14),
               if (report == null)
-                const GrindLoadingState(message: 'Generating progress report...')
+                const GrindLoadingState(
+                    message: 'Generating progress report...')
               else ...[
                 _buildComparisonCard(context, report),
                 const SizedBox(height: 14),
@@ -1689,7 +1662,8 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
         label: 'Body Weight Change',
         value: weightDeltaStr,
         icon: Icons.monitor_weight_rounded,
-        color: report.weightChange <= 0 ? GrindColors.emerald : GrindColors.amber,
+        color:
+            report.weightChange <= 0 ? GrindColors.emerald : GrindColors.amber,
       ),
       (
         label: 'PRs Set',
@@ -1820,7 +1794,8 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
             if (entries.isEmpty)
               Text(
                 'No workout muscle data recorded in this period yet.',
-                style: TextStyle(fontSize: 12.5, color: _hubMutedColor(context)),
+                style:
+                    TextStyle(fontSize: 12.5, color: _hubMutedColor(context)),
               )
             else ...[
               SizedBox(
@@ -1889,8 +1864,9 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
                               return const SizedBox.shrink();
                             }
                             final raw = entries[idx].key;
-                            final short =
-                                raw.length > 7 ? '${raw.substring(0, 6)}…' : raw;
+                            final short = raw.length > 7
+                                ? '${raw.substring(0, 6)}…'
+                                : raw;
                             return Padding(
                               padding: const EdgeInsets.only(top: 6),
                               child: Text(
@@ -1921,8 +1897,8 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
                             backDrawRodData: BackgroundBarChartRodData(
                               show: true,
                               toY: 100,
-                              color:
-                                  _hubBorderColor(context).withValues(alpha: 0.3),
+                              color: _hubBorderColor(context)
+                                  .withValues(alpha: 0.3),
                             ),
                           ),
                         ],
@@ -2007,7 +1983,8 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
             if (report.topExercises.isEmpty)
               Text(
                 'Log workouts to highlight your most-trained lifts.',
-                style: TextStyle(fontSize: 12.5, color: _hubMutedColor(context)),
+                style:
+                    TextStyle(fontSize: 12.5, color: _hubMutedColor(context)),
               )
             else
               Wrap(

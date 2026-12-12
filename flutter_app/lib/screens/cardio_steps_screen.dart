@@ -11,7 +11,6 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/cardio_route_map.dart';
 import '../widgets/grindx_widgets.dart';
-import '../widgets/grind_glass_button.dart';
 
 class CardioStepsScreen extends StatefulWidget {
   const CardioStepsScreen({super.key});
@@ -47,6 +46,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
   ];
 
   String _historyFilter = 'All';
+  int _stepHistoryDays = 7;
   bool _submittingSession = false;
   bool _statsExpanded = false;
   CardioSessionRecord? _referenceRoute;
@@ -580,10 +580,9 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
       context: context,
       isScrollControlled: true,
       builder: (ctx) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(session.title, style: GrindText.pageTitle(ctx)),
@@ -629,6 +628,42 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                   ),
                 ],
               ),
+              if (session.totalSeconds case final int elapsed)
+                Text('Total time ${_formatClock(elapsed)}',
+                    style: GrindText.caption(ctx)),
+              if (session.elevationGainMeters case final double elevation)
+                Text('Est. ascent ${elevation.round()} m',
+                    style: GrindText.caption(ctx)),
+              if (session.movingSeconds case final int moving) ...[
+                const SizedBox(height: 12),
+                Text(
+                    'Moving time ${_formatClock(moving)} · Active time ${_formatClock(session.durationSeconds)}',
+                    style: GrindText.caption(ctx)),
+                if (session.laps.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text('Recorded laps', style: GrindText.sectionTitle(ctx)),
+                  for (final (index, lap) in session.laps.indexed)
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                          'Lap ${index + 1} · ${(lap.meters / 1000 * (isImperial ? 0.621371 : 1)).toStringAsFixed(2)} $distUnit'),
+                      trailing: Text(_formatClock(lap.seconds)),
+                    ),
+                ],
+                if (session.kilometerSplits.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text('Kilometer splits', style: GrindText.sectionTitle(ctx)),
+                  for (final (index, seconds)
+                      in session.kilometerSplits.indexed)
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text('Km ${index + 1}'),
+                      trailing: Text(_formatClock(seconds)),
+                    ),
+                ],
+              ],
             ],
           ),
         ),
@@ -726,13 +761,32 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                   weekCardioMins: weekCardioMins,
                   hasSteps: today.measuredSteps > 0,
                 ),
-                const SizedBox(height: 20),
-                const GrindSectionHeader(
-                  title: 'Weekly Step Trend',
-                  subtitle: 'Device-recorded steps over the last 7 days',
+                const SizedBox(height: 8),
+                Text(
+                  'Distance uses 41.5% of height as stride length. Calories use 0.04 kcal per step at 70 kg, scaled by weight. Without profile measurements, estimates use 172 cm and 72 kg.',
+                  style: GrindText.caption(context),
                 ),
+                const SizedBox(height: 20),
+                const GrindSectionHeader(title: 'Step history'),
+                const SizedBox(height: 6),
+                Wrap(spacing: 8, children: [
+                  for (final (days, label) in [
+                    (1, 'Today'),
+                    (7, '7 days'),
+                    (30, '30 days')
+                  ])
+                    ChoiceChip(
+                      label: Text(label),
+                      selected: _stepHistoryDays == days,
+                      onSelected: (_) =>
+                          setState(() => _stepHistoryDays = days),
+                    ),
+                ]),
                 const SizedBox(height: 10),
-                _buildWeeklyStepsChart(context, state),
+                if (_stepHistoryDays == 1)
+                  _buildHourlySteps(context, today)
+                else
+                  _buildStepHistoryChart(context, state, _stepHistoryDays),
                 const SizedBox(height: 20),
                 GrindSectionHeader(
                   title: 'Cardio Activity History',
@@ -829,6 +883,21 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
             borderRadius: BorderRadius.circular(4),
             semanticsLabel: 'Daily step goal',
           ),
+          if (state.canTrackDailySteps)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Track outside workouts'),
+              value: state.dailyStepTracking,
+              onChanged: state.changingDailyStepTracking
+                  ? null
+                  : (enabled) async {
+                      final changed = await state.setDailyStepTracking(enabled);
+                      if (!changed) {
+                        _showSnack(state.stepSensorDetail ??
+                            'Step tracking is unavailable.');
+                      }
+                    },
+            ),
         ],
       ),
     );
@@ -942,10 +1011,9 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
       final seconds = state.cardioElapsedSeconds;
       final steps = state.cardioSteps;
       final route = state.gpsRoutePoints;
-      final gps = state.cardioTrackGps && route.isNotEmpty;
-      final distance = state.cardioTrackGps
-          ? state.gpsDistanceKm
-          : state.estimateDistanceKmForSteps(steps);
+      final gps = state.cardioTrackGps && state.gpsDistanceKm > 0;
+      final distance =
+          gps ? state.gpsDistanceKm : state.estimateDistanceKmForSteps(steps);
       var title = state.cardioActivityType;
       var notes = '';
       final saved = await showDialog<bool>(
@@ -1007,6 +1075,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
         steps: steps,
         calories: state.estimateCaloriesForSteps(steps),
         source: 'measured_timer',
+        startedAt: state.cardioStartedAt,
         completedAt: DateTime.now(),
       );
       await state.logCardioSession(recording);
@@ -1087,275 +1156,499 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
     final status = !active
         ? 'Ready to start'
         : running
-            ? 'Recording'
+            ? state.cardioAutoPaused
+                ? 'Auto-paused · waiting for movement'
+                : 'Recording'
             : 'Paused';
 
     final reference = trackGps ? _referenceRoute : null;
     final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (!active) ...[
-          for (final sport in _activities.take(2))
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: GrindSurfaceCard(
-                padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
-                child: ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                  leading: Icon(sport.icon),
-                  title: Text(sport.label, style: theme.textTheme.titleMedium),
-                  trailing: IconButton.filledTonal(
-                    tooltip: 'Start ${sport.label.toLowerCase()}',
-                    onPressed: busy
-                        ? null
-                        : () {
-                            if (state.cardioActivityType != sport.label) {
-                              _selectActivity(state, sport.label);
-                            }
-                            _toggleRecording(state);
-                          },
-                    icon: const Icon(Icons.play_arrow_rounded),
-                  ),
-                  selected: state.cardioActivityType == sport.label,
-                  onTap:
-                      busy ? null : () => _selectActivity(state, sport.label),
-                ),
+    final sportIcon = _activities
+        .firstWhere((sport) => sport.label == state.cardioActivityType,
+            orElse: () => _activities.first)
+        .icon;
+    final gpsReady = trackGps && _previewPosition != null;
+    final (gpsLabel, gpsColor) = !trackGps
+        ? ('GPS off', GrindColors.mutedOf(context))
+        : switch (gpsStatus) {
+            GpsTrackerStatus.disabledService => (
+                'Location off',
+                GrindColors.amber
               ),
-            ),
-          OutlinedButton.icon(
-            onPressed: busy ? null : () => _chooseSport(state),
-            icon: const Icon(Icons.sports_rounded),
-            label: const Text('More sports'),
-          ),
-          const SizedBox(height: 12),
-        ],
-        GrindSurfaceCard(
-          elevated: true,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
+            GpsTrackerStatus.permissionRequired ||
+            GpsTrackerStatus.permissionPermanentlyDenied =>
+              ('Location blocked', GrindColors.amber),
+            _ when gpsReady || (active && route.isNotEmpty) => (
+                'GPS ready',
+                GrindColors.emerald
+              ),
+            _ => ('Searching GPS', GrindColors.amber),
+          };
+
+    if (!active) {
+      final showMap = trackGps && (_previewPosition != null || reference != null);
+      return GrindSurfaceCard(
+        elevated: true,
+        padding: EdgeInsets.zero,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ClipRRect(
+              borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(GrindRadii.panel)),
+              child: Stack(
                 children: [
-                  Expanded(
-                      child: Text(state.cardioActivityType,
-                          style: theme.textTheme.headlineSmall)),
-                  if (active && trackGps)
-                    IconButton(
-                      tooltip: _statsExpanded ? 'Show map' : 'Expand metrics',
-                      onPressed: () =>
-                          setState(() => _statsExpanded = !_statsExpanded),
-                      icon: Icon(_statsExpanded
-                          ? Icons.map_outlined
-                          : Icons.open_in_full_rounded),
-                    ),
-                ],
-              ),
-              if (!active && _canUseGps(state.cardioActivityType)) ...[
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Outdoor GPS'),
-                  subtitle: Text(state.gpsSupportedPlatform
-                      ? 'Record distance, speed and your route'
-                      : 'Available on Android and iOS'),
-                  value: trackGps,
-                  onChanged: busy || !state.gpsSupportedPlatform
-                      ? null
-                      : (value) {
-                          state.setCardioTrackGps(value);
-                          setState(() => _previewPosition = null);
-                        },
-                ),
-                if (trackGps) ...[
-                  OutlinedButton.icon(
-                    onPressed: busy ? null : () => _previewGps(state),
-                    icon: const Icon(Icons.my_location_rounded),
-                    label: const Text('Check GPS'),
-                  ),
-                  if (_previewPosition != null || reference != null) ...[
-                    const SizedBox(height: 8),
+                  if (showMap)
                     CardioRouteMap(
                       key: ValueKey((reference?.localId, _previewPosition)),
                       points: _previewPosition == null
                           ? const []
                           : [_previewPosition!],
                       referencePoints: reference?.routePoints ?? const [],
-                      height: 210,
+                      height: 220,
                       follow: true,
+                    )
+                  else
+                    _RecordHeroPlaceholder(
+                      icon: sportIcon,
+                      message: trackGps
+                          ? 'Tap the target to find your location'
+                          : _canUseGps(state.cardioActivityType)
+                              ? 'Indoor mode · steps and time only'
+                              : 'Time and effort tracking',
                     ),
-                  ],
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.route_outlined),
-                    title: Text(reference?.title ?? 'Add a recorded route'),
-                    onTap: busy ? null : () => _chooseReferenceRoute(state),
-                    trailing: reference == null
-                        ? null
-                        : IconButton(
-                            tooltip: 'Clear reference route',
-                            onPressed: busy
-                                ? null
-                                : () => setState(() => _referenceRoute = null),
-                            icon: const Icon(Icons.close_rounded),
-                          ),
+                  Positioned(
+                    left: 12,
+                    top: 12,
+                    child: _GpsPill(label: gpsLabel, color: gpsColor),
                   ),
                 ],
-              ],
-              if (active) ...[
-                Text(status, style: GrindText.caption(context)),
-                if (trackGps &&
-                    !_statsExpanded &&
-                    (route.isNotEmpty || reference != null)) ...[
-                  const SizedBox(height: 12),
-                  CardioRouteMap(
-                    points: route,
-                    referencePoints: reference?.routePoints ?? const [],
-                    height: (MediaQuery.sizeOf(context).height * .37)
-                        .clamp(170.0, 350.0),
-                    follow: true,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final sport in _activities.take(4))
+                        _SportChip(
+                          label: sport.label,
+                          icon: sport.icon,
+                          selected: state.cardioActivityType == sport.label,
+                          onTap: busy
+                              ? null
+                              : () => _selectActivity(state, sport.label),
+                        ),
+                      if (!_activities
+                          .take(4)
+                          .any((s) => s.label == state.cardioActivityType))
+                        _SportChip(
+                          label: state.cardioActivityType,
+                          icon: sportIcon,
+                          selected: true,
+                          onTap: busy ? null : () => _chooseSport(state),
+                        ),
+                      _SportChip(
+                        label: 'More sports',
+                        icon: Icons.apps_rounded,
+                        selected: false,
+                        onTap: busy ? null : () => _chooseSport(state),
+                      ),
+                    ],
                   ),
-                ],
-                const SizedBox(height: 14),
-                Text(_formatClock(elapsed),
-                    style: GrindText.metric(context, size: 52)),
-                Text('Active time', style: GrindText.caption(context)),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 20,
-                  runSpacing: 12,
-                  children: [
-                    if (state.cardioUsesSteps)
-                      _recordingMetric(context, _formatInt(steps), 'Steps'),
-                    if (trackGps || steps > 0)
-                      _recordingMetric(
-                        context,
-                        trackGps && route.isEmpty
-                            ? '—'
-                            : (distanceKm * scale).toStringAsFixed(2),
-                        trackGps ? 'Distance ($unit)' : 'Est. distance ($unit)',
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _RoundAction(
+                          icon: sportIcon,
+                          label: state.cardioActivityType,
+                          size: 52,
+                          onTap: busy ? null : () => _chooseSport(state),
+                        ),
                       ),
-                    if (trackGps)
-                      _recordingMetric(
-                        context,
-                        speed == null || !running
-                            ? '—'
-                            : (speed * 3.6 * scale).toStringAsFixed(1),
-                        'Speed ($unit/h)',
+                      _RoundAction(
+                        icon: Icons.play_arrow_rounded,
+                        label: state.cardioUsesSteps && !trackGps
+                            ? 'Start tracking steps'
+                            : 'Start recording',
+                        size: 76,
+                        primary: true,
+                        onTap: busy ? null : () => _toggleRecording(state),
                       ),
-                    if (trackGps && state.cardioActivityType != 'Cycling')
-                      _recordingMetric(
-                        context,
-                        _formatPace(elapsed, distanceKm,
-                            isImperial: isImperial),
-                        'Average pace',
+                      Expanded(
+                        child: _RoundAction(
+                          icon: trackGps
+                              ? Icons.my_location_rounded
+                              : Icons.location_disabled_rounded,
+                          label: trackGps ? 'Check GPS' : 'GPS off',
+                          size: 52,
+                          onTap: busy ||
+                                  !trackGps ||
+                                  !state.gpsSupportedPlatform
+                              ? null
+                              : () => _previewGps(state),
+                        ),
                       ),
+                    ],
+                  ),
+                  if (_canUseGps(state.cardioActivityType)) ...[
+                    const SizedBox(height: 14),
+                    Divider(height: 1, color: GrindColors.borderOf(context)),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      secondary: const Icon(Icons.satellite_alt_rounded),
+                      title: const Text('Outdoor GPS'),
+                      subtitle: Text(state.gpsSupportedPlatform
+                          ? 'Map, distance, pace and route'
+                          : 'Available on Android and iOS'),
+                      value: trackGps,
+                      onChanged: busy || !state.gpsSupportedPlatform
+                          ? null
+                          : (value) {
+                              state.setCardioTrackGps(value);
+                              setState(() => _previewPosition = null);
+                            },
+                    ),
+                    if (trackGps) ...[
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        secondary: const Icon(Icons.pause_circle_outline_rounded),
+                        title: const Text('Auto-pause'),
+                        subtitle: const Text('Pause the clock when you stop'),
+                        value: state.cardioAutoPause,
+                        onChanged: busy ? null : state.setCardioAutoPause,
+                      ),
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.route_outlined),
+                        title: Text(reference?.title ?? 'Follow a recorded route'),
+                        subtitle: reference == null
+                            ? const Text('Show a past route as a guide')
+                            : null,
+                        onTap: busy ? null : () => _chooseReferenceRoute(state),
+                        trailing: reference == null
+                            ? const Icon(Icons.chevron_right_rounded)
+                            : IconButton(
+                                tooltip: 'Clear reference route',
+                                onPressed: busy
+                                    ? null
+                                    : () =>
+                                        setState(() => _referenceRoute = null),
+                                icon: const Icon(Icons.close_rounded),
+                              ),
+                      ),
+                    ],
                   ],
-                ),
-              ],
-              if (trackGps &&
-                  state.gpsStatusDetail != null &&
-                  (active ||
-                      _previewPosition != null ||
-                      gpsStatus != GpsTrackerStatus.active)) ...[
-                const SizedBox(height: 8),
-                Text(state.gpsStatusDetail!, style: GrindText.caption(context)),
-                if (locationSettings != null)
-                  TextButton(
-                      onPressed: locationSettings,
-                      child: const Text('Location settings')),
-              ],
-              if (state.cardioUsesSteps && state.stepSensorDetail != null) ...[
-                const SizedBox(height: 8),
-                Text(state.stepSensorDetail!,
-                    style: GrindText.caption(context)),
-                if (stepStatus == StepSensorStatus.permissionPermanentlyDenied)
-                  TextButton(
-                      onPressed: state.openStepSensorSettings,
-                      child: const Text('Motion settings')),
-              ],
-              if (!active) ...[
-                const SizedBox(height: 12),
-                GrindGlassButton(
-                  emphasis: true,
-                  onPressed: busy ? null : () => _toggleRecording(state),
-                  icon: const Icon(Icons.play_arrow_rounded),
-                  label: Text(state.cardioUsesSteps && !trackGps
-                      ? 'Start tracking steps'
-                      : 'Start recording'),
-                ),
-              ],
-            ],
-          ),
+                  ..._sensorNotes(context, state, locationSettings, stepStatus,
+                      showGps: _previewPosition != null ||
+                          gpsStatus != GpsTrackerStatus.active),
+                ],
+              ),
+            ),
+          ],
         ),
-      ],
+      );
+    }
+
+    final paused = !running;
+    final statusColor = paused
+        ? GrindColors.amber
+        : state.cardioAutoPaused
+            ? GrindColors.amber
+            : GrindColors.red;
+    final stats = <(String, String)>[
+      if (trackGps || steps > 0)
+        (
+          trackGps ? 'Distance ($unit)' : 'Est. distance ($unit)',
+          trackGps && route.isEmpty
+              ? '—'
+              : (distanceKm * scale).toStringAsFixed(2),
+        ),
+      if (trackGps && state.cardioActivityType != 'Cycling')
+        (
+          'Average pace',
+          _formatPace(elapsed, distanceKm, isImperial: isImperial),
+        ),
+      if (trackGps && state.cardioActivityType == 'Cycling')
+        (
+          'Speed ($unit/h)',
+          speed == null || !running
+              ? '—'
+              : (speed * 3.6 * scale).toStringAsFixed(1),
+        ),
+      if (state.cardioUsesSteps) ('Steps', _formatInt(steps)),
+      if (state.cardioCadence case final int cadence)
+        ('30-sec cadence', '$cadence spm'),
+      if (trackGps &&
+          speed != null &&
+          speed > 0 &&
+          running &&
+          state.cardioActivityType != 'Cycling')
+        ('Current pace', _formatPace(60, speed * .06, isImperial: isImperial)),
+      if (trackGps && state.gpsMovingSeconds > 0)
+        ('GPS moving time', _formatClock(state.gpsMovingSeconds)),
+      if (state.cardioTotalSeconds case final int total)
+        ('Total time', _formatClock(total)),
+    ];
+    return GrindSurfaceCard(
+      elevated: true,
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 6, 0),
+            child: Row(
+              children: [
+                _GpsPill(label: status, color: statusColor, pulse: !paused),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    state.cardioActivityType,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w800),
+                  ),
+                ),
+                if (trackGps)
+                  IconButton(
+                    tooltip: _statsExpanded ? 'Show map' : 'Expand metrics',
+                    onPressed: () =>
+                        setState(() => _statsExpanded = !_statsExpanded),
+                    icon: Icon(_statsExpanded
+                        ? Icons.map_outlined
+                        : Icons.open_in_full_rounded),
+                  ),
+              ],
+            ),
+          ),
+          if (trackGps &&
+              !_statsExpanded &&
+              (route.isNotEmpty || reference != null))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+              child: CardioRouteMap(
+                points: route,
+                referencePoints: reference?.routePoints ?? const [],
+                height: (MediaQuery.sizeOf(context).height * .34)
+                    .clamp(170.0, 330.0),
+                follow: true,
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('TIME',
+                    textAlign: TextAlign.center,
+                    style: GrindText.eyebrow(GrindColors.mutedOf(context))),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    _formatClock(elapsed),
+                    style: GrindText.metric(context, size: 60).copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                if (stats.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Divider(height: 1, color: GrindColors.borderOf(context)),
+                  for (var i = 0; i < stats.length; i += 2)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final (label, value) in stats.skip(i).take(2))
+                          Expanded(
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(vertical: 12),
+                              child: Column(
+                                children: [
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      value,
+                                      style: GrindText.metric(context,
+                                          size: 28),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    label,
+                                    textAlign: TextAlign.center,
+                                    style: GrindText.caption(context),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        if (i + 1 >= stats.length) const Spacer(),
+                      ],
+                    ),
+                ],
+                if (trackGps && running && state.gpsDistanceKm > 0)
+                  Center(
+                    child: TextButton.icon(
+                      onPressed: () {
+                        if (state.markCardioLap()) _showSnack('Lap marked.');
+                      },
+                      icon: const Icon(Icons.outlined_flag_rounded),
+                      label: const Text('Mark lap'),
+                    ),
+                  ),
+                ..._sensorNotes(context, state, locationSettings, stepStatus,
+                    showGps: true),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
+
+  List<Widget> _sensorNotes(
+    BuildContext context,
+    AppState state,
+    VoidCallback? locationSettings,
+    StepSensorStatus? stepStatus, {
+    required bool showGps,
+  }) =>
+      [
+        if (state.cardioTrackGps && state.gpsStatusDetail != null && showGps) ...[
+          const SizedBox(height: 8),
+          Text(state.gpsStatusDetail!, style: GrindText.caption(context)),
+          if (locationSettings != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                  onPressed: locationSettings,
+                  child: const Text('Location settings')),
+            ),
+        ],
+        if (state.cardioUsesSteps && state.stepSensorDetail != null) ...[
+          const SizedBox(height: 8),
+          Text(state.stepSensorDetail!, style: GrindText.caption(context)),
+          if (stepStatus == StepSensorStatus.permissionPermanentlyDenied)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                  onPressed: state.openStepSensorSettings,
+                  child: const Text('Motion settings')),
+            ),
+        ],
+      ];
 
   Widget _buildRecordingActions(BuildContext context, AppState state) {
     final busy = state.cardioBusy || _submittingSession;
     final running = state.cardioRunning;
-    return Material(
-      color: GrindColors.surfaceOf(context),
-      elevation: 3,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: GrindColors.surfaceOf(context),
+        border: Border(top: BorderSide(color: GrindColors.borderOf(context))),
+      ),
       child: SafeArea(
         top: false,
-        minimum: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        minimum: const EdgeInsets.fromLTRB(16, 10, 16, 10),
         child: Center(
           heightFactor: 1,
           child: ConstrainedBox(
             constraints:
                 BoxConstraints(maxWidth: GrindLayout.maxContentWidth(context)),
-            child: Row(
-              children: [
-                Expanded(
-                  child: GrindGlassButton(
-                    emphasis: true,
-                    onPressed: busy ? null : () => _toggleRecording(state),
-                    icon: Icon(running
-                        ? Icons.pause_rounded
-                        : Icons.play_arrow_rounded),
-                    label: Text(running ? 'Pause' : 'Resume'),
+            child: running
+                ? Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      _RoundAction(
+                        icon: Icons.pause_rounded,
+                        label: 'Pause',
+                        size: 72,
+                        primary: true,
+                        onTap: busy ? null : () => _toggleRecording(state),
+                      ),
+                    ],
+                  )
+                : Row(
+                    children: [
+                      Expanded(
+                        child: _RoundAction(
+                          icon: Icons.delete_outline_rounded,
+                          label: 'Discard',
+                          tooltip: 'Discard activity',
+                          size: 48,
+                          onTap: busy ? null : () => _discardRecording(state),
+                        ),
+                      ),
+                      _RoundAction(
+                        icon: Icons.play_arrow_rounded,
+                        label: 'Resume',
+                        size: 68,
+                        primary: true,
+                        onTap: busy ? null : () => _toggleRecording(state),
+                      ),
+                      const SizedBox(width: 20),
+                      _RoundAction(
+                        icon: Icons.flag_rounded,
+                        label: 'Finish',
+                        size: 68,
+                        dark: true,
+                        onTap: busy || state.cardioElapsedSeconds < 1
+                            ? null
+                            : () => _finishRecording(state),
+                      ),
+                      const Expanded(child: SizedBox()),
+                    ],
                   ),
-                ),
-                const SizedBox(width: 8),
-                TextButton(
-                  onPressed: busy || state.cardioElapsedSeconds < 1
-                      ? null
-                      : () => _finishRecording(state),
-                  child: const Text('Finish'),
-                ),
-                IconButton(
-                  onPressed: busy ? null : () => _discardRecording(state),
-                  tooltip: 'Discard activity',
-                  icon: const Icon(Icons.delete_outline_rounded),
-                ),
-              ],
-            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _recordingMetric(BuildContext context, String value, String label) =>
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(value, style: GrindText.metric(context, size: 23)),
-          Text(label, style: GrindText.caption(context)),
-        ],
+  Widget _buildHourlySteps(BuildContext context, DailyStepRecord record) {
+    if (record.hourlyMeasuredSteps.isEmpty) {
+      return const GrindEmptyState(
+        icon: Icons.schedule_rounded,
+        title: 'No hourly samples',
+        subtitle: 'Hourly totals use steps with individual sensor timestamps.',
       );
+    }
+    final counts = record.hourlyMeasuredSteps.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+    final localizations = MaterialLocalizations.of(context);
+    return GrindSurfaceCard(
+      child: Column(
+        children: [
+          for (final item in counts)
+            ListTile(
+              dense: true,
+              title: Text(localizations
+                  .formatTimeOfDay(TimeOfDay(hour: item.key, minute: 0))),
+              trailing: Text('${_formatInt(item.value)} steps'),
+            ),
+        ],
+      ),
+    );
+  }
 
-  Widget _buildWeeklyStepsChart(BuildContext context, AppState state) {
+  Widget _buildStepHistoryChart(
+      BuildContext context, AppState state, int daysCount) {
     final now = DateTime.now();
     final mapByDate = {for (final r in state.dailySteps) r.dateKey: r};
     final labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    final days = List.generate(7, (idx) {
-      final dt = now.subtract(Duration(days: 6 - idx));
+    final days = List.generate(daysCount, (idx) {
+      final dt = DateTime(now.year, now.month, now.day - daysCount + 1 + idx);
       final key = StepTrackerService.dateKeyFor(dt);
       final rec = mapByDate[key];
       return (
-        label: labels[dt.weekday - 1],
+        label: daysCount == 7 ? labels[dt.weekday - 1] : '${dt.day}',
         steps: rec?.measuredSteps ?? 0,
       );
     });
@@ -1414,7 +1707,9 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                   showTitles: true,
                   getTitlesWidget: (v, _) {
                     final i = v.toInt();
-                    if (i < 0 || i >= days.length) {
+                    if (i < 0 ||
+                        i >= days.length ||
+                        (daysCount == 30 && i % 7 != 0)) {
                       return const SizedBox.shrink();
                     }
                     return Padding(
@@ -1438,7 +1733,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                 barRods: [
                   BarChartRodData(
                     toY: days[i].steps.toDouble(),
-                    width: 18,
+                    width: daysCount == 7 ? 18 : 5,
                     borderRadius:
                         const BorderRadius.vertical(top: Radius.circular(6)),
                     color: metGoal ? GrindColors.emerald : GrindColors.cyan,
@@ -1581,5 +1876,301 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
         ],
       ),
     );
+  }
+}
+
+
+/// Map-shaped placeholder shown before a GPS fix or for indoor sports.
+class _RecordHeroPlaceholder extends StatelessWidget {
+  const _RecordHeroPlaceholder({required this.icon, required this.message});
+
+  final IconData icon;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      height: 220,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: dark
+              ? const [Color(0xFF2A1512), Color(0xFF141212)]
+              : const [Color(0xFFFFE9E4), Color(0xFFF4F1EE)],
+        ),
+      ),
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 56, color: GrindColors.red),
+              const SizedBox(height: 10),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: GrindText.body(context, size: 13,
+                    color: GrindColors.mutedOf(context)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GpsPill extends StatelessWidget {
+  const _GpsPill({required this.label, required this.color, this.pulse = false});
+
+  final String label;
+  final Color color;
+  final bool pulse;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: dark
+            ? Colors.black.withValues(alpha: .62)
+            : Colors.white.withValues(alpha: .92),
+        borderRadius: BorderRadius.circular(GrindRadii.pill),
+        border: Border.all(color: color.withValues(alpha: .5)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _StatusDot(color: color, pulse: pulse),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: dark ? Colors.white : const Color(0xFF1A1A1A),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusDot extends StatefulWidget {
+  const _StatusDot({required this.color, required this.pulse});
+
+  final Color color;
+  final bool pulse;
+
+  @override
+  State<_StatusDot> createState() => _StatusDotState();
+}
+
+class _StatusDotState extends State<_StatusDot>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _blink = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+    lowerBound: .35,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_StatusDot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sync();
+  }
+
+  void _sync() {
+    if (widget.pulse) {
+      if (!_blink.isAnimating) _blink.repeat(reverse: true);
+    } else {
+      _blink.value = 1;
+    }
+  }
+
+  @override
+  void dispose() {
+    _blink.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+        opacity: _blink,
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: widget.color, shape: BoxShape.circle),
+          child: const SizedBox(width: 8, height: 8),
+        ),
+      );
+}
+
+class _SportChip extends StatelessWidget {
+  const _SportChip({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = selected ? Colors.white : GrindColors.textOf(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? GrindColors.red : GrindColors.cardElevatedOf(context),
+        shape: StadiumBorder(
+          side: BorderSide(
+              color: selected
+                  ? GrindColors.red
+                  : GrindColors.borderOf(context)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 18, color: fg),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                          color: fg)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Large round control with its label underneath; the whole column is the
+/// tap target.
+class _RoundAction extends StatelessWidget {
+  const _RoundAction({
+    required this.icon,
+    required this.label,
+    required this.size,
+    required this.onTap,
+    this.primary = false,
+    this.dark = false,
+    this.tooltip,
+  });
+
+  final IconData icon;
+  final String label;
+  final double size;
+  final VoidCallback? onTap;
+  final bool primary;
+  final bool dark;
+  final String? tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    final Color bg;
+    final Color fg;
+    if (primary) {
+      bg = GrindColors.red;
+      fg = Colors.white;
+    } else if (dark) {
+      bg = GrindColors.textOf(context);
+      fg = GrindColors.bgOf(context);
+    } else {
+      bg = GrindColors.cardElevatedOf(context);
+      fg = GrindColors.textOf(context);
+    }
+    final child = Semantics(
+      button: true,
+      enabled: enabled,
+      label: tooltip ?? label,
+      child: ExcludeSemantics(
+        child: InkWell(
+          onTap: onTap == null
+              ? null
+              : () {
+                  HapticFeedback.mediumImpact();
+                  onTap!();
+                },
+          customBorder: const StadiumBorder(),
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedOpacity(
+                  duration: const Duration(milliseconds: 150),
+                  opacity: enabled ? 1 : .45,
+                  child: Container(
+                    width: size,
+                    height: size,
+                    decoration: BoxDecoration(
+                      color: bg,
+                      shape: BoxShape.circle,
+                      border: primary || dark
+                          ? null
+                          : Border.all(color: GrindColors.borderOf(context)),
+                      boxShadow: primary
+                          ? [
+                              BoxShadow(
+                                color: GrindColors.red.withValues(alpha: .35),
+                                blurRadius: 16,
+                                offset: const Offset(0, 6),
+                              ),
+                            ]
+                          : null,
+                    ),
+                    child: Icon(icon, color: fg, size: size * .46),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: size + 40),
+                  child: Text(
+                    label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.15,
+                      fontWeight: primary ? FontWeight.w900 : FontWeight.w700,
+                      color: GrindColors.textOf(context),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    return tooltip == null ? child : Tooltip(message: tooltip!, child: child);
   }
 }

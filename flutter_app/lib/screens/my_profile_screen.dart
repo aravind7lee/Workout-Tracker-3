@@ -80,8 +80,12 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
       }
       if (!mounted) return;
       _syncControllersFromUser(state.currentUser);
-      setState(() => _lastSyncAt = DateTime.now());
-      _showSnack('Profile refreshed');
+      if (!state.isCloudUser || state.isOnline && state.syncIsCurrent) {
+        setState(() => _lastSyncAt = DateTime.now());
+      }
+      _showSnack(!state.isCloudUser || state.isOnline && state.syncIsCurrent
+          ? 'Profile refreshed'
+          : 'Showing your saved profile.');
     } finally {
       if (mounted) setState(() => _refreshing = false);
     }
@@ -499,9 +503,13 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
         ? weightForBmi / math.pow(heightCm / 100.0, 2)
         : null;
 
-    final syncTime = _lastSyncAt ?? DateTime.now();
-    final syncLabel =
-        '${syncTime.hour.toString().padLeft(2, '0')}:${syncTime.minute.toString().padLeft(2, '0')}';
+    final syncTime = _lastSyncAt;
+    final syncLabel = syncTime == null
+        ? null
+        : MaterialLocalizations.of(context).formatTimeOfDay(
+            TimeOfDay.fromDateTime(syncTime),
+            alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+          );
 
     final memberSince = user?.createdAt != null
         ? '${user!.createdAt!.day.toString().padLeft(2, '0')}/${user.createdAt!.month.toString().padLeft(2, '0')}/${user.createdAt!.year}'
@@ -513,10 +521,14 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Profile'),
+        title: widget.onOpenMenu == null
+            ? const Text('Profile')
+            : const GrindBrandedTitle('Profile'),
         actions: [
           if (widget.onOpenSearch != null)
-            IconButton(onPressed: widget.onOpenSearch, tooltip: 'Search',
+            IconButton(
+                onPressed: widget.onOpenSearch,
+                tooltip: 'Search',
                 icon: const Icon(Icons.search_rounded)),
           const HistoryCalendarButton(),
           if (widget.onOpenMenu != null)
@@ -553,68 +565,85 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
               24 + MediaQuery.paddingOf(context).bottom,
             ),
             children: [
-              Row(
-                children: [
-                  Semantics(
-                    label: 'View profile photo',
-                    button: true,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(36),
-                      onTap: _uploadingPhoto
-                          ? null
-                          : () => _openFullScreenPhoto(context, state),
-                      child: GrindUserAvatar(user: user, radius: 33),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+              GrindSurfaceCard(
+                radius: GrindRadii.panel,
+                backgroundColor: GrindColors.surfaceOf(context),
+                accentBorderColor: GrindColors.borderOf(context),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
                       children: [
-                        Text(user?.name ?? 'Gym Athlete',
-                            style: GrindText.pageTitle(context)),
-                        const SizedBox(height: 3),
-                        Text(memberSince, style: GrindText.caption(context)),
-                        TextButton(
-                          onPressed: _uploadingPhoto
-                              ? null
-                              : () => _showPhotoActionSheet(state),
-                          child: Text(_uploadingPhoto
-                              ? 'Uploading photo…'
-                              : 'Change photo'),
+                        Semantics(
+                          label: 'View profile photo',
+                          button: true,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(36),
+                            onTap: _uploadingPhoto
+                                ? null
+                                : () => _openFullScreenPhoto(context, state),
+                            child: GrindUserAvatar(user: user, radius: 33),
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(user?.name ?? 'Gym Athlete',
+                                  style: GrindText.pageTitle(context)),
+                              const SizedBox(height: 3),
+                              Text(
+                                  user?.createdAt == null
+                                      ? memberSince
+                                      : 'Member since $memberSince',
+                                  style: GrindText.caption(context)),
+                              TextButton(
+                                onPressed: _uploadingPhoto
+                                    ? null
+                                    : () => _showPhotoActionSheet(state),
+                                style: TextButton.styleFrom(
+                                  foregroundColor:
+                                      GrindColors.redTextOf(context),
+                                  padding: EdgeInsets.zero,
+                                ),
+                                child: Text(_uploadingPhoto
+                                    ? 'Uploading photo…'
+                                    : 'Change photo'),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  for (final metric in [
-                    ('Workouts', state.totalWorkouts),
-                    ('Records', state.personalRecords.length),
-                    ('Day streak', state.currentStreakDays),
-                  ]) ...[
-                    if (metric.$1 != 'Workouts') const SizedBox(width: 7),
-                    Expanded(
-                      child: GrindSurfaceCard(
-                        padding: const EdgeInsets.all(10),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(metric.$1, style: GrindText.caption(context)),
-                            const SizedBox(height: 4),
-                            Text('${metric.$2}',
-                                style: GrindText.metric(context, size: 19)),
-                          ],
-                        ),
-                      ),
+                    const SizedBox(height: 12),
+                    GrindAdaptiveTiles(
+                      minTileWidth: 75,
+                      children: [
+                        for (final metric in [
+                          ('Workouts', state.totalWorkouts),
+                          ('Records', state.personalRecords.length),
+                          ('Day streak', state.currentStreakDays),
+                        ])
+                          GrindSurfaceCard(
+                            padding: const EdgeInsets.all(10),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('${metric.$2}',
+                                    style: GrindText.metric(context, size: 22)),
+                                const SizedBox(height: 4),
+                                Text(metric.$1,
+                                    style: GrindText.caption(context)),
+                              ],
+                            ),
+                          ),
+                      ],
                     ),
                   ],
-                ],
+                ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 20),
               // PROFILE INFO CARD (View + Inline Edit)
               Card(
                 margin: EdgeInsets.zero,
@@ -743,7 +772,9 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                             muted: muted),
                         _ProfileInfoField(
                             label: 'Email Address',
-                            value: user?.email ?? 'Not set',
+                            value: (user?.email.trim().isNotEmpty ?? false)
+                                ? user!.email
+                                : 'Not set',
                             muted: muted),
                         if ((user?.phone ?? '').trim().isNotEmpty)
                           _ProfileInfoField(
@@ -755,7 +786,9 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                               muted: muted),
                         _ProfileInfoField(
                             label: 'Member Since',
-                            value: memberSince,
+                            value: user?.createdAt == null
+                                ? 'Not set'
+                                : memberSince,
                             muted: muted),
                         Padding(
                           padding: const EdgeInsets.only(bottom: 12),
@@ -783,9 +816,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                                   const SizedBox(width: 7),
                                   Expanded(
                                     child: Text(
-                                      isOnline
-                                          ? 'Active'
-                                          : 'Offline',
+                                      isOnline ? 'Active' : 'Offline',
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
                                         fontWeight: FontWeight.w800,
@@ -818,26 +849,33 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                             width: 8,
                             height: 8,
                             decoration: BoxDecoration(
-                              color: isOnline ? GrindColors.red : muted,
+                              color: state.socketConnected
+                                  ? GrindColors.emeraldTextOf(context)
+                                  : muted,
                               shape: BoxShape.circle,
                             ),
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            isOnline ? 'LIVE SYNC' : 'OFFLINE MODE',
+                            state.socketConnected
+                                ? 'LIVE SYNC'
+                                : isOnline
+                                    ? 'CONNECTING'
+                                    : 'OFFLINE MODE',
                             style: GrindText.mono(context,
                                 size: 10.5, weight: FontWeight.w800),
                           ),
                           const Spacer(),
-                          Flexible(
-                            child: Text(
-                              'UPDATED $syncLabel',
-                              textAlign: TextAlign.right,
-                              overflow: TextOverflow.ellipsis,
-                              style: GrindText.mono(context,
-                                  size: 10.5, color: muted),
+                          if (syncLabel != null)
+                            Flexible(
+                              child: Text(
+                                'UPDATED $syncLabel',
+                                textAlign: TextAlign.right,
+                                overflow: TextOverflow.ellipsis,
+                                style: GrindText.mono(context,
+                                    size: 10.5, color: muted),
+                              ),
                             ),
-                          ),
                         ],
                       ),
                     ),
@@ -1565,8 +1603,9 @@ class _AccountActionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color =
-        destructive ? GrindColors.redTextOf(context) : GrindColors.textOf(context);
+    final color = destructive
+        ? GrindColors.redTextOf(context)
+        : GrindColors.textOf(context);
     return InkWell(
       onTap: onTap,
       child: ConstrainedBox(

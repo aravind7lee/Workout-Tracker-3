@@ -254,6 +254,7 @@ const userSchema = new mongoose.Schema({
   },
   streakHistory: [{
     date: { type: Date, default: Date.now },
+    dayKey: String,
     streakDay: Number,
     workoutId: mongoose.Schema.Types.ObjectId,
     tier: { type: String, default: 'Beginner' }

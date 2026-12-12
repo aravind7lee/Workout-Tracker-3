@@ -38,7 +38,9 @@ class PlansSplitsScreen extends StatelessWidget {
       length: 3,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Workouts'),
+          title: onOpenMenu == null
+              ? const Text('Workouts')
+              : const GrindBrandedTitle('Workouts'),
           actions: [
             IconButton(
               onPressed: () =>
@@ -298,7 +300,12 @@ class _MyPlansTabState extends State<_MyPlansTab> {
           child: state.plans.isEmpty
               ? Center(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(24),
+                    padding: EdgeInsets.fromLTRB(
+                      24,
+                      24,
+                      24,
+                      24 + MediaQuery.paddingOf(context).bottom,
+                    ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -350,7 +357,8 @@ class _MyPlansTabState extends State<_MyPlansTab> {
                   ),
                 )
               : ListView.builder(
-                  padding: EdgeInsets.fromLTRB(16, 4, 16, 24 + MediaQuery.paddingOf(context).bottom),
+                  padding: EdgeInsets.fromLTRB(
+                      16, 4, 16, 24 + MediaQuery.paddingOf(context).bottom),
                   itemCount: state.plans.length,
                   itemBuilder: (context, index) {
                     final plan = state.plans[index];
@@ -711,6 +719,7 @@ class _CreatePlanSheetState extends State<_CreatePlanSheet> {
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
+                      isExpanded: true,
                       key: ValueKey(_category),
                       initialValue: _category,
                       decoration: const InputDecoration(labelText: 'Category'),
@@ -1303,8 +1312,13 @@ class _ProSplitsTabState extends State<_ProSplitsTab> {
         Expanded(
           child: filtered.isEmpty
               ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(28),
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(
+                      28,
+                      28,
+                      28,
+                      28 + MediaQuery.paddingOf(context).bottom,
+                    ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -1342,7 +1356,8 @@ class _ProSplitsTabState extends State<_ProSplitsTab> {
                   ),
                 )
               : ListView.builder(
-                  padding: EdgeInsets.fromLTRB(16, 6, 16, 24 + MediaQuery.paddingOf(context).bottom),
+                  padding: EdgeInsets.fromLTRB(
+                      16, 6, 16, 24 + MediaQuery.paddingOf(context).bottom),
                   itemCount: filtered.length,
                   itemBuilder: (context, index) {
                     final split = filtered[index];
@@ -1881,8 +1896,13 @@ class _CustomSplitsTab extends StatelessWidget {
         Expanded(
           child: state.customSplits.isEmpty
               ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(28),
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(
+                      28,
+                      28,
+                      28,
+                      28 + MediaQuery.paddingOf(context).bottom,
+                    ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -1912,7 +1932,8 @@ class _CustomSplitsTab extends StatelessWidget {
                   ),
                 )
               : ListView.builder(
-                  padding: EdgeInsets.fromLTRB(16, 4, 16, 24 + MediaQuery.paddingOf(context).bottom),
+                  padding: EdgeInsets.fromLTRB(
+                      16, 4, 16, 24 + MediaQuery.paddingOf(context).bottom),
                   itemCount: state.customSplits.length,
                   itemBuilder: (context, index) {
                     final split = state.customSplits[index];
@@ -2412,6 +2433,7 @@ class _CustomSplitBuilderSheetState extends State<_CustomSplitBuilderSheet> {
                     ),
                     const SizedBox(height: 10),
                     DropdownButtonFormField<String>(
+                      isExpanded: true,
                       key: ValueKey(_category),
                       initialValue: _category,
                       decoration: const InputDecoration(labelText: 'Category'),

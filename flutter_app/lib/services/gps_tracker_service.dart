@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+    show TargetPlatform, defaultTargetPlatform, kIsWeb, visibleForTesting;
 import 'package:geolocator/geolocator.dart';
 
 import '../models/app_models.dart';
@@ -21,7 +21,12 @@ enum GpsTrackerStatus {
 /// Explicitly handles disabled GPS, permission denial, platform availability,
 /// accuracy filtering, and stationary jitter suppression. Never fabricates data.
 class GpsTrackerService {
-  GpsTrackerService._();
+  GpsTrackerService._() : _now = DateTime.now;
+
+  @visibleForTesting
+  GpsTrackerService.forTesting(this._now);
+
+  final DateTime Function() _now;
   static final GpsTrackerService instance = GpsTrackerService._();
 
   StreamSubscription<Position>? _posSub;
@@ -31,6 +36,13 @@ class GpsTrackerService {
   double totalDistanceMeters = 0.0;
   double? lastAccuracyMeters;
   double? lastSpeedMps;
+  double movingSeconds = 0;
+  DateTime? lastMovementAt;
+  bool get movingNow =>
+      lastMovementAt != null &&
+      _now().difference(lastMovementAt!) < const Duration(seconds: 10);
+  late DateTime _segmentStartedAt;
+  double _maxSpeed = 16;
   final List<CardioRoutePoint> routePoints = [];
 
   Position? _lastAcceptedPosition;
@@ -122,11 +134,17 @@ class GpsTrackerService {
     return CardioRoutePoint(lat: position.latitude, lng: position.longitude);
   }
 
-  Future<bool> startTracking() async {
+  Future<bool> startTracking({String activityType = 'Running'}) async {
     final ok = await checkAvailabilityAndPermission(requestIfNeeded: true);
     if (!ok) return false;
 
     _isPaused = false;
+    _segmentStartedAt = _now();
+    _maxSpeed = switch (activityType.toLowerCase()) {
+      'walking' || 'hiking' => 7,
+      'cycling' || 'mountain biking' => 35,
+      _ => 16,
+    };
     status = GpsTrackerStatus.searching;
     statusDetail = 'Searching for a GPS fix';
     onChanged?.call();
@@ -164,7 +182,7 @@ class GpsTrackerService {
             statusDetail = 'Location permission was revoked.';
           } else {
             status = GpsTrackerStatus.error;
-            statusDetail = 'GPS error: ${err.toString()}';
+            statusDetail = 'GPS recording stopped. Check location access.';
           }
           _posSub = null;
           _lastAcceptedPosition = null;
@@ -177,7 +195,7 @@ class GpsTrackerService {
       return true;
     } catch (e) {
       status = GpsTrackerStatus.error;
-      statusDetail = 'Unable to start GPS stream: $e';
+      statusDetail = 'Unable to start GPS recording. Check location access.';
       onChanged?.call();
       return false;
     }
@@ -195,6 +213,10 @@ class GpsTrackerService {
     }
 
     final now = pos.timestamp;
+    if (now.isBefore(_segmentStartedAt) ||
+        now.isAfter(_now().add(const Duration(seconds: 5)))) {
+      return;
+    }
     if (_lastFixTimestamp case final previous? when !now.isAfter(previous)) {
       return;
     }
@@ -217,40 +239,110 @@ class GpsTrackerService {
     }
 
     final previous = _lastAcceptedPosition;
-    if (previous != null) {
+    final seconds = previous == null
+        ? 0.0
+        : now.difference(previous.timestamp).inMilliseconds / 1000;
+    if (previous == null || seconds > 45) {
+      _lastAcceptedPosition = pos;
+      lastSpeedMps = null;
+      _appendRoutePoint(_routePoint(pos, startsSegment: true));
+    } else {
       final meters = Geolocator.distanceBetween(
         previous.latitude,
         previous.longitude,
         pos.latitude,
         pos.longitude,
       );
-      final seconds = (now.difference(previous.timestamp).inMilliseconds / 1000)
-          .clamp(.5, 3600.0);
-      if (meters / seconds > 60) {
-        lastSpeedMps = null;
-        onChanged?.call();
-        return;
-      }
-      if (meters >= 3) {
+      final hasSpeed = pos.speed.isFinite &&
+          pos.speed >= 0 &&
+          pos.speedAccuracy.isFinite &&
+          pos.speedAccuracy > 0 &&
+          pos.speedAccuracy < 2;
+      if (acceptMovement(
+          meters: meters,
+          seconds: seconds,
+          maxSpeed: _maxSpeed,
+          accuracy: pos.accuracy,
+          previousAccuracy: previous.accuracy,
+          reportedSpeed: hasSpeed ? pos.speed : null)) {
         totalDistanceMeters += meters;
+        movingSeconds += seconds;
+        lastMovementAt = now;
         _lastAcceptedPosition = pos;
-        _appendRoutePoint(
-            CardioRoutePoint(lat: pos.latitude, lng: pos.longitude));
+        lastSpeedMps =
+            hasSpeed && pos.speed <= _maxSpeed ? pos.speed : meters / seconds;
+        _appendRoutePoint(_routePoint(pos));
+      } else {
+        lastSpeedMps = hasSpeed && pos.speed < .4 ? 0 : null;
+        // Move a stationary anchor forward in time without drawing a line.
+        if (hasSpeed &&
+            pos.speed < .4 &&
+            meters <= pos.accuracy + previous.accuracy) {
+          _lastAcceptedPosition = pos;
+        }
       }
-    } else {
-      _lastAcceptedPosition = pos;
-      _appendRoutePoint(
-        CardioRoutePoint(
-            lat: pos.latitude, lng: pos.longitude, startsSegment: true),
-      );
     }
-
-    lastSpeedMps = pos.speed.isFinite && pos.speed >= 0 && pos.speed <= 60
-        ? pos.speed
-        : null;
     status = GpsTrackerStatus.active;
     statusDetail = 'GPS locked (±${pos.accuracy.round()} m)';
     onChanged?.call();
+  }
+
+  @visibleForTesting
+  static bool acceptMovement({
+    required double meters,
+    required double seconds,
+    required double maxSpeed,
+    required double accuracy,
+    required double previousAccuracy,
+    required double? reportedSpeed,
+  }) {
+    if (seconds <= 0 ||
+        seconds > 45 ||
+        !meters.isFinite ||
+        meters / seconds > maxSpeed) {
+      return false;
+    }
+    final uncertainty = (accuracy + previousAccuracy) * .35;
+    if (reportedSpeed != null && reportedSpeed < .4) {
+      return false;
+    }
+    return meters >= uncertainty.clamp(4.0, 22.0) && meters / seconds >= .3;
+  }
+
+  CardioRoutePoint _routePoint(Position position,
+          {bool startsSegment = false}) =>
+      CardioRoutePoint(
+        lat: position.latitude,
+        lng: position.longitude,
+        startsSegment: startsSegment,
+        timestamp: position.timestamp,
+        altitudeMeters: position.altitude.isFinite &&
+                position.altitudeAccuracy > 0 &&
+                position.altitudeAccuracy <= 20
+            ? position.altitude
+            : null,
+        cumulativeMeters: totalDistanceMeters,
+        movingSeconds: movingSeconds,
+      );
+
+  bool markLap() {
+    if (routePoints.isEmpty) return false;
+    final last = routePoints.last;
+    if (last.endsLap ||
+        last.startsSegment ||
+        routePoints.where((point) => point.endsLap).length >= 100) {
+      return false;
+    }
+    routePoints[routePoints.length - 1] = CardioRoutePoint(
+      lat: last.lat,
+      lng: last.lng,
+      timestamp: last.timestamp,
+      altitudeMeters: last.altitudeMeters,
+      cumulativeMeters: last.cumulativeMeters,
+      movingSeconds: last.movingSeconds,
+      endsLap: true,
+    );
+    return true;
   }
 
   void _appendRoutePoint(CardioRoutePoint pt) {
@@ -258,6 +350,7 @@ class GpsTrackerService {
     if (routePoints.length >= 500) {
       for (var i = routePoints.length - 2; i > 0; i--) {
         if (i.isEven &&
+            !routePoints[i].endsLap &&
             !routePoints[i].startsSegment &&
             !routePoints[i + 1].startsSegment) {
           routePoints.removeAt(i);
@@ -270,6 +363,11 @@ class GpsTrackerService {
           lat: first.lat,
           lng: first.lng,
           startsSegment: true,
+          endsLap: first.endsLap,
+          timestamp: first.timestamp,
+          altitudeMeters: first.altitudeMeters,
+          cumulativeMeters: first.cumulativeMeters,
+          movingSeconds: first.movingSeconds,
         );
       }
     }
@@ -278,6 +376,7 @@ class GpsTrackerService {
 
   Future<void> pauseTracking() async {
     _isPaused = true;
+    lastMovementAt = null;
     lastSpeedMps = null;
     _lastAcceptedPosition = null;
     _lastFixTimestamp = null;
@@ -298,6 +397,8 @@ class GpsTrackerService {
     lastAccuracyMeters = null;
     lastSpeedMps = null;
     totalDistanceMeters = 0.0;
+    movingSeconds = 0;
+    lastMovementAt = null;
     routePoints.clear();
     status = GpsTrackerStatus.idle;
     statusDetail = null;
@@ -311,6 +412,7 @@ class GpsTrackerService {
     required List<CardioRoutePoint> points,
   }) {
     totalDistanceMeters = distanceMeters.clamp(0.0, 1000000.0);
+    movingSeconds = points.lastOrNull?.movingSeconds ?? 0;
     routePoints
       ..clear()
       ..addAll(points);

@@ -31,6 +31,21 @@ class AppState extends ChangeNotifier {
   bool _isOnline = true;
   bool _socketConnected = false;
   bool _isSyncing = false;
+  bool _syncHadErrors = false;
+  Future<void>? _activeSync;
+  Timer? _socketSyncTimer;
+  Timer? _dayRolloverTimer;
+  Timer? _stepUploadTimer;
+  bool _dailyStepTracking = false;
+  bool _changingDailyStepTracking = false;
+  bool _uploadingSteps = false;
+  DateTime? _cardioStepSegmentStarted;
+  DateTime? _cardioStartedAt;
+  DateTime? get cardioStartedAt => _cardioStartedAt;
+  int? get cardioTotalSeconds => _cardioStartedAt == null
+      ? null
+      : DateTime.now().difference(_cardioStartedAt!).inSeconds.clamp(0, 86400);
+  bool _savingCheckIn = false;
   int _onlineAthletes = 1;
   int _pendingSyncCount = 0;
   String _activeChatRoom = 'general';
@@ -96,6 +111,7 @@ class AppState extends ChangeNotifier {
   final Map<String, int> _chatUnreadByRoom = {};
   final Map<String, int> _chatLastReadMs = {};
   String? _openConversationRoom;
+  final Map<String, DirectConversation> _conversations = {};
   DateTime? _lastChatSubmitAt;
   String? _lastChatSubmitKey;
 
@@ -152,6 +168,7 @@ class AppState extends ChangeNotifier {
   bool get isOnline => _isOnline;
   bool get socketConnected => _socketConnected;
   bool get isSyncing => _isSyncing;
+  bool get syncIsCurrent => !_syncHadErrors && _pendingSyncCount == 0;
   int get onlineAthletes => _onlineAthletes;
   int get pendingSyncCount => _pendingSyncCount;
   String get activeChatRoom => _activeChatRoom;
@@ -190,6 +207,9 @@ class AppState extends ChangeNotifier {
   List<DailyStepRecord> get dailySteps => _dailySteps;
   List<CardioSessionRecord> get cardioSessions => _cardioSessions;
   int get dailyStepGoal => _dailyStepGoal;
+  bool get dailyStepTracking => _dailyStepTracking;
+  bool get canTrackDailySteps => _steps.supported;
+  bool get changingDailyStepTracking => _changingDailyStepTracking;
   StepSensorStatus get stepSensorStatus => _steps.status;
   String? get stepSensorDetail => _steps.statusDetail;
   String get pedestrianStatus => _steps.pedestrianStatus;
@@ -207,13 +227,42 @@ class AppState extends ChangeNotifier {
   // Live Cardio Session & GPS Getters
   String get cardioActivityType => _cardioActivityType;
   String get cardioIntensity => _cardioIntensity;
+  bool _cardioAutoPause = false;
   bool get cardioTrackGps => _cardioTrackGps;
+  bool get cardioAutoPause => _cardioAutoPause;
+  bool get cardioAutoPaused =>
+      _cardioAutoPause && _cardioTrackGps && _cardioRunning && !_gps.movingNow;
+
+  void setCardioAutoPause(bool enabled) {
+    if (_cardioHasActiveSession || _cardioBusy) return;
+    _cardioAutoPause = enabled;
+    notifyListeners();
+  }
+
   bool get cardioHasActiveSession => _cardioHasActiveSession;
   bool get cardioRunning => _cardioRunning;
   GpsTrackerStatus get gpsStatus => _gps.status;
   String? get gpsStatusDetail => _gps.statusDetail;
   bool get gpsSupportedPlatform => _gps.isSupportedPlatform;
   double get gpsDistanceKm => _gps.distanceKm;
+  final _recentCardioSteps = <DateTime>[];
+
+  int? get cardioCadence {
+    final cutoff = DateTime.now().subtract(const Duration(seconds: 30));
+    final count =
+        _recentCardioSteps.where((step) => !step.isBefore(cutoff)).length;
+    return count < 2 ? null : count * 2;
+  }
+
+  int get gpsMovingSeconds => _gps.movingSeconds.round();
+
+  bool markCardioLap() {
+    if (!_cardioRunning || !_cardioTrackGps || !_gps.markLap()) return false;
+    unawaited(_persistActiveCardioSession());
+    notifyListeners();
+    return true;
+  }
+
   double? get gpsAccuracyMeters => _gps.lastAccuracyMeters;
   double? get gpsSpeedMps => _gps.lastSpeedMps;
   List<CardioRoutePoint> get gpsRoutePoints =>
@@ -223,7 +272,9 @@ class AppState extends ChangeNotifier {
       (_cardioAccumulatedMs + _cardioClock.elapsedMilliseconds)
           .clamp(0, 86400000);
 
-  int get cardioElapsedSeconds => _recordedCardioMs ~/ 1000;
+  int get cardioElapsedSeconds => _cardioAutoPause && _cardioTrackGps
+      ? _gps.movingSeconds.floor().clamp(0, 86400)
+      : _recordedCardioMs ~/ 1000;
 
   double get dailyStepProgress =>
       (todayStepRecord.measuredSteps / _dailyStepGoal).clamp(0.0, 1.0);
@@ -244,6 +295,111 @@ class AppState extends ChangeNotifier {
   int get totalUnreadChatCount =>
       _chatUnreadByRoom.values.fold<int>(0, (s, v) => s + v);
   int unreadCountForRoom(String room) => _chatUnreadByRoom[room] ?? 0;
+  int get unreadDirectCount => _chatUnreadByRoom.entries
+      .where((e) => e.key.startsWith('dm:'))
+      .fold<int>(0, (s, e) => s + e.value);
+  int get unreadChannelCount => totalUnreadChatCount - unreadDirectCount;
+
+  /// Private conversations, most recent first.
+  List<DirectConversation> get conversations {
+    final list = _conversations.values
+        .where((c) => !_blockedUserIds.contains(c.peerId))
+        .toList()
+      ..sort((a, b) => b.lastAt.compareTo(a.lastAt));
+    return list;
+  }
+
+  DirectConversation? conversationFor(String room) => _conversations[room];
+
+  String directRoomWith(String peerId) {
+    final ids = [_currentUser?.id ?? '', peerId]..sort();
+    return 'dm:${ids[0]}:${ids[1]}';
+  }
+
+  Future<void> loadConversations() async {
+    if (!isCloudUser || !_isOnline) return;
+    final viewer = _currentUser?.id;
+    try {
+      final rows = await _api.fetchConversations();
+      if (_currentUser?.id != viewer) return;
+      for (final row in rows) {
+        final room = row['room']?.toString() ?? '';
+        if (!room.startsWith('dm:') || !_canAccessChatRoom(room)) continue;
+        final last = row['lastMessage'] is Map
+            ? Map<String, dynamic>.from(row['lastMessage'] as Map)
+            : const <String, dynamic>{};
+        final lastAt = DateTime.tryParse('${last['createdAt']}')?.toLocal() ??
+            DateTime.now();
+        _conversations[room] = DirectConversation(
+          room: room,
+          peerId: row['peerId']?.toString() ?? '',
+          peerName: row['peerName']?.toString() ?? 'Athlete',
+          lastMessage: _previewText(
+              last['message']?.toString() ?? '', last['messageType']),
+          lastAt: lastAt,
+          lastFromMe: last['sender']?.toString() == viewer,
+        );
+        if (!_chatLastReadMs.containsKey(room)) {
+          _chatLastReadMs[room] =
+              int.tryParse(await _db.getKV('chat_last_read_$room') ?? '') ?? 0;
+        }
+        if (_openConversationRoom == room) {
+          _chatUnreadByRoom[room] = 0;
+        } else {
+          final lastRead = _chatLastReadMs[room] ?? 0;
+          _chatUnreadByRoom[room] = ((row['incoming'] as List?) ?? const [])
+              .whereType<num>()
+              .where((ms) => ms > lastRead)
+              .length;
+        }
+      }
+      notifyListeners();
+    } catch (error) {
+      debugPrint('Could not load conversations: $error');
+    }
+  }
+
+  static String _previewText(String text, Object? type) => switch (type) {
+        'pr' => 'Shared a personal record',
+        'workout' => 'Shared a workout',
+        _ => text.split('\n').first,
+      };
+
+  void _touchConversation(ChatMessageRecord m, {String? peerName}) {
+    if (!m.room.startsWith('dm:')) return;
+    final me = _currentUser?.id;
+    final peerId =
+        m.room.split(':').skip(1).firstWhere((id) => id != me, orElse: () => '');
+    final existing = _conversations[m.room];
+    if (existing != null && existing.lastAt.isAfter(m.createdAt)) return;
+    _conversations[m.room] = DirectConversation(
+      room: m.room,
+      peerId: peerId,
+      peerName: m.senderId != me
+          ? m.senderName
+          : (peerName ?? existing?.peerName ?? 'Athlete'),
+      lastMessage: _previewText(m.message, m.messageType),
+      lastAt: m.createdAt,
+      lastFromMe: m.senderId == me,
+    );
+  }
+
+  /// Registers a conversation the user opened from the directory so it shows
+  /// in the chat list with the right name before the first message.
+  void rememberConversationPeer(String room, String peerName) {
+    final existing = _conversations[room];
+    if (existing != null) {
+      if (existing.peerName != peerName) {
+        _conversations[room] = existing.copyWith(peerName: peerName);
+      }
+      return;
+    }
+    _pendingPeerNames[room] = peerName;
+  }
+
+  final Map<String, String> _pendingPeerNames = {};
+  String? peerNameForRoom(String room) =>
+      _conversations[room]?.peerName ?? _pendingPeerNames[room];
   bool chatHasMore(String room) => _chatHasMoreByRoom[room] ?? false;
   bool isChatLoading(String room) => _chatLoadingByRoom[room] == true;
   bool isChatLoadingMore(String room) => _chatLoadingMoreByRoom[room] == true;
@@ -254,17 +410,20 @@ class AppState extends ChangeNotifier {
 
   bool _canAccessChatRoom(String room) {
     final userId = _currentUser?.id;
-    return userId != null && (!room.startsWith('dm:') || room.split(':').skip(1).contains(userId));
+    return userId != null &&
+        (!room.startsWith('dm:') || room.split(':').skip(1).contains(userId));
   }
 
   List<ChatMessageRecord> messagesForRoom(String room) {
     if (!_canAccessChatRoom(room)) return const [];
     final cutoff = DateTime.now().subtract(chatRetention);
     return (_chatByRoom[room] ?? const [])
-        .where((message) => message.createdAt.isAfter(cutoff) &&
+        .where((message) =>
+            message.createdAt.isAfter(cutoff) &&
             !_blockedUserIds.contains(message.senderId))
         .toList(growable: false);
   }
+
   List<String> typingForRoom(String room) =>
       (_typingUsersByRoom[room] ?? const {}).toList();
 
@@ -277,6 +436,7 @@ class AppState extends ChangeNotifier {
     if (_initialized) return;
 
     final prefs = await SharedPreferences.getInstance();
+    _dailyStepTracking = prefs.getBool('daily_steps_tracking') ?? false;
     final savedTheme = prefs.getString('theme') ?? 'dark';
     _themeMode = savedTheme == 'light' ? ThemeMode.light : ThemeMode.dark;
 
@@ -284,8 +444,13 @@ class AppState extends ChangeNotifier {
     final savedUserJson = prefs.getString('auth_user');
     if (savedUserJson != null && savedUserJson.isNotEmpty) {
       try {
-        _currentUser = UserProfile.fromJson(
+        final saved = UserProfile.fromJson(
             jsonDecode(savedUserJson) as Map<String, dynamic>);
+        _currentUser = !saved.onboardingCompleted &&
+                (prefs.getStringList(_onboardedKey) ?? const [])
+                    .contains(saved.id)
+            ? saved.copyWith(onboardingCompleted: true)
+            : saved;
       } catch (_) {}
     }
 
@@ -297,6 +462,13 @@ class AppState extends ChangeNotifier {
     };
 
     await _loadBundledAssets();
+    final legacyCheckIns = await _db.getKV('streak_checkin_dates');
+    if (legacyCheckIns != null &&
+        legacyCheckIns.isNotEmpty &&
+        await _db.getKV(_checkInStorageKey) == null) {
+      await _db.setKV(_checkInStorageKey, legacyCheckIns);
+      await _db.setKV('streak_checkin_dates', '');
+    }
     await _loadFromLocalDb();
     await _seedStarterPlansIfEmpty();
     _recomputeOfflineDerivedInsights();
@@ -310,7 +482,10 @@ class AppState extends ChangeNotifier {
     unawaited(_fcm.initialize());
 
     _initialized = true;
+    _scheduleDayRollover();
+    unawaited(_resumeDailySteps());
     notifyListeners();
+    unawaited(syncHydrationReminders());
 
     if (isCloudUser && _isOnline) {
       unawaited(refreshAndSyncAll());
@@ -320,6 +495,9 @@ class AppState extends ChangeNotifier {
 
   Future<void> handleAppResumed() async {
     if (!_initialized) return;
+    _scheduleDayRollover();
+    unawaited(syncHydrationReminders());
+    unawaited(_resumeDailySteps());
     if (_cardioRunning) {
       _ensureCardioTicker();
       await _persistActiveCardioSession();
@@ -339,6 +517,12 @@ class AppState extends ChangeNotifier {
 
   Future<void> handleAppPaused() async {
     if (!_initialized) return;
+    _stepFlushTimer?.cancel();
+    _stepFlushTimer = null;
+    if (_pendingStepRecord case final pending?) {
+      _pendingStepRecord = null;
+      await _saveDailyStep(pending);
+    }
     if (_cardioHasActiveSession) {
       await _persistActiveCardioSession();
     }
@@ -413,6 +597,9 @@ class AppState extends ChangeNotifier {
     _meals = await _db.getMeals();
     _mealTemplates = await _db.getMealTemplates();
     _todayHydration = await _db.getHydration(_dateKeyFor(DateTime.now()));
+    _hydrationReminders =
+        (await SharedPreferences.getInstance()).getBool('hydration_reminders') ??
+            true;
     _bodyMetrics = await _db.getBodyMetrics();
     _personalRecords = await _db.getPersonalRecords();
     _favorites = await _db.getFavorites();
@@ -427,7 +614,8 @@ class AppState extends ChangeNotifier {
       }
     }
     await _db.pruneExpiredChats();
-    _chatExpiryTimer ??= Timer.periodic(const Duration(minutes: 1), (_) => unawaited(_pruneChats()));
+    _chatExpiryTimer ??= Timer.periodic(
+        const Duration(minutes: 1), (_) => unawaited(_pruneChats()));
     _pendingSyncCount = await _db.getSyncQueueCount();
 
     for (final roomInfo in _chatRooms) {
@@ -468,16 +656,7 @@ class AppState extends ChangeNotifier {
       } catch (_) {}
     }
 
-    final checkInsRaw = await _db.getKV('streak_checkin_dates');
-    if (checkInsRaw != null) {
-      try {
-        final decoded = jsonDecode(checkInsRaw) as List;
-        _streakCheckInDates = decoded.map((e) => e.toString()).toSet();
-      } catch (_) {}
-    }
-    for (final w in _workouts) {
-      _streakCheckInDates.add(_dateKeyFor(w.completedAt));
-    }
+    await _loadCheckIns();
 
     final blockedRaw = await _db.getKV('blocked_user_ids');
     if (blockedRaw != null) {
@@ -607,6 +786,7 @@ class AppState extends ChangeNotifier {
         list.add(parsed);
       }
       _chatByRoom[parsed.room] = list;
+      _touchConversation(parsed);
 
       final isCurrentlyViewing = _openConversationRoom == parsed.room;
       final isFromOther = parsed.senderId != _currentUser?.id;
@@ -615,6 +795,18 @@ class AppState extends ChangeNotifier {
       } else if (wasNew && isFromOther) {
         _chatUnreadByRoom[parsed.room] =
             (_chatUnreadByRoom[parsed.room] ?? 0) + 1;
+        final channel = _chatRooms
+            .where((r) => r.id == parsed.room)
+            .map((r) => r.name)
+            .firstOrNull;
+        unawaited(FcmService.instance.showSocialNotification(
+          title: parsed.room.startsWith('dm:')
+              ? parsed.senderName
+              : '${parsed.senderName} in #${channel ?? parsed.room}',
+          body: _previewText(parsed.message, parsed.messageType),
+          room: parsed.room,
+          dedupKey: parsed.remoteId ?? parsed.localId,
+        ));
       }
       notifyListeners();
     };
@@ -643,31 +835,103 @@ class AppState extends ChangeNotifier {
       notifyListeners();
     };
 
-    _socket.onCommunityPostCreated = (_) => unawaited(loadCommunityPosts());
+    _socket.onCommunityPostCreated = (event) {
+      unawaited(loadCommunityPosts());
+      final post = event['post'];
+      if (post is! Map) return;
+      final author = post['user'];
+      final authorId = author is Map ? '${author['_id'] ?? ''}' : '$author';
+      if (authorId == _currentUser?.id || _blockedUserIds.contains(authorId)) {
+        return;
+      }
+      final name = author is Map ? '${author['name'] ?? 'An athlete'}' : 'An athlete';
+      final content = '${post['content'] ?? ''}'.trim();
+      unawaited(FcmService.instance.showSocialNotification(
+        title: '$name posted in Community',
+        body: content.length > 140 ? '${content.substring(0, 139)}…' : content,
+        room: 'feed',
+        dedupKey: '${post['_id'] ?? content}',
+      ));
+    };
     _socket.onCommunityPostLiked = (_) => unawaited(loadCommunityPosts());
     _socket.onCommunityPostCommented = (_) => unawaited(loadCommunityPosts());
     _socket.onCommunityPostDeleted = (event) async {
       final id = event['postId'];
       if (id is! String || id.isEmpty) return;
       await _db.deleteCommunityPost(id);
-      _communityPosts = _communityPosts.where((post) => post.remoteId != id).toList();
+      _communityPosts =
+          _communityPosts.where((post) => post.remoteId != id).toList();
       notifyListeners();
     };
     _socket.onAchievementUnlocked = (_) => unawaited(loadAchievements());
     _socket.onStreakUpdated = (raw) {
-      if (_currentUser != null && raw['currentStreak'] is num) {
-        _currentUser = _currentUser!.copyWith(
-          currentStreak: (raw['currentStreak'] as num).toInt(),
-          longestStreak: (raw['longestStreak'] as num?)?.toInt() ??
-              _currentUser!.longestStreak,
-          totalCheckIns: (raw['totalCheckIns'] as num?)?.toInt() ??
-              _currentUser!.totalCheckIns,
-        );
-        unawaited(_persistCurrentUser());
-        notifyListeners();
-      }
+      unawaited(_mergeCheckIns(raw).catchError((Object error) {
+        debugPrint('Unable to apply live check-in: ${error.runtimeType}');
+      }));
     };
-    _socket.onDataSyncSignal = (_) => unawaited(refreshAndSyncAll());
+    _socket.onDataSyncSignal = (event, payload) {
+      if (event == 'cardio_updated' || payload['action'] == 'deleted') {
+        unawaited(_applyLiveActivity(event, payload));
+        return;
+      }
+      _socketSyncTimer?.cancel();
+      _socketSyncTimer = Timer(const Duration(milliseconds: 250), () {
+        if (_activeSync case final pending?) {
+          unawaited(pending.whenComplete(refreshAndSyncAll));
+        } else {
+          unawaited(refreshAndSyncAll());
+        }
+      });
+    };
+  }
+
+  Future<void> _applyLiveActivity(
+      String event, Map<String, dynamic> payload) async {
+    final owner = _currentUser?.id;
+    try {
+      switch (event) {
+        case 'cardio_updated':
+          if (payload['type'] != 'session_deleted') {
+            await loadCardioSummary();
+            return;
+          }
+          final session = _cardioSessions
+              .where((item) => item.remoteId == payload['sessionId'])
+              .firstOrNull;
+          if (session == null) return;
+          await _db.deleteCardioSession(session.localId);
+          if (_currentUser?.id != owner) return;
+          _cardioSessions = _cardioSessions
+              .where((item) => item.localId != session.localId)
+              .toList();
+          break;
+        case 'meal_updated':
+          final meal = _meals
+              .where((item) => item.remoteId == payload['mealId'])
+              .firstOrNull;
+          if (meal == null) return;
+          await _db.deleteMeal(meal.localId);
+          if (_currentUser?.id != owner) return;
+          _meals =
+              _meals.where((item) => item.localId != meal.localId).toList();
+          break;
+        case 'workout_updated':
+          final workout = _workouts
+              .where((item) => item.remoteId == payload['workoutId'])
+              .firstOrNull;
+          if (workout == null) return;
+          await _db.deleteWorkout(workout.localId);
+          if (_currentUser?.id != owner) return;
+          _workouts = _workouts
+              .where((item) => item.localId != workout.localId)
+              .toList();
+          break;
+      }
+      _recomputeOfflineDerivedInsights();
+      notifyListeners();
+    } catch (error) {
+      debugPrint('Live activity update failed: ${error.runtimeType}');
+    }
   }
 
   Future<void> _persistCurrentUser() async {
@@ -698,6 +962,9 @@ class AppState extends ChangeNotifier {
     _backendFcmConfigured = null;
     _pendingNotificationRoute = null;
     await _loadCustomExercises();
+    _streakCheckInDates = {};
+    await _loadCheckIns();
+    unawaited(_resumeDailySteps());
     await _persistCurrentUser();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('auth_token');
@@ -719,11 +986,14 @@ class AppState extends ChangeNotifier {
     final token = (res['token'] ?? '').toString();
     final userMap = Map<String, dynamic>.from((res['user'] as Map?) ?? {});
     _token = token;
-    _currentUser = UserProfile.fromJson(userMap);
     _api.setToken(token);
+    _currentUser = await _keepOnboardingCompletion(UserProfile.fromJson(userMap));
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('auth_token', token);
     await _loadCustomExercises();
+    _streakCheckInDates = {};
+    await _loadCheckIns();
+    unawaited(_resumeDailySteps());
     await _persistCurrentUser();
     _socket.connect(token);
     notifyListeners();
@@ -733,10 +1003,14 @@ class AppState extends ChangeNotifier {
 
   Future<void> logout() async {
     if (_cardioRunning) await toggleCardioTimer();
+    await _steps.stopRecording();
+    _stepUploadTimer?.cancel();
+    _stepUploadTimer = null;
     await _unregisterFcmTokenBeforeAuthClear();
     _socket.disconnect();
     _token = null;
     _currentUser = null;
+    _streakCheckInDates = {};
     _registeredDevicesCount = 0;
     _backendFcmConfigured = null;
     _pendingNotificationRoute = null;
@@ -829,8 +1103,62 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  // Accounts that finished setup on this device. A profile refresh that
+  // arrives before the server has recorded completion must not send the
+  // user back into setup.
+  static const _onboardedKey = 'onboarded_user_ids';
+
+  Future<Set<String>> _onboardedIds() async {
+    final prefs = await SharedPreferences.getInstance();
+    return (prefs.getStringList(_onboardedKey) ?? const []).toSet();
+  }
+
+  Future<void> _markOnboarded(String userId, bool done) async {
+    final prefs = await SharedPreferences.getInstance();
+    final ids = (prefs.getStringList(_onboardedKey) ?? const []).toSet();
+    if (done ? !ids.add(userId) : !ids.remove(userId)) return;
+    await prefs.setStringList(_onboardedKey, ids.toList());
+  }
+
+  /// Keeps local completion when the server copy is behind, and re-sends
+  /// the saved answers so the server catches up.
+  Future<UserProfile> _keepOnboardingCompletion(UserProfile incoming) async {
+    if (incoming.onboardingCompleted ||
+        !(await _onboardedIds()).contains(incoming.id)) {
+      return incoming;
+    }
+    final local = _currentUser?.id == incoming.id ? _currentUser! : incoming;
+    if (isCloudUser &&
+        (local.heightCm ?? 0) > 0 &&
+        (local.currentWeightKg ?? 0) > 0 &&
+        local.age != null) {
+      unawaited(_api.submitOnboarding({
+        'goal': local.goal,
+        'activityLevel': local.activityLevel,
+        'experienceLevel': local.experienceLevel,
+        'trainingFrequency': local.trainingFrequency,
+        'fitnessGoals': {
+          'goal': local.goal,
+          'activityLevel': local.activityLevel,
+          'experienceLevel': local.experienceLevel,
+          'trainingFrequency': local.trainingFrequency,
+        },
+        'metrics': {
+          'age': local.age,
+          'gender': local.gender,
+          'height': local.heightCm,
+          'currentWeight': local.currentWeightKg,
+        },
+      }).then((_) {}, onError: (Object error) {
+        debugPrint('Onboarding resend failed: $error');
+      }));
+    }
+    return incoming.copyWith(onboardingCompleted: true);
+  }
+
   Future<void> resetOnboardingSetup() async {
     if (_currentUser != null) {
+      await _markOnboarded(_currentUser!.id, false);
       _currentUser = _currentUser!.copyWith(onboardingCompleted: false);
       await _persistCurrentUser();
       notifyListeners();
@@ -1002,7 +1330,10 @@ class AppState extends ChangeNotifier {
         targetWeightKg: targetWeightKg,
         bodyFatPercentage: bodyFatPercentage,
       );
+      await _markOnboarded(_currentUser!.id, true);
       await _persistCurrentUser();
+      // Let the shell see completion right away, before the slower saves.
+      notifyListeners();
     }
 
     await updateNutritionTargets(calc.targets);
@@ -1056,57 +1387,110 @@ class AppState extends ChangeNotifier {
   }
 
   // ---- STREAK CHECK-IN ----
+  String get _checkInStorageKey =>
+      'training_check_ins_${_currentUser?.id ?? 'device'}';
+
+  Future<void> _loadCheckIns() async {
+    final storeKey = _checkInStorageKey;
+    final raw = await _db.getKV(storeKey);
+    if (storeKey == _checkInStorageKey) {
+      _streakCheckInDates = {
+        ..._streakCheckInDates,
+        ..._parseCheckInDates(raw)
+      };
+    }
+  }
+
+  static Set<String> _parseCheckInDates(String? raw) {
+    if (raw == null) return {};
+    try {
+      return (jsonDecode(raw) as List).whereType<String>().toSet();
+    } catch (_) {
+      return {};
+    }
+  }
+
+  void _scheduleDayRollover() {
+    _dayRolloverTimer?.cancel();
+    final now = DateTime.now();
+    final next = DateTime(now.year, now.month, now.day + 1);
+    _dayRolloverTimer = Timer(next.difference(now), () {
+      _scheduleDayRollover();
+      _recomputeOfflineDerivedInsights();
+      notifyListeners();
+    });
+  }
+
   bool get streakCheckedInToday =>
       _streakCheckInDates.contains(_dateKeyFor(DateTime.now()));
 
-  Future<String> checkInStreakDaily() async {
-    final todayKey = _dateKeyFor(DateTime.now());
-    _streakCheckInDates.add(todayKey);
-    await _db.setKV(
-        'streak_checkin_dates', jsonEncode(_streakCheckInDates.toList()));
-
-    if (isCloudUser && _isOnline) {
-      try {
-        final res = await _api.checkInStreak();
-        if (_currentUser != null && res['currentStreak'] is num) {
-          _currentUser = _currentUser!.copyWith(
-            currentStreak: (res['currentStreak'] as num).toInt(),
-            longestStreak: (res['longestStreak'] as num?)?.toInt() ??
-                _currentUser!.longestStreak,
-            totalCheckIns: (res['totalCheckIns'] as num?)?.toInt() ??
-                _streakCheckInDates.length,
-            lastStreakCheckIn: DateTime.now(),
-          );
-          await _persistCurrentUser();
-        }
-        _recomputeOfflineDerivedInsights();
-        notifyListeners();
-        return (res['message'] ?? 'Daily streak logged!').toString();
-      } catch (_) {
-        await _db.enqueueSync('streak_checkin', todayKey,
-            {'date': DateTime.now().toIso8601String()});
-      }
-    } else if (isCloudUser) {
-      await _db.enqueueSync('streak_checkin', todayKey,
-          {'date': DateTime.now().toIso8601String()});
-    }
-
-    final streak = currentStreakDays;
-    if (_currentUser != null) {
-      _currentUser = _currentUser!.copyWith(
-        currentStreak: streak,
-        longestStreak: streak > _currentUser!.longestStreak
-            ? streak
-            : _currentUser!.longestStreak,
-        totalCheckIns: _streakCheckInDates.length,
-        lastStreakCheckIn: DateTime.now(),
-      );
-      await _persistCurrentUser();
-    }
-    _pendingSyncCount = await _db.getSyncQueueCount();
+  Future<void> _mergeCheckIns(Map<String, dynamic> result) async {
+    final keys = <String>{
+      ..._streakCheckInDates,
+      if (result['dateKey'] is String) result['dateKey'] as String,
+      ...((result['checkInDates'] as List?) ?? const []).whereType<String>(),
+    };
+    if (keys.length == _streakCheckInDates.length) return;
+    _streakCheckInDates = keys;
+    final storageKey = _checkInStorageKey;
     _recomputeOfflineDerivedInsights();
     notifyListeners();
-    return 'Day $streak Streak Checked In!';
+    await _db.setKV(storageKey, jsonEncode(keys.toList()));
+  }
+
+  Future<String> checkInStreakDaily() async {
+    final now = DateTime.now();
+    final today = _dateKeyFor(now);
+    if (_savingCheckIn || _streakCheckInDates.contains(today)) {
+      return 'Already checked in today.';
+    }
+
+    _savingCheckIn = true;
+    final previous = _streakCheckInDates;
+    final userId = _currentUser?.id;
+    final payload = {
+      'dateKey': today,
+      'occurredAt': now.toUtc().toIso8601String(),
+      'eventOffsetMinutes': now.timeZoneOffset.inMinutes,
+    };
+    final next = {...previous, today};
+    _streakCheckInDates = next;
+    int? queued;
+    try {
+      queued = await _db.saveStreakCheckIn(
+        key: _checkInStorageKey,
+        dates: jsonEncode(next.toList()),
+        day: today,
+        payload: isCloudUser ? payload : null,
+      );
+    } catch (_) {
+      _streakCheckInDates = {..._streakCheckInDates}..remove(today);
+      return 'Unable to save your check-in. Try again.';
+    } finally {
+      _savingCheckIn = false;
+      _recomputeOfflineDerivedInsights();
+      notifyListeners();
+    }
+    if (queued != null) {
+      _pendingSyncCount = await _db.getSyncQueueCount();
+      if (_isOnline) unawaited(_sendCheckIn(queued, payload, userId));
+    }
+    return 'Day $currentStreakDays checked in!';
+  }
+
+  Future<void> _sendCheckIn(
+      int queueId, Map<String, dynamic> payload, String? userId) async {
+    try {
+      final result = await _api.checkInStreak(payload);
+      if (userId != _currentUser?.id) return;
+      await _mergeCheckIns(result);
+      await _db.removeSyncItem(queueId);
+    } catch (error) {
+      debugPrint('Check-in queued for retry: ${error.runtimeType}');
+    } finally {
+      _pendingSyncCount = await _db.getSyncQueueCount();
+      if (userId == _currentUser?.id) notifyListeners();
+    }
   }
 
   // ---- DASHBOARD STATS COMPUTED LOCALLY (100% OFFLINE CAPABLE) ----
@@ -1127,40 +1511,38 @@ class AppState extends ChangeNotifier {
     return _workouts.where((w) => w.completedAt.isAfter(cutoff)).length;
   }
 
-  int get currentStreakDays {
-    final dayKeys = <DateTime>{};
-    for (final w in _workouts) {
-      dayKeys.add(
-          DateTime(w.completedAt.year, w.completedAt.month, w.completedAt.day));
-    }
-    for (final k in _streakCheckInDates) {
-      final parsed = DateTime.tryParse(k);
-      if (parsed != null) {
-        dayKeys.add(DateTime(parsed.year, parsed.month, parsed.day));
-      }
-    }
-    if (dayKeys.isEmpty) {
-      return _currentUser?.currentStreak ?? 0;
-    }
-    var cursor =
-        DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
-    if (!dayKeys.contains(cursor)) {
-      cursor = cursor.subtract(const Duration(days: 1));
+  int get currentStreakDays =>
+      streakDaysOn(DateTime.now(), _streakCheckInDates);
+
+  @visibleForTesting
+  static int streakDaysOn(DateTime today, Set<String> keys) {
+    var day = DateTime(today.year, today.month, today.day);
+    if (!keys.contains(_dateKeyFor(day))) {
+      day = DateTime(day.year, day.month, day.day - 1);
     }
     var streak = 0;
-    while (dayKeys.contains(cursor)) {
+    while (keys.contains(_dateKeyFor(day))) {
       streak++;
-      cursor = cursor.subtract(const Duration(days: 1));
+      day = DateTime(day.year, day.month, day.day - 1);
     }
-    return streak > (_currentUser?.currentStreak ?? 0)
-        ? streak
-        : (_currentUser?.currentStreak ?? streak);
+    return streak;
   }
 
   int get longestStreakDays {
-    final savedLongest = _currentUser?.longestStreak ?? 0;
-    final current = currentStreakDays;
-    return savedLongest > current ? savedLongest : current;
+    final dates = _streakCheckInDates.toList()..sort();
+    var longest = 0;
+    var run = 0;
+    DateTime? previous;
+    for (final key in dates) {
+      final day = DateTime.tryParse('${key}T00:00:00Z');
+      if (day == null) continue;
+      run = previous != null && day.difference(previous).inDays == 1
+          ? run + 1
+          : 1;
+      if (run > longest) longest = run;
+      previous = day;
+    }
+    return longest;
   }
 
   double get totalVolumeAllTime =>
@@ -1274,10 +1656,6 @@ class AppState extends ChangeNotifier {
       session,
       ..._workouts.where((item) => item.localId != session.localId)
     ];
-    _streakCheckInDates.add(_dateKeyFor(session.completedAt));
-    await _db.setKV(
-        'streak_checkin_dates', jsonEncode(_streakCheckInDates.toList()));
-
     for (final ex in session.exercises) {
       for (final s in ex.sets) {
         if (!s.completed || s.weight <= 0 || s.setType == 'warmup') continue;
@@ -1585,16 +1963,67 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> addWaterMl(int deltaMl) async {
+  Future<void> addWaterMl(int deltaMl) => _setWaterMl(
+      (_todayHydration.amountMl + deltaMl).clamp(0, 12000));
+
+  /// Sets today's water to exactly [cups] 250 ml cups (tapping cups).
+  Future<void> setWaterCups(int cups) => _setWaterMl((cups * 250).clamp(0, 12000));
+
+  Future<void> _setWaterMl(int amountMl) async {
     final key = _dateKeyFor(DateTime.now());
-    final nextAmount = (_todayHydration.amountMl + deltaMl).clamp(0, 12000);
     _todayHydration = HydrationRecord(
       dateKey: key,
-      amountMl: nextAmount,
+      amountMl: amountMl,
       targetMl: _todayHydration.targetMl,
     );
-    await _db.upsertHydration(_todayHydration);
     notifyListeners();
+    await _db.upsertHydration(_todayHydration);
+    unawaited(syncHydrationReminders());
+  }
+
+  // ---- HYDRATION REMINDERS ----
+  bool _hydrationReminders = true;
+  String? _hydrationScheduleKey;
+  bool get hydrationRemindersEnabled => _hydrationReminders;
+
+  Future<void> setHydrationReminders(bool enabled) async {
+    _hydrationReminders = enabled;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('hydration_reminders', enabled);
+    await syncHydrationReminders(force: true, askPermission: enabled);
+  }
+
+  /// Reschedules hourly water reminders when the day, goal state or
+  /// target changes. Cheap to call often.
+  Future<void> syncHydrationReminders(
+      {bool force = false, bool askPermission = false}) async {
+    if (!_initialized || !isLoggedIn) return;
+    final today = _dateKeyFor(DateTime.now());
+    final hydration = _todayHydration.dateKey == today
+        ? _todayHydration
+        : HydrationRecord(dateKey: today, targetMl: _todayHydration.targetMl);
+    final goalMet =
+        hydration.targetMl > 0 && hydration.amountMl >= hydration.targetMl;
+    final key =
+        '$today|$goalMet|${hydration.targetMl}|$_hydrationReminders';
+    if (!force && key == _hydrationScheduleKey) return;
+    _hydrationScheduleKey = key;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final ask = askPermission ||
+          (_hydrationReminders && !(prefs.getBool('hydration_asked') ?? false));
+      if (ask) await prefs.setBool('hydration_asked', true);
+      await _fcm.applyHydrationReminders(
+        enabled: _hydrationReminders,
+        goalMetToday: goalMet,
+        targetMl: hydration.targetMl,
+        requestPermission: ask,
+      );
+    } catch (error) {
+      _hydrationScheduleKey = null;
+      debugPrint('Hydration reminders unavailable: $error');
+    }
   }
 
   Future<void> setHydrationTargetMl(int targetMl) async {
@@ -1606,18 +2035,10 @@ class AppState extends ChangeNotifier {
     );
     await _db.upsertHydration(_todayHydration);
     notifyListeners();
+    unawaited(syncHydrationReminders());
   }
 
-  Future<void> resetTodayHydration() async {
-    final key = _dateKeyFor(DateTime.now());
-    _todayHydration = HydrationRecord(
-      dateKey: key,
-      amountMl: 0,
-      targetMl: _todayHydration.targetMl,
-    );
-    await _db.upsertHydration(_todayHydration);
-    notifyListeners();
-  }
+  Future<void> resetTodayHydration() => _setWaterMl(0);
 
   Future<void> updateNutritionTargets(NutritionTargets targets) async {
     _nutritionTargets = targets;
@@ -2040,27 +2461,128 @@ class AppState extends ChangeNotifier {
     _steps.onStatusChanged = () {
       notifyListeners();
     };
-    _steps.onSteps = (count, timestamp) {
-      if (!_cardioRunning) return;
-      _cardioSteps = (_cardioSteps + count).clamp(0, 250000);
+    _steps.onSteps = (count, timestamp, sampleExact) {
+      if ((!_dailyStepTracking && !_cardioRunning) || !isLoggedIn) return;
+      final segmentStart = _cardioStepSegmentStarted;
+      final inActivity = _cardioRunning &&
+          cardioUsesSteps &&
+          segmentStart != null &&
+          !timestamp.isBefore(segmentStart) &&
+          !cardioAutoPaused;
+      if (!inActivity && !_dailyStepTracking) return;
+      if (inActivity) _cardioSteps = (_cardioSteps + count).clamp(0, 250000);
       final key = StepTrackerService.dateKeyFor(timestamp);
       final existing = _dailySteps.firstWhere(
         (record) => record.dateKey == key,
         orElse: () => DailyStepRecord(dateKey: key, updatedAt: timestamp),
       );
       final measured = (existing.measuredSteps + count).clamp(0, 250000);
+      final accepted = measured - existing.measuredSteps;
+      final hours = {...existing.hourlyMeasuredSteps};
+      if (sampleExact && accepted > 0) {
+        final hour = timestamp.toLocal().hour;
+        hours.update(hour, (previous) => previous + accepted,
+            ifAbsent: () => accepted);
+        if (inActivity) {
+          final cutoff = timestamp.subtract(const Duration(seconds: 30));
+          _recentCardioSteps.removeWhere((step) => step.isBefore(cutoff));
+          _recentCardioSteps.add(timestamp);
+        }
+      }
       final total = measured + existing.manualSteps;
-      unawaited(_saveDailyStep(existing.copyWith(
+      _queueSensorStep(existing.copyWith(
         measuredSteps: measured,
+        hourlyMeasuredSteps: hours,
         goalSteps: _dailyStepGoal,
         distanceKm: estimateDistanceKmForSteps(total),
         caloriesBurned: estimateCaloriesForSteps(total),
-        activeMinutes: (total / 105).round(),
         source: existing.manualSteps > 0 ? 'hybrid' : 'device_sensor',
         updatedAt: timestamp,
         synced: false,
-      )));
+      ));
     };
+  }
+
+  Future<void> _resumeDailySteps() async {
+    if (!_dailyStepTracking ||
+        !_steps.supported ||
+        _steps.isListening ||
+        !isLoggedIn) {
+      return;
+    }
+    try {
+      if (await _steps.requestPermission(prompt: false) &&
+          _dailyStepTracking &&
+          isLoggedIn) {
+        _steps.startRecording();
+      }
+    } catch (error) {
+      debugPrint('Unable to resume daily steps: ${error.runtimeType}');
+    }
+  }
+
+  Future<bool> setDailyStepTracking(bool enabled) async {
+    if (_changingDailyStepTracking) return false;
+    _changingDailyStepTracking = true;
+    notifyListeners();
+    try {
+      if (enabled && !_steps.isListening && !await _steps.requestPermission()) {
+        return false;
+      }
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('daily_steps_tracking', enabled);
+      _dailyStepTracking = enabled;
+      if (enabled) return _steps.startRecording();
+      if (!_cardioRunning || !cardioUsesSteps) await _steps.stopRecording();
+      return true;
+    } catch (error) {
+      debugPrint('Unable to change daily step tracking: ${error.runtimeType}');
+      return false;
+    } finally {
+      _changingDailyStepTracking = false;
+      notifyListeners();
+    }
+  }
+
+  void _scheduleStepUpload() {
+    if (!isCloudUser || !_isOnline || _stepUploadTimer != null) return;
+    _stepUploadTimer = Timer(const Duration(seconds: 15), () {
+      _stepUploadTimer = null;
+      unawaited(_uploadRecordedSteps());
+    });
+  }
+
+  Future<void> _uploadRecordedSteps() async {
+    if (_uploadingSteps || !isCloudUser || !_isOnline) return;
+    if (_activeSync != null) {
+      _scheduleStepUpload();
+      return;
+    }
+    _uploadingSteps = true;
+    final owner = _currentUser?.id;
+    try {
+      await _dailyStepWrites;
+      for (final item in await _db.getSyncQueue()) {
+        if (owner != _currentUser?.id || !_isOnline) return;
+        if (item['entity_type'] != 'cardio_steps') continue;
+        final payload =
+            jsonDecode(item['payload_json'] as String) as Map<String, dynamic>;
+        final uploaded = await _api.upsertDailySteps(payload);
+        if (owner != _currentUser?.id) return;
+        if (uploaded != null) {
+          await _db.removeSyncItem(item['id'] as int);
+        } else {
+          _scheduleStepUpload();
+        }
+      }
+      _pendingSyncCount = await _db.getSyncQueueCount();
+      notifyListeners();
+    } catch (error) {
+      debugPrint('Step upload deferred: ${error.runtimeType}');
+      _scheduleStepUpload();
+    } finally {
+      _uploadingSteps = false;
+    }
   }
 
   void _wireGpsTracker() {
@@ -2289,10 +2811,7 @@ class AppState extends ChangeNotifier {
 
   Future<({bool success, String message})> sendTestPushNotification() async {
     if (!isCloudUser) {
-      return (
-        success: false,
-        message: 'Sign in to test push notifications.'
-      );
+      return (success: false, message: 'Sign in to test push notifications.');
     }
     if (!_isOnline) {
       return (
@@ -2330,9 +2849,11 @@ class AppState extends ChangeNotifier {
             'activityType': _cardioActivityType,
             'intensity': _cardioIntensity,
             'trackGps': _cardioTrackGps,
+            'autoPause': _cardioAutoPause,
             'recordingId': _cardioRecordingId,
             'steps': _cardioSteps,
             'accumulatedMs': _recordedCardioMs,
+            'startedAt': _cardioStartedAt?.toUtc().toIso8601String(),
             'distanceMeters': _gps.totalDistanceMeters,
             'routePoints': _gps.routePoints.map((p) => p.toJson()).toList(),
           })
@@ -2366,6 +2887,8 @@ class AppState extends ChangeNotifier {
       _cardioActivityType = (map['activityType'] ?? 'Running').toString();
       _cardioIntensity = (map['intensity'] ?? 'Moderate').toString();
       _cardioTrackGps = map['trackGps'] == true;
+      _cardioStartedAt = DateTime.tryParse(map['startedAt']?.toString() ?? '');
+      _cardioAutoPause = map['autoPause'] == true;
       _cardioAccumulatedMs = (map['accumulatedMs'] as num?)?.toInt() ?? 0;
       _cardioSteps = (map['steps'] as num?)?.toInt() ?? 0;
       _cardioRecordingId =
@@ -2376,6 +2899,7 @@ class AppState extends ChangeNotifier {
       final pts = (map['routePoints'] as List? ?? const [])
           .whereType<Map>()
           .map((e) => CardioRoutePoint.fromJson(Map<String, dynamic>.from(e)))
+          .where((point) => point.lat.abs() <= 90 && point.lng.abs() <= 180)
           .toList();
       if (distMeters > 0 || pts.isNotEmpty) {
         _gps.restorePersistedRoute(distanceMeters: distMeters, points: pts);
@@ -2402,6 +2926,7 @@ class AppState extends ChangeNotifier {
   void setCardioTrackGps(bool enabled) {
     if (_cardioHasActiveSession || _cardioBusy) return;
     _cardioTrackGps = enabled;
+    if (!enabled) _cardioAutoPause = false;
     notifyListeners();
   }
 
@@ -2436,22 +2961,33 @@ class AppState extends ChangeNotifier {
           ..stop()
           ..reset();
         _cardioRunning = false;
+        _recentCardioSteps.clear();
         _cardioTicker?.cancel();
-        await Future.wait([_steps.stopRecording(), _gps.pauseTracking()]);
+        _cardioStepSegmentStarted = null;
+        await Future.wait([
+          if (!_dailyStepTracking) _steps.stopRecording(),
+          _gps.pauseTracking()
+        ]);
         await _persistActiveCardioSession();
         await _dailyStepWrites;
         unawaited(refreshAndSyncAll());
         return true;
       }
 
-      final motionAllowed = cardioUsesSteps && await _steps.requestPermission();
+      final motionAllowed = cardioUsesSteps &&
+          (_steps.isListening || await _steps.requestPermission());
       if (cardioUsesSteps && !motionAllowed && !_cardioTrackGps) return false;
-      if (_cardioTrackGps && !await _gps.startTracking()) return false;
+      if (_cardioTrackGps &&
+          !await _gps.startTracking(activityType: _cardioActivityType)) {
+        return false;
+      }
 
       _cardioRecordingId ??= 'cardio-${DateTime.now().microsecondsSinceEpoch}';
       _cardioHasActiveSession = true;
       _cardioRunning = true;
       _cardioClock.start();
+      _cardioStepSegmentStarted = DateTime.now();
+      _cardioStartedAt ??= _cardioStepSegmentStarted;
       if (motionAllowed) _steps.startRecording();
       _ensureCardioTicker();
       await _persistActiveCardioSession();
@@ -2471,8 +3007,12 @@ class AppState extends ChangeNotifier {
       ..reset();
     _cardioAccumulatedMs = 0;
     _cardioSteps = 0;
+    _recentCardioSteps.clear();
     _cardioRecordingId = null;
-    await Future.wait([_steps.stopRecording(), _gps.stopAndReset()]);
+    _cardioStartedAt = null;
+    _cardioStepSegmentStarted = null;
+    await Future.wait(
+        [if (!_dailyStepTracking) _steps.stopRecording(), _gps.stopAndReset()]);
     await _dailyStepWrites;
     await _persistActiveCardioSession();
     notifyListeners();
@@ -2490,6 +3030,29 @@ class AppState extends ChangeNotifier {
     return ((steps * 0.04) * (weightKg / 70.0)).round();
   }
 
+  Timer? _stepFlushTimer;
+  DailyStepRecord? _pendingStepRecord;
+
+  /// Sensor steps arrive one at a time while walking. Keep the in-memory
+  /// count current but redraw and write to disk at most every 1.5 seconds.
+  void _queueSensorStep(DailyStepRecord record) {
+    _dailySteps = [
+      record,
+      ..._dailySteps.where((item) => item.dateKey != record.dateKey),
+    ]..sort((a, b) => b.dateKey.compareTo(a.dateKey));
+    final pending = _pendingStepRecord;
+    if (pending != null && pending.dateKey != record.dateKey) {
+      unawaited(_saveDailyStep(pending));
+    }
+    _pendingStepRecord = record;
+    _stepFlushTimer ??= Timer(const Duration(milliseconds: 1500), () {
+      _stepFlushTimer = null;
+      final next = _pendingStepRecord;
+      _pendingStepRecord = null;
+      if (next != null) unawaited(_saveDailyStep(next));
+    });
+  }
+
   Future<void> _saveDailyStep(DailyStepRecord record) {
     _dailySteps = [
       record,
@@ -2498,10 +3061,8 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     final cloud = isCloudUser;
     final write = _dailyStepWrites.then((_) async {
-      await _db.upsertDailyStep(record);
-      if (cloud) {
-        await _db.enqueueSync('cardio_steps', record.dateKey, record.toJson());
-      }
+      await _db.upsertDailyStep(record, queueForSync: cloud);
+      if (cloud) _scheduleStepUpload();
     });
     _dailyStepWrites = write.catchError((Object error, StackTrace stack) {
       debugPrint('Unable to save daily steps: $error');
@@ -2525,36 +3086,22 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> logCardioSession(CardioSessionRecord session) async {
-    var rec = session;
-    await _db.upsertCardioSession(rec);
-    _cardioSessions = await _db.getCardioSessions(limit: 100);
-    notifyListeners();
-
-    if (isCloudUser && _isOnline) {
-      final res = await _api.createCardioSession(rec.toJson());
-      if (res != null && res['session'] is Map) {
-        rec = CardioSessionRecord.fromJson(
-          Map<String, dynamic>.from(res['session'] as Map),
-        ).copyWith(synced: true);
-        await _db.upsertCardioSession(rec);
-      } else {
-        await _db.enqueueSync('cardio_session', rec.localId, rec.toJson());
-      }
-    } else if (isCloudUser) {
-      await _db.enqueueSync('cardio_session', rec.localId, rec.toJson());
-    }
+    await _db.upsertCardioSession(session, queueForSync: isCloudUser);
     _cardioSessions = await _db.getCardioSessions(limit: 100);
     _pendingSyncCount = await _db.getSyncQueueCount();
     notifyListeners();
+    unawaited(refreshAndSyncAll());
   }
 
-  Future<({
-    List<CardioSessionRecord> sessions,
-    List<DailyStepRecord> steps,
-    List<HydrationRecord> water,
-  })> loadActivityHistory() async {
+  Future<
+      ({
+        List<CardioSessionRecord> sessions,
+        List<DailyStepRecord> steps,
+        List<HydrationRecord> water,
+      })> loadActivityHistory() async {
     final owner = _currentUser?.id;
-    final (cardio, water) = await (loadCardioBackup(), _db.getHydrationHistory()).wait;
+    final (cardio, water) =
+        await (loadCardioBackup(), _db.getHydrationHistory()).wait;
     if (owner != _currentUser?.id) {
       throw StateError('Account changed while loading history.');
     }
@@ -2585,10 +3132,11 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> loadCardioSummary() async {
+    final owner = _currentUser?.id;
     if (!isCloudUser || !_isOnline || _cardioRunning) return;
     await _dailyStepWrites;
-    final res = await _api.fetchCardioSummary(days: 14);
-    if (res == null || _cardioRunning) return;
+    final res = await _api.fetchCardioSummary(days: 30);
+    if (res == null || _cardioRunning || owner != _currentUser?.id) return;
     final stepsRaw = (res['dailySteps'] as List?) ?? const [];
     for (final raw in stepsRaw) {
       final item =
@@ -2626,13 +3174,17 @@ class AppState extends ChangeNotifier {
     var changed = false;
     for (final entry in _chatByRoom.entries.toList()) {
       final current = entry.value;
-      final retained = current.where((message) => message.createdAt.isAfter(cutoff)).toList();
+      final retained = current
+          .where((message) => message.createdAt.isAfter(cutoff))
+          .toList();
       if (current.length == retained.length) continue;
       _chatByRoom[entry.key] = retained;
       final lastRead = _chatLastReadMs[entry.key] ?? 0;
-      _chatUnreadByRoom[entry.key] = retained.where((message) =>
-          message.senderId != _currentUser?.id &&
-          message.createdAt.millisecondsSinceEpoch > lastRead).length;
+      _chatUnreadByRoom[entry.key] = retained
+          .where((message) =>
+              message.senderId != _currentUser?.id &&
+              message.createdAt.millisecondsSinceEpoch > lastRead)
+          .length;
       changed = true;
     }
     if (changed) notifyListeners();
@@ -2652,6 +3204,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> setConversationOpen(String? room) async {
     _openConversationRoom = room;
+    FcmService.instance.activeChatRoom = room;
     if (room != null) {
       await _markRoomRead(room);
       notifyListeners();
@@ -2682,6 +3235,7 @@ class AppState extends ChangeNotifier {
       }
       notifyListeners();
     } catch (_) {}
+    await loadConversations();
   }
 
   Future<void> switchChatRoom(String room) async {
@@ -2783,7 +3337,12 @@ class AppState extends ChangeNotifier {
   }
 
   void emitTyping(String room, bool isTyping) {
-    if (!isCloudUser || !_isOnline || _currentUser == null || room.startsWith('dm:')) return;
+    if (!isCloudUser ||
+        !_isOnline ||
+        _currentUser == null ||
+        room.startsWith('dm:')) {
+      return;
+    }
     _socket.sendTyping(room, _currentUser!.name, isTyping);
   }
 
@@ -2791,8 +3350,12 @@ class AppState extends ChangeNotifier {
       {String type = 'text'}) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return false;
-    if (!_canAccessChatRoom(room)) throw Exception('This conversation is unavailable.');
-    if (trimmed.length > 1500) throw Exception('Message cannot exceed 1,500 characters.');
+    if (!_canAccessChatRoom(room)) {
+      throw Exception('This conversation is unavailable.');
+    }
+    if (trimmed.length > 1500) {
+      throw Exception('Message cannot exceed 1,500 characters.');
+    }
     if (containsObjectionableUgc(trimmed)) {
       throw Exception(
           'Message violates GRIND-X Community Guidelines. Harassment, hate speech, and threats are prohibited.');
@@ -2831,6 +3394,7 @@ class AppState extends ChangeNotifier {
     final current = List<ChatMessageRecord>.from(_chatByRoom[room] ?? const []);
     current.add(localMsg);
     _chatByRoom[room] = current;
+    _touchConversation(localMsg, peerName: _pendingPeerNames[room]);
     notifyListeners();
 
     return _deliverChatMessage(localMsg);
@@ -3038,18 +3602,22 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _publishCommunityPost(String localId, String content,
-      String category, String owner) async {
+  Future<void> _publishCommunityPost(
+      String localId, String content, String category, String owner) async {
     final result = await _api.createPost(content, category);
     final raw = result['post'];
-    if (raw is! Map<String, dynamic>) throw StateError('Missing published post.');
+    if (raw is! Map<String, dynamic>) {
+      throw StateError('Missing published post.');
+    }
     final published = CommunityPostRecord.fromJson(raw, currentUserId: owner);
     await _db.replaceCommunityDraft(localId, published);
   }
 
   Future<void> deleteCommunityPost(CommunityPostRecord post) async {
     if (post.remoteId case final String id) {
-      if (!isCloudUser || !_isOnline) throw Exception('Connect to delete this post.');
+      if (!isCloudUser || !_isOnline) {
+        throw Exception('Connect to delete this post.');
+      }
       await _api.deletePost(id);
     }
     await _db.deleteCommunityPost(post.localId);
@@ -3058,19 +3626,27 @@ class AppState extends ChangeNotifier {
   }
 
   // ---- FLUSH SYNC QUEUE & REFRESH FROM CLOUD ----
-  Future<void> refreshAndSyncAll() async {
-    if (!isCloudUser || !_isOnline || _isSyncing) return;
+  Future<void> refreshAndSyncAll() {
+    if (!isCloudUser || !_isOnline) return Future.value();
+    return _activeSync ??=
+        _syncAccount().whenComplete(() => _activeSync = null);
+  }
+
+  Future<void> _syncAccount() async {
+    final owner = _currentUser?.id;
     _isSyncing = true;
+    _syncHadErrors = false;
     notifyListeners();
 
     try {
       final queue = await _db.getSyncQueue();
       for (final item in queue) {
+        if (_currentUser?.id != owner) return;
         final rowId = item['id'] as int;
         final type = item['entity_type'] as String;
-        final payload = Map<String, dynamic>.from(
-            jsonDecode(item['payload_json'] as String) as Map);
         try {
+          final payload = Map<String, dynamic>.from(
+              jsonDecode(item['payload_json'] as String) as Map);
           switch (type) {
             case 'workout':
               final response = await _api.createWorkout(payload);
@@ -3097,12 +3673,24 @@ class AppState extends ChangeNotifier {
               }
               break;
             case 'meal':
-              await _api.createMeal(payload);
+              final clientLocalId = item['local_id'] as String;
+              final response = await _api
+                  .createMeal({...payload, 'clientLocalId': clientLocalId});
+              if (_currentUser?.id != owner) return;
+              if (response['data'] case final Map raw) {
+                await _db.upsertMeal(MealLogRecord.fromJson({
+                  ...Map<String, dynamic>.from(raw),
+                  'clientLocalId': clientLocalId,
+                }));
+              } else {
+                throw StateError('Meal sync response lacked a record.');
+              }
               break;
             case 'body_metric':
               await _api.createBodyMetric(payload);
               break;
             case 'cardio_steps':
+              if (_uploadingSteps) continue;
               final stepsRes = await _api.upsertDailySteps(payload);
               if (stepsRes == null) {
                 throw Exception('Cardio step sync failed');
@@ -3110,14 +3698,21 @@ class AppState extends ChangeNotifier {
               break;
             case 'cardio_session':
               final cardioRes = await _api.createCardioSession(payload);
-              if (cardioRes == null) {
-                throw Exception('Cardio session sync failed');
+              if (cardioRes?['session'] case final Map raw) {
+                if (owner != _currentUser?.id) return;
+                final saved = CardioSessionRecord.fromJson(
+                    Map<String, dynamic>.from(raw));
+                await _db.upsertCardioSession(saved.copyWith(synced: true));
+              } else {
+                throw StateError('Cardio session sync failed');
               }
               break;
             case 'chat':
               if (payload['senderId'] != _currentUser?.id) continue;
-              final created = DateTime.tryParse(payload['createdAt']?.toString() ?? '');
-              if (created != null && !created.isAfter(DateTime.now().subtract(chatRetention))) {
+              final created =
+                  DateTime.tryParse(payload['createdAt']?.toString() ?? '');
+              if (created != null &&
+                  !created.isAfter(DateTime.now().subtract(chatRetention))) {
                 break;
               }
               final res = await _api.sendChatMessageRest(payload);
@@ -3134,7 +3729,8 @@ class AppState extends ChangeNotifier {
               }
               break;
             case 'post':
-              await _publishCommunityPost(item['local_id'] as String,
+              await _publishCommunityPost(
+                  item['local_id'] as String,
                   (payload['content'] ?? '').toString(),
                   (payload['category'] ?? 'General').toString(),
                   _currentUser!.id);
@@ -3152,7 +3748,19 @@ class AppState extends ChangeNotifier {
               }
               break;
             case 'streak_checkin':
-              await _api.checkInStreak();
+              final key = item['local_id'] as String;
+              final data = payload.containsKey('dateKey')
+                  ? payload
+                  : {
+                      'dateKey': key,
+                      'occurredAt':
+                          DateTime.parse(key).toUtc().toIso8601String(),
+                      'eventOffsetMinutes':
+                          DateTime.parse(key).timeZoneOffset.inMinutes,
+                    };
+              final result = await _api.checkInStreak(data);
+              if (owner != _currentUser?.id) return;
+              await _mergeCheckIns(result);
               break;
             case 'review':
               await _api.createReview(
@@ -3177,109 +3785,128 @@ class AppState extends ChangeNotifier {
               }
               break;
           }
+          if (_currentUser?.id != owner) return;
           await _db.removeSyncItem(rowId);
         } catch (_) {}
       }
 
-      try {
-        final profileMap = await _api.getProfile();
-        if (profileMap.isNotEmpty) {
-          _currentUser = UserProfile.fromJson(profileMap);
-          await _persistCurrentUser();
+      Future<void> safely(Future<void> Function() run) async {
+        try {
+          await run();
+        } catch (error) {
+          _syncHadErrors = true;
+          debugPrint('Cloud refresh failed: ${error.runtimeType}');
         }
-      } catch (_) {}
+      }
 
-      try {
-        final targetsMap = await _api.fetchNutritionTargets();
-        if (targetsMap.isNotEmpty) {
-          _nutritionTargets = NutritionTargets.fromJson(targetsMap);
-          await _db.setKV(
-              'nutrition_targets', jsonEncode(_nutritionTargets.toJson()));
-        }
-      } catch (_) {}
-
-      try {
-        final remoteWorkouts = await _api.fetchWorkouts();
-        final localById = <String, WorkoutSessionRecord>{};
-        for (final workout in await _db.getWorkouts()) {
-          localById[workout.localId] = workout;
-          if (workout.remoteId case final remoteId?) {
-            localById[remoteId] = workout;
+      await Future.wait([
+        safely(() async {
+          final profileMap = await _api.getProfile();
+          if (owner != _currentUser?.id || profileMap.isEmpty) return;
+          final refreshed = await _keepOnboardingCompletion(
+              UserProfile.fromJson(profileMap));
+          if (refreshed.id == owner && owner == _currentUser?.id) {
+            _currentUser = refreshed;
+            await _persistCurrentUser();
           }
-        }
-        for (final raw in remoteWorkouts) {
-          final map = Map<String, dynamic>.from(raw as Map);
-          final remote = WorkoutSessionRecord.fromJson(map);
-          final local = localById[map['clientLocalId']?.toString()] ??
-              localById[remote.localId] ??
-              localById[remote.remoteId];
-          await _db.upsertWorkout(local == null
-              ? remote
-              : remote.copyWith(
-                  localId: local.localId,
-                  rating: remote.rating ?? local.rating,
-                ));
-        }
-      } catch (_) {}
-
-      try {
-        final remotePrs = await _api.fetchPRs();
-        for (final raw in remotePrs) {
-          final pr =
-              PersonalRecord.fromJson(Map<String, dynamic>.from(raw as Map));
-          if (pr.exerciseName.isNotEmpty) await _db.upsertPR(pr);
-        }
-      } catch (_) {}
-
-      try {
-        final remotePlans = await _api.fetchPlans();
-        for (final raw in remotePlans) {
-          await _db.upsertPlan(WorkoutPlanRecord.fromJson(
-              Map<String, dynamic>.from(raw as Map)));
-        }
-      } catch (_) {}
-
-      try {
-        final remoteMeals = await _api.fetchMeals();
-        for (final raw in remoteMeals) {
-          await _db.upsertMeal(
-              MealLogRecord.fromJson(Map<String, dynamic>.from(raw as Map)));
-        }
-      } catch (_) {}
-
-      try {
-        final remoteMetrics = await _api.fetchBodyMetrics();
-        for (final raw in remoteMetrics) {
-          await _db.upsertBodyMetric(
-              BodyMetricRecord.fromJson(Map<String, dynamic>.from(raw as Map)));
-        }
-      } catch (_) {}
-
-      try {
-        final remoteFavSplits = await _api.fetchFavoriteSplits();
-        if (remoteFavSplits.isNotEmpty) {
-          _favoriteSplitIds.addAll(remoteFavSplits);
-          await _db.setKV(
-              'favorite_split_ids', jsonEncode(_favoriteSplitIds.toList()));
-        }
-      } catch (_) {}
-
-      await loadCardioSummary();
-      await loadChatRooms();
-      await loadChatRoomMessages(_activeChatRoom);
-      try {
-        final remoteBlocked = await _api.fetchBlockedUsers();
-        _blockedUserIds = remoteBlocked.toSet();
-        await _db.setKV(
-            'blocked_user_ids', jsonEncode(_blockedUserIds.toList()));
-      } catch (_) {}
-      await loadCommunityPosts();
-      await loadAchievements();
-      await loadIntelligence();
-      await loadNotificationStatus();
+        }),
+        safely(() async {
+          final targetsMap = await _api.fetchNutritionTargets();
+          if (owner != _currentUser?.id) return;
+          if (targetsMap.isNotEmpty) {
+            _nutritionTargets = NutritionTargets.fromJson(targetsMap);
+            await _db.setKV(
+                'nutrition_targets', jsonEncode(_nutritionTargets.toJson()));
+          }
+        }),
+        safely(() async {
+          final remoteWorkouts = await _api.fetchWorkouts();
+          if (owner != _currentUser?.id) return;
+          final localById = <String, WorkoutSessionRecord>{};
+          for (final workout in await _db.getWorkouts()) {
+            localById[workout.localId] = workout;
+            if (workout.remoteId case final remoteId?) {
+              localById[remoteId] = workout;
+            }
+          }
+          for (final raw in remoteWorkouts) {
+            final map = Map<String, dynamic>.from(raw as Map);
+            final remote = WorkoutSessionRecord.fromJson(map);
+            final local = localById[map['clientLocalId']?.toString()] ??
+                localById[remote.localId] ??
+                localById[remote.remoteId];
+            await _db.upsertWorkout(local == null
+                ? remote
+                : remote.copyWith(
+                    localId: local.localId,
+                    rating: remote.rating ?? local.rating,
+                  ));
+          }
+        }),
+        safely(() async {
+          final remotePrs = await _api.fetchPRs();
+          if (owner != _currentUser?.id) return;
+          for (final raw in remotePrs) {
+            final pr =
+                PersonalRecord.fromJson(Map<String, dynamic>.from(raw as Map));
+            if (pr.exerciseName.isNotEmpty) await _db.upsertPR(pr);
+          }
+        }),
+        safely(() async {
+          final remotePlans = await _api.fetchPlans();
+          if (owner != _currentUser?.id) return;
+          for (final raw in remotePlans) {
+            await _db.upsertPlan(WorkoutPlanRecord.fromJson(
+                Map<String, dynamic>.from(raw as Map)));
+          }
+        }),
+        safely(() async {
+          final remoteMeals = await _api.fetchMeals();
+          if (owner != _currentUser?.id) return;
+          final localIds = {
+            for (final item in await _db.getMeals())
+              if (item.remoteId != null) item.remoteId: item.localId,
+          };
+          for (final raw in remoteMeals) {
+            if (owner != _currentUser?.id) return;
+            final meal = Map<String, dynamic>.from(raw as Map);
+            final localId = localIds[(meal['_id'] ?? meal['id'])?.toString()];
+            await _db.upsertMeal(MealLogRecord.fromJson({
+              ...meal,
+              if (localId != null) 'clientLocalId': localId,
+            }));
+          }
+        }),
+        safely(() async {
+          final remoteMetrics = await _api.fetchBodyMetrics();
+          if (owner != _currentUser?.id) return;
+          for (final raw in remoteMetrics) {
+            await _db.upsertBodyMetric(BodyMetricRecord.fromJson(
+                Map<String, dynamic>.from(raw as Map)));
+          }
+        }),
+        safely(() async {
+          final remoteFavSplits = await _api.fetchFavoriteSplits();
+          if (owner != _currentUser?.id) return;
+          if (remoteFavSplits.isNotEmpty) {
+            _favoriteSplitIds.addAll(remoteFavSplits);
+            await _db.setKV(
+                'favorite_split_ids', jsonEncode(_favoriteSplitIds.toList()));
+          }
+        }),
+        safely(() async {
+          final result = await _api.fetchStreakStatus();
+          if (owner == _currentUser?.id) await _mergeCheckIns(result);
+        }),
+        safely(loadCardioSummary),
+      ]);
+      if (owner != _currentUser?.id) return;
       await _loadFromLocalDb();
       _recomputeOfflineDerivedInsights();
-      unawaited(_syncFcmForCurrentSession(requestPermissionIfNeeded: false));
+      unawaited(_refreshSupplementaryData(owner));
+    } catch (error) {
+      _syncHadErrors = true;
+      debugPrint('Account refresh deferred: ${error.runtimeType}');
     } finally {
       _isSyncing = false;
       _pendingSyncCount = await _db.getSyncQueueCount();
@@ -3287,9 +3914,31 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  Future<void> _refreshSupplementaryData(String? owner) async {
+    try {
+      await Future.wait([
+        loadChatRooms(),
+        loadCommunityPosts(),
+        loadAchievements(),
+        loadIntelligence(),
+        loadNotificationStatus(),
+      ]);
+      if (owner != _currentUser?.id) return;
+      await loadChatRoomMessages(_activeChatRoom);
+      final remoteBlocked = await _api.fetchBlockedUsers();
+      if (owner != _currentUser?.id) return;
+      _blockedUserIds = remoteBlocked.toSet();
+      await _db.setKV('blocked_user_ids', jsonEncode(_blockedUserIds.toList()));
+      notifyListeners();
+    } catch (error) {
+      debugPrint('Supplementary refresh deferred: ${error.runtimeType}');
+    }
+  }
+
   Future<void> clearLocalCache() async {
     await resetCardioTimer();
     await _db.clearAllUserData();
+    _streakCheckInDates = {};
     await _loadFromLocalDb();
     await _seedStarterPlansIfEmpty();
     _recomputeOfflineDerivedInsights();
@@ -3391,6 +4040,7 @@ class AppState extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('auth_token');
     await prefs.remove('auth_user');
+    _streakCheckInDates = {};
     await _loadFromLocalDb();
     _recomputeOfflineDerivedInsights();
     notifyListeners();
@@ -3399,6 +4049,10 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _chatExpiryTimer?.cancel();
+    _stepFlushTimer?.cancel();
+    _socketSyncTimer?.cancel();
+    _dayRolloverTimer?.cancel();
+    _stepUploadTimer?.cancel();
     _connSub?.cancel();
     _cardioTicker?.cancel();
     _socket.disconnect();

@@ -23,6 +23,27 @@ enum HistoryArea {
   final String label;
   final IconData icon;
   final Color accent;
+
+  Color foreground(BuildContext context) {
+    if (Theme.of(context).brightness == Brightness.dark) {
+      return switch (this) {
+        all || workout => GrindColors.redBright,
+        water => GrindColors.sky,
+        body => const Color(0xFFC4A7FF),
+        _ => accent,
+      };
+    }
+
+    return switch (this) {
+      all || workout => GrindColors.redDark,
+      records || meals => const Color(0xFF92400E),
+      cardio => const Color(0xFF155E75),
+      steps => const Color(0xFF065F46),
+      water => const Color(0xFF1D4ED8),
+      body => const Color(0xFF6332B8),
+      streak => const Color(0xFFA51E42),
+    };
+  }
 }
 
 class HistoryCalendarButton extends StatelessWidget {
@@ -360,7 +381,8 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
                     SliverFillRemaining(
                       hasScrollBody: false,
                       child: Padding(
-                        padding: EdgeInsets.symmetric(horizontal: gutter),
+                        padding: EdgeInsets.fromLTRB(gutter, 12, gutter,
+                            24 + MediaQuery.paddingOf(context).bottom),
                         child: GrindEmptyState(
                           icon: _area == HistoryArea.all
                               ? Icons.event_busy_outlined
@@ -440,32 +462,38 @@ class _PeriodToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final duration = GrindLayout.motionDuration(
-        context, const Duration(milliseconds: 220));
     Widget option(String text, bool value) {
       final selected = week == value;
       return Expanded(
         child: Semantics(
-          button: true,
           selected: selected,
-          label: '$text view',
-          child: ExcludeSemantics(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(GrindRadii.pill),
               onTap: () => onChanged(value),
-              child: SizedBox(
-                height: 44,
-                child: Center(
-                  child: AnimatedDefaultTextStyle(
-                    duration: duration,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: selected
-                          ? GrindColors.onActionOf(context)
-                          : GrindColors.mutedOf(context),
+              child: Ink(
+                decoration: BoxDecoration(
+                  color: selected
+                      ? GrindColors.actionOf(context)
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(GrindRadii.pill),
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Center(
+                      child: Text(
+                        text,
+                        style: GrindText.body(
+                          context,
+                          color: selected
+                              ? GrindColors.onActionOf(context)
+                              : GrindColors.textOf(context),
+                        ).copyWith(fontWeight: FontWeight.w800),
+                      ),
                     ),
-                    child: Text(text),
                   ),
                 ),
               ),
@@ -481,28 +509,7 @@ class _PeriodToggle extends StatelessWidget {
         color: GrindColors.cardOf(context),
         borderRadius: BorderRadius.circular(GrindRadii.pill),
       ),
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: AnimatedAlign(
-              duration: duration,
-              curve: Curves.easeOutCubic,
-              alignment:
-                  week ? Alignment.centerRight : Alignment.centerLeft,
-              child: FractionallySizedBox(
-                widthFactor: .5,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: GrindColors.actionOf(context),
-                    borderRadius: BorderRadius.circular(GrindRadii.pill),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Row(children: [option('Day', false), option('Week', true)]),
-        ],
-      ),
+      child: Row(children: [option('Day', false), option('Week', true)]),
     );
   }
 }
@@ -542,6 +549,7 @@ class _DateNavigator extends StatelessWidget {
           child: Semantics(
             button: true,
             label: '$label, $sublabel. Choose date',
+            onTap: onPick,
             child: ExcludeSemantics(
               child: InkWell(
                 onTap: onPick,
@@ -557,8 +565,7 @@ class _DateNavigator extends StatelessWidget {
                           Flexible(
                             child: Text(
                               label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
                               style: GrindText.sectionTitle(context)
                                   .copyWith(fontSize: 19),
                             ),
@@ -571,9 +578,8 @@ class _DateNavigator extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         sublabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GrindText.mono(context, size: 11),
+                        textAlign: TextAlign.center,
+                        style: GrindText.caption(context),
                       ),
                     ],
                   ),
@@ -628,13 +634,14 @@ class _WeekStrip extends StatelessWidget {
               final fg = isSelected
                   ? GrindColors.onActionOf(context)
                   : future
-                      ? GrindColors.mutedOf(context).withValues(alpha: .5)
+                      ? GrindColors.mutedOf(context)
                       : GrindColors.textOf(context);
               return Expanded(
                 child: Semantics(
                   button: !future,
                   selected: isSelected,
                   enabled: !future,
+                  onTap: future ? null : () => onSelect(day),
                   label:
                       '${dates.formatFullDate(day)}${active ? ', has activity' : ''}',
                   child: ExcludeSemantics(
@@ -664,7 +671,7 @@ class _WeekStrip extends StatelessWidget {
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
                                 color: isSelected
-                                    ? fg.withValues(alpha: .75)
+                                    ? fg
                                     : GrindColors.mutedOf(context),
                               ),
                             ),
@@ -717,7 +724,8 @@ class _AreaFilter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 40,
+      height: (MediaQuery.textScalerOf(context).scale(14) * 1.4 + 16)
+          .clamp(48.0, double.infinity),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: HistoryArea.values.length,
@@ -730,6 +738,7 @@ class _AreaFilter extends StatelessWidget {
             button: true,
             selected: isSelected,
             label: '${area.label}, $count',
+            onTap: () => onSelected(area),
             child: ExcludeSemantics(
               child: Material(
                 color: isSelected
@@ -747,7 +756,7 @@ class _AreaFilter extends StatelessWidget {
                             size: 16,
                             color: isSelected
                                 ? GrindColors.onActionOf(context)
-                                : area.accent),
+                                : area.foreground(context)),
                         const SizedBox(width: 6),
                         Text(
                           area.label,
@@ -893,10 +902,12 @@ class _DayHeader extends StatelessWidget {
       padding: EdgeInsets.only(top: first ? 0 : 18, bottom: 10),
       child: Semantics(
         header: true,
-        child: Row(
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text(title, style: GrindText.sectionTitle(context)),
-            const SizedBox(width: 8),
             Text('$count ${count == 1 ? 'entry' : 'entries'}',
                 style: GrindText.mono(context, size: 11)),
           ],
@@ -922,6 +933,7 @@ class _EntryTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = entry.area.accent;
+    final foreground = entry.area.foreground(context);
     final time = entry.timed
         ? MaterialLocalizations.of(context).formatTimeOfDay(
             TimeOfDay.fromDateTime(entry.date),
@@ -943,7 +955,7 @@ class _EntryTile extends StatelessWidget {
                     color: accent.withValues(alpha: .14),
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(entry.area.icon, size: 18, color: accent),
+                  child: Icon(entry.area.icon, size: 18, color: foreground),
                 ),
                 if (!last)
                   Expanded(
@@ -969,13 +981,17 @@ class _EntryTile extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               Text(
-                                entry.area.label.toUpperCase(),
-                                style: GrindText.eyebrow(accent),
+                                entry.area.label,
+                                style: GrindText.caption(context,
+                                        color: foreground)
+                                    .copyWith(fontWeight: FontWeight.w800),
                               ),
-                              const SizedBox(width: 8),
                               Text(time,
                                   style: GrindText.mono(context, size: 10.5)),
                             ],
@@ -983,16 +999,12 @@ class _EntryTile extends StatelessWidget {
                           const SizedBox(height: 4),
                           Text(
                             entry.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
                             style: GrindText.body(context, size: 15)
                                 .copyWith(fontWeight: FontWeight.w800),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             entry.detail,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
                             style: GrindText.caption(context),
                           ),
                         ],

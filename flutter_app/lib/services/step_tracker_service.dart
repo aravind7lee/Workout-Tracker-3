@@ -16,13 +16,14 @@ enum StepSensorStatus {
   error,
 }
 
-/// Counts physical steps only during a recording segment.
+/// Delivers samples from the platform pedometer while a subscription is active.
 class StepTrackerService {
   StepTrackerService._();
   static final StepTrackerService instance = StepTrackerService._();
 
   StreamSubscription<dynamic>? _stepSub;
   int _generation = 0;
+  bool get isListening => _stepSub != null;
   final _counter = StepCounterDelta();
 
   StepSensorStatus status = StepSensorStatus.uninitialized;
@@ -34,7 +35,7 @@ class StepTrackerService {
       ? 'walking'
       : 'unknown';
 
-  void Function(int steps, DateTime timestamp)? onSteps;
+  void Function(int steps, DateTime timestamp, bool sampleExact)? onSteps;
   void Function()? onStatusChanged;
 
   static String dateKeyFor(DateTime date) {
@@ -44,8 +45,11 @@ class StepTrackerService {
     return '${local.year}-$month-$day';
   }
 
+  bool get supported => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+
   bool startRecording() {
-    if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
+    if (isListening) return true;
+    if (!supported) {
       _setStatus(StepSensorStatus.unsupported,
           'Step recording requires an Android or iOS device.');
       return false;
@@ -54,17 +58,18 @@ class StepTrackerService {
     _counter.reset();
     _setStatus(StepSensorStatus.waiting, null);
     if (Platform.isAndroid) {
-      // The plugin's detector channel emits a hardware event for every step.
-      // A cumulative counter is used if Android exposes only that sensor.
-      _stepSub = const EventChannel('step_detection')
+      _stepSub = const EventChannel('grindx/step_events')
           .receiveBroadcastStream()
-          .listen((_) {
-        if (_generation == generation) _emit(1, DateTime.now());
+          .listen((event) {
+        if (_generation != generation || event is! Map) return;
+        final count = event['count'];
+        final timestamp = event['timestampMs'];
+        if (count is! int || timestamp is! int) return;
+        _emit(count, DateTime.fromMillisecondsSinceEpoch(timestamp),
+            sampleExact: event['sampleExact'] == true);
       }, onError: (Object error) {
-        if (_generation != generation) return;
-        if (error.toString().toLowerCase().contains('not available')) {
-          _listenToCounter(generation);
-        } else {
+        if (_generation == generation) {
+          _stepSub = null;
           _handleError(error);
         }
       }, cancelOnError: true);
@@ -79,22 +84,25 @@ class StepTrackerService {
       if (_generation != generation) return;
       _emit(_counter.add(event.steps), event.timeStamp);
     }, onError: (Object error) {
-      if (_generation == generation) _handleError(error);
+      if (_generation == generation) {
+        _stepSub = null;
+        _handleError(error);
+      }
     }, cancelOnError: true);
   }
 
-  void _emit(int delta, DateTime at) {
-    if (delta > 0) {
+  void _emit(int delta, DateTime at, {bool sampleExact = false}) {
+    if (delta > 0 && delta <= 250000) {
       lastSensorEventAt = at;
-      onSteps?.call(delta, at);
+      onSteps?.call(delta, at, sampleExact);
     }
     if (status != StepSensorStatus.active) {
       _setStatus(StepSensorStatus.active, null);
     }
   }
 
-  Future<bool> requestPermission() async {
-    if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
+  Future<bool> requestPermission({bool prompt = true}) async {
+    if (!supported) {
       _setStatus(StepSensorStatus.unsupported,
           'Step recording requires an Android or iOS device.');
       return false;
@@ -103,7 +111,7 @@ class StepTrackerService {
     if (Platform.isIOS) return true;
     const permission = Permission.activityRecognition;
     var result = await permission.status;
-    if (result.isDenied) result = await permission.request();
+    if (result.isDenied && prompt) result = await permission.request();
     if (result.isGranted || result.isLimited) return true;
     final blocked = result.isPermanentlyDenied || result.isRestricted;
     _setStatus(

@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 
 const MealSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  clientLocalId: { type: String, maxlength: 140 },
   name: { type: String, required: true },
   calories: { type: Number, required: true },
   protein: { type: Number, required: true },

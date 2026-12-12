@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import express from 'express';
 import Meal from '../models/Meal.js';
 import User from '../models/User.js';
@@ -214,35 +215,48 @@ router.get('/meals/totals', auth, async (req, res) => {
 
 // Add a new meal
 router.post('/meals', auth, async (req, res) => {
+  const userId = req.user.id;
+  const clientLocalId = typeof req.body?.clientLocalId === 'string' ? req.body.clientLocalId.trim() : '';
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim()
+    : typeof req.body?.parsedName === 'string' ? req.body.parsedName.trim() : '';
+  const consumedAt = req.body?.consumedAt ? new Date(req.body.consumedAt) : new Date();
+  if (!name || clientLocalId.length > 140 || !Number.isFinite(consumedAt.getTime())) {
+    return res.status(400).json({ success: false, message: 'Enter a meal name and valid date.' });
+  }
+
+  const id = clientLocalId
+    ? createHash('sha256').update(String(userId)).update(':meal:').update(clientLocalId)
+        .digest('hex').slice(0, 24)
+    : null;
+  const reply = (meal, status) => res.status(status).json({
+    success: true, data: { ...meal.toObject(), id: meal.id }, achievements: [],
+  });
   try {
-    const mealData = {
-      ...req.body,
-      userId: req.user.id,
-      consumedAt: new Date()
-    };
-    
-    // Ensure required fields
-    if (!mealData.name && !mealData.parsedName) {
-      return res.status(400).json({ success: false, message: 'Meal name is required' });
+    if (id) {
+      const existing = await Meal.findOne({ _id: id, userId });
+      if (existing) return reply(existing, 200);
     }
-    
-    const meal = new Meal(mealData);
-    await meal.save();
-    
-    // Return meal with proper ID structure
-    const mealResponse = {
-      ...meal.toObject(),
-      id: meal._id.toString() // Ensure we have both _id and id
-    };
-    
-    const achievements = await checkAchievements(req.user.id).catch((error) => { console.warn('Achievement check skipped after meal save:', error.message); return []; });
-    emitToUser(req.user.id, 'meal_updated', { action: 'created', mealId: meal._id });
-    achievements.forEach((achievement) => emitToUser(req.user.id, 'achievement_unlocked', { achievement }));
-    void notifyAchievementsUnlocked({ userId: req.user.id, achievements }).catch(() => {});
-    res.status(201).json({ success: true, data: mealResponse, achievements });
+    const { calories, protein, carbs, fat, quantity, unit, mealType } = req.body;
+    const meal = await Meal.create({
+      ...(id && { _id: id, clientLocalId }), userId, name, consumedAt,
+      calories, protein, carbs, fat, quantity, unit, mealType,
+    });
+    emitToUser(userId, 'meal_updated', { action: 'created', mealId: meal._id });
+    reply(meal, 201);
+    void checkAchievements(userId).then(async achievements => {
+      achievements.forEach(achievement => emitToUser(userId, 'achievement_unlocked', { achievement }));
+      await notifyAchievementsUnlocked({ userId, achievements });
+    }).catch(error => console.warn('Meal achievements:', error.message));
   } catch (error) {
-    console.error('Add meal error:', error);
-    res.status(500).json({ success: false, message: error.message });
+    if (id && error.code === 11000) {
+      const existing = await Meal.findOne({ _id: id, userId }).catch(() => null);
+      if (existing) return reply(existing, 200);
+    }
+    if (error.name === 'ValidationError') {
+      return res.status(400).json({ success: false, message: 'Check the meal details.' });
+    }
+    console.error('Add meal error:', error.message);
+    return res.status(500).json({ success: false, message: 'Unable to save meal.' });
   }
 });
 

@@ -449,11 +449,75 @@ export const createNotificationService = ({
     });
   };
 
+  // Fan a social notification (chat, channel, feed) out to many users. Skips the
+  // sender and anyone who paused push in their preferences.
+  const sendSocialNotification = async ({
+    recipientIds = null,
+    excludeUserId = null,
+    title,
+    body,
+    data = {}
+  }) => {
+    const messaging = getMessaging();
+    if (!messaging) return { sent: false, reason: 'fcm_not_configured', deliveredCount: 0 };
+
+    const tokenQuery = { isActive: true };
+    if (Array.isArray(recipientIds)) {
+      const ids = recipientIds.map(String).filter((id) => id && id !== String(excludeUserId));
+      if (ids.length === 0) return { sent: false, reason: 'no_recipients', deliveredCount: 0 };
+      tokenQuery.user = { $in: ids };
+    } else if (excludeUserId) {
+      tokenQuery.user = { $ne: String(excludeUserId) };
+    }
+
+    const tokenDocs = await DeviceTokenModel.find(tokenQuery).select('token user').limit(5000).lean();
+    if (tokenDocs.length === 0) return { sent: false, reason: 'no_registered_devices', deliveredCount: 0 };
+
+    const userIds = [...new Set(tokenDocs.map((d) => String(d.user)))];
+    const muted = new Set(
+      (await UserModel.find({ _id: { $in: userIds }, 'notifications.pushNotifications': false })
+        .select('_id').lean()).map((u) => String(u._id))
+    );
+    const tokens = tokenDocs.filter((d) => !muted.has(String(d.user))).map((d) => d.token);
+    if (tokens.length === 0) return { sent: false, reason: 'all_muted', deliveredCount: 0 };
+
+    const sanitizedData = sanitizeDataMap({ ...data, route: 'chats' });
+    let deliveredCount = 0;
+    const invalid = [];
+    for (const batch of chunkArray(tokens, 500)) {
+      try {
+        const res = await messaging.sendEachForMulticast({
+          tokens: batch,
+          notification: {
+            title: String(title || 'GRIND-X').slice(0, 100),
+            body: String(body || '').slice(0, 220)
+          },
+          data: sanitizedData,
+          android: {
+            priority: 'high',
+            collapseKey: sanitizedData.room || undefined,
+            notification: { channelId: ANDROID_NOTIFICATION_CHANNEL_ID, sound: 'default', tag: sanitizedData.room || undefined }
+          },
+          apns: { headers: { 'apns-priority': '10' }, payload: { aps: { sound: 'default' } } }
+        });
+        (res.responses || []).forEach((r, i) => {
+          if (r.success) deliveredCount += 1;
+          else if (PERMANENT_TOKEN_ERRORS.has(r.error?.code)) invalid.push(batch[i]);
+        });
+      } catch {
+        // Transport failure: social pushes are best effort.
+      }
+    }
+    if (invalid.length) await DeviceTokenModel.deleteMany({ token: { $in: invalid } });
+    return { sent: deliveredCount > 0, deliveredCount };
+  };
+
   return {
     registerDeviceToken,
     unregisterDeviceToken,
     getUserNotificationOverview,
     sendNotificationToUser,
+    sendSocialNotification,
     notifyAchievementsUnlocked,
     notifyStreakMilestone,
     notifyWorkoutCompleted,
@@ -467,6 +531,7 @@ export const registerDeviceToken = defaultService.registerDeviceToken;
 export const unregisterDeviceToken = defaultService.unregisterDeviceToken;
 export const getUserNotificationOverview = defaultService.getUserNotificationOverview;
 export const sendNotificationToUser = defaultService.sendNotificationToUser;
+export const sendSocialNotification = defaultService.sendSocialNotification;
 export const notifyAchievementsUnlocked = defaultService.notifyAchievementsUnlocked;
 export const notifyStreakMilestone = defaultService.notifyStreakMilestone;
 export const notifyWorkoutCompleted = defaultService.notifyWorkoutCompleted;

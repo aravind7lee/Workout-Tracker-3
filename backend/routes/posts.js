@@ -6,6 +6,7 @@ import upload from '../middleware/upload.js';
 import mongoose from 'mongoose';
 import { emitPublic } from '../services/realtimeGateway.js';
 import { containsObjectionableContent, getBlockedUserIds } from '../services/moderationService.js';
+import { sendSocialNotification } from '../services/notificationService.js';
 
 const router = express.Router();
 
@@ -41,6 +42,13 @@ router.post('/', auth, upload.single('image'), async (req, res) => {
     await post.populate('user', 'name profileImage');
     if (post.isPublic) {
       emitPublic('community:post_created', { post });
+      const author = post.user?.name || 'A GRIND-X athlete';
+      sendSocialNotification({
+        excludeUserId: req.user._id,
+        title: ` posted in Community`,
+        body: content.length > 140 ? `…` : content,
+        data: { type: 'community_post', room: 'feed', dedupKey: String(post._id) }
+      }).catch(() => {});
     }
     res.status(201).json({ success: true, post });
   } catch (error) { res.status(400).json({ success: false, message: 'Unable to create post', error: error.message }); }
@@ -80,6 +88,15 @@ router.post('/:id/comment', auth, async (req, res) => {
     await post.save();
     await post.populate('comments.user', 'name profileImage');
     const comment = post.comments[post.comments.length - 1];
+    if (String(post.user) !== String(req.user._id)) {
+      sendSocialNotification({
+        recipientIds: [String(post.user)],
+        excludeUserId: req.user._id,
+        title: ` commented on your post`,
+        body: content.length > 140 ? `…` : content,
+        data: { type: 'community_comment', room: 'feed', dedupKey: String(comment._id) }
+      }).catch(() => {});
+    }
     emitPublic('community:post_commented', {
       postId: post._id,
       comment,

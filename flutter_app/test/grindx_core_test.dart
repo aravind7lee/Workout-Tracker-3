@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:grindx_app/models/app_models.dart';
+import 'package:grindx_app/screens/activity_history_screen.dart';
 import 'package:grindx_app/screens/analytics_profile_screen.dart';
 import 'package:grindx_app/screens/auth_screen.dart';
 import 'package:grindx_app/screens/cardio_steps_screen.dart';
@@ -209,6 +210,187 @@ void main() {
     expect(find.byType(NutritionScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  for (final (size, dark, scale) in [
+    (const Size(320, 700), false, 1.7),
+    (const Size(430, 910), true, 1.0),
+    (const Size(1024, 768), true, 1.5),
+    (const Size(1024, 768), false, 1.0),
+  ]) {
+    testWidgets('Redesigned screens stay reachable at $size, dark=$dark',
+        (tester) async {
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final state = _SignedInAppState();
+      addTearDown(state.dispose);
+
+      await tester.pumpWidget(ChangeNotifierProvider<AppState>.value(
+        value: state,
+        child: MaterialApp(
+          theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              padding: const EdgeInsets.only(bottom: 24),
+              viewPadding: const EdgeInsets.only(bottom: 24),
+              textScaler: TextScaler.linear(scale),
+              disableAnimations: true,
+            ),
+            child: child!,
+          ),
+          home: const MainShell(),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      final usesRail = size.width >= 920;
+      final shell = find.byType(MainShell);
+      final scaffold = tester.widget<Scaffold>(
+        find.descendant(of: shell, matching: find.byType(Scaffold)).first,
+      );
+      expect(scaffold.extendBody, isTrue);
+      final nav = usesRail
+          ? find.byType(NavigationRail)
+          : find.byWidget(scaffold.bottomNavigationBar!);
+      final scrollLimit = usesRail ? size.height : tester.getTopLeft(nav).dy;
+
+      Future<void> showLast(Type screen, Finder last) async {
+        final scrollable = find
+            .descendant(
+              of: find.byType(screen),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        await tester.scrollUntilVisible(last, 220, scrollable: scrollable);
+        final position = tester.state<ScrollableState>(scrollable).position;
+        position.jumpTo(position.maxScrollExtent);
+        await tester.pumpAndSettle();
+        final pageHasNav = find.byType(MainShell).evaluate().isNotEmpty;
+        expect(tester.getBottomRight(last).dy,
+            lessThan(pageHasNav ? scrollLimit : size.height - 24));
+        expect(last.hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+
+      if (!usesRail) {
+        final home = find.byType(HomeDashboardScreen);
+        final list = find.descendant(of: home, matching: find.byType(ListView));
+        expect(tester.getBottomRight(list).dy, size.height);
+        final progress = find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics && widget.properties.label == 'Progress',
+        );
+        // Exercise the raised top portion, above the pill.
+        await tester
+            .tapAt(tester.getRect(progress).topCenter + const Offset(0, 6));
+        await tester.pumpAndSettle();
+        expect(find.byType(AnalyticsProfileScreen), findsOneWidget);
+        await tester.tap(find.text('Home').hitTestable());
+        await tester.pumpAndSettle();
+      }
+
+      await showLast(HomeDashboardScreen, find.text('No workouts logged yet'));
+      await tester.tap(find.text('Nutrition').hitTestable().last);
+      await tester.pumpAndSettle();
+      await showLast(
+          NutritionScreen, find.textContaining('No meals logged today'));
+
+      await tester.tap(find.text('Profile').hitTestable().last);
+      await tester.pumpAndSettle();
+      await showLast(
+          MyProfileScreen, find.text('App Settings & Notifications'));
+
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+      if (size.width == 320) {
+        final name = find.byWidgetPredicate(
+          (widget) => widget is TextFormField &&
+              widget.controller?.text == state.currentUser.name,
+        );
+        final settingsScroll = find
+            .descendant(
+              of: find.byType(AppSettingsScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        await tester.scrollUntilVisible(name, 120, scrollable: settingsScroll);
+        await tester.enterText(name, 'Athlete');
+        tester.view.viewInsets = FakeViewPadding(
+          bottom: 260 * tester.view.devicePixelRatio,
+        );
+        addTearDown(tester.view.resetViewInsets);
+        await tester.pumpAndSettle();
+        final editedName = find.byWidgetPredicate(
+          (widget) => widget is EditableText &&
+              widget.controller.text == 'Athlete',
+        );
+        expect(editedName.hitTestable(), findsOneWidget);
+        FocusManager.instance.primaryFocus?.unfocus();
+        tester.view.resetViewInsets();
+        await tester.pumpAndSettle();
+      }
+      await showLast(
+          AppSettingsScreen, find.text('Erase Guest Profile & Local Data'));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Activity calendar'));
+      await tester.pumpAndSettle();
+
+      void checkSelected(String label) {
+        final text = find.text(label);
+        final ink = tester.widget<Ink>(
+          find.ancestor(of: text, matching: find.byType(Ink)).first,
+        );
+        final background = (ink.decoration! as BoxDecoration).color!;
+        final foreground = tester.widget<Text>(text).style!.color!;
+        final lighter = dark ? background : foreground;
+        final darker = dark ? foreground : background;
+        expect(
+          (lighter.computeLuminance() + .05) /
+              (darker.computeLuminance() + .05),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+            find
+                .ancestor(of: text, matching: find.byType(Ink))
+                .first
+                .hitTestable(),
+            findsOneWidget);
+      }
+
+      checkSelected('Day');
+      await tester.tap(find.text('Week'));
+      await tester.pumpAndSettle();
+      checkSelected('Week');
+      await showLast(ActivityHistoryScreen, find.text('Body weight'));
+      final historyScroll = find.descendant(
+        of: find.byType(ActivityHistoryScreen),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              axisDirectionToAxis(widget.axisDirection) == Axis.vertical,
+        ),
+      );
+      tester.state<ScrollableState>(historyScroll).position.jumpTo(0);
+      await tester.pumpAndSettle();
+      final activityFilter = find.descendant(
+        of: find.byType(ActivityHistoryScreen),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Scrollable &&
+              axisDirectionToAxis(widget.axisDirection) == Axis.horizontal,
+        ),
+      );
+      final workouts = find.text('Workouts');
+      await tester.scrollUntilVisible(workouts, 120, scrollable: activityFilter);
+      await tester.pumpAndSettle();
+      await tester.tap(workouts.hitTestable());
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Nothing logged'), 140,
+          scrollable: historyScroll);
+      expect(find.text('Nothing logged').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('Splash routes once with reduced motion enabled', (tester) async {
     final state = _InitializedAppState();
@@ -1193,6 +1375,27 @@ class _InitializedAppState extends AppState {
 class _SignedInAppState extends AppState {
   @override
   Future<void> loadCommunityPosts() async {}
+
+  @override
+  List<BodyMetricRecord> get bodyMetrics => [
+        BodyMetricRecord(
+            localId: 'weight',
+            weight: 63,
+            bodyFatPercentage: 18,
+            date: DateTime.now()),
+      ];
+
+  @override
+  Future<
+      ({
+        List<CardioSessionRecord> sessions,
+        List<DailyStepRecord> steps,
+        List<HydrationRecord> water,
+      })> loadActivityHistory() async => (
+        sessions: <CardioSessionRecord>[],
+        steps: <DailyStepRecord>[],
+        water: <HydrationRecord>[],
+      );
 
   @override
   bool get isLoggedIn => true;

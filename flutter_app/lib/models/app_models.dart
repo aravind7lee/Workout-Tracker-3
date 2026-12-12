@@ -835,7 +835,8 @@ class MealLogRecord {
   });
 
   factory MealLogRecord.fromJson(Map<String, dynamic> json) => MealLogRecord(
-        localId: (json['localId'] ??
+        localId: (json['clientLocalId'] ??
+                json['localId'] ??
                 json['_id'] ??
                 json['id'] ??
                 DateTime.now().millisecondsSinceEpoch)
@@ -861,7 +862,8 @@ class MealLogRecord {
         'carbs': carbs,
         'fat': fat,
         'mealType': mealType,
-        'consumedAt': consumedAt.toIso8601String(),
+        'clientLocalId': localId,
+        'consumedAt': consumedAt.toUtc().toIso8601String(),
       };
 }
 
@@ -1254,6 +1256,33 @@ enum ChatSendStatus { sending, sent, failed }
 
 const chatRetention = Duration(days: 14);
 
+class DirectConversation {
+  final String room;
+  final String peerId;
+  final String peerName;
+  final String lastMessage;
+  final DateTime lastAt;
+  final bool lastFromMe;
+
+  const DirectConversation({
+    required this.room,
+    required this.peerId,
+    required this.peerName,
+    required this.lastMessage,
+    required this.lastAt,
+    required this.lastFromMe,
+  });
+
+  DirectConversation copyWith({String? peerName}) => DirectConversation(
+        room: room,
+        peerId: peerId,
+        peerName: peerName ?? this.peerName,
+        lastMessage: lastMessage,
+        lastAt: lastAt,
+        lastFromMe: lastFromMe,
+      );
+}
+
 class ChatRoomInfo {
   final String id;
   final String name;
@@ -1497,6 +1526,7 @@ class DailyStepRecord {
   final double distanceKm;
   final int caloriesBurned;
   final int activeMinutes;
+  final Map<int, int> hourlyMeasuredSteps;
   final String source; // 'device_sensor' | 'manual' | 'hybrid'
   final bool synced;
   final DateTime updatedAt;
@@ -1509,6 +1539,7 @@ class DailyStepRecord {
     this.distanceKm = 0,
     this.caloriesBurned = 0,
     this.activeMinutes = 0,
+    this.hourlyMeasuredSteps = const {},
     this.source = 'device_sensor',
     this.synced = false,
     required this.updatedAt,
@@ -1526,6 +1557,7 @@ class DailyStepRecord {
     double? distanceKm,
     int? caloriesBurned,
     int? activeMinutes,
+    Map<int, int>? hourlyMeasuredSteps,
     String? source,
     bool? synced,
     DateTime? updatedAt,
@@ -1538,6 +1570,7 @@ class DailyStepRecord {
       distanceKm: distanceKm ?? this.distanceKm,
       caloriesBurned: caloriesBurned ?? this.caloriesBurned,
       activeMinutes: activeMinutes ?? this.activeMinutes,
+      hourlyMeasuredSteps: hourlyMeasuredSteps ?? this.hourlyMeasuredSteps,
       source: source ?? this.source,
       synced: synced ?? this.synced,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -1553,11 +1586,30 @@ class DailyStepRecord {
       distanceKm: (json['distanceKm'] as num?)?.toDouble() ?? 0,
       caloriesBurned: (json['caloriesBurned'] as num?)?.toInt() ?? 0,
       activeMinutes: (json['activeMinutes'] as num?)?.toInt() ?? 0,
+      hourlyMeasuredSteps: decodeStepHours(json['hourlyMeasuredSteps']),
       source: (json['source'] ?? 'device_sensor').toString(),
       synced: json['synced'] != false,
       updatedAt: DateTime.tryParse((json['updatedAt'] ?? '').toString()) ??
           DateTime.now(),
     );
+  }
+
+  static Map<int, int> decodeStepHours(Object? raw) {
+    if (raw is! Map) return const {};
+    final result = <int, int>{};
+    for (final entry in raw.entries) {
+      final hour = int.tryParse(entry.key.toString());
+      final count = entry.value;
+      if (hour == null ||
+          hour < 0 ||
+          hour > 23 ||
+          count is! int ||
+          count <= 0) {
+        continue;
+      }
+      result[hour] = count.clamp(1, 250000);
+    }
+    return result;
   }
 
   Map<String, dynamic> toJson() => {
@@ -1568,31 +1620,57 @@ class DailyStepRecord {
         'distanceKm': distanceKm,
         'caloriesBurned': caloriesBurned,
         'activeMinutes': activeMinutes,
+        if (hourlyMeasuredSteps.isNotEmpty)
+          'hourlyMeasuredSteps': hourlyMeasuredSteps
+              .map((hour, count) => MapEntry('$hour', count)),
         'source': source,
         'updatedAt': updatedAt.toIso8601String(),
       };
 }
 
 class CardioRoutePoint {
+  const CardioRoutePoint({
+    required this.lat,
+    required this.lng,
+    this.startsSegment = false,
+    this.endsLap = false,
+    this.timestamp,
+    this.altitudeMeters,
+    this.cumulativeMeters,
+    this.movingSeconds,
+  });
+
   final double lat;
   final double lng;
-
   final bool startsSegment;
-
-  const CardioRoutePoint(
-      {required this.lat, required this.lng, this.startsSegment = false});
+  final bool endsLap;
+  final DateTime? timestamp;
+  final double? altitudeMeters;
+  final double? cumulativeMeters;
+  final double? movingSeconds;
 
   factory CardioRoutePoint.fromJson(Map<String, dynamic> json) =>
       CardioRoutePoint(
-        lat: (json['lat'] as num?)?.toDouble() ?? 0,
-        lng: (json['lng'] as num?)?.toDouble() ?? 0,
+        lat: (json['lat'] as num?)?.toDouble() ?? double.nan,
+        lng: (json['lng'] as num?)?.toDouble() ?? double.nan,
         startsSegment: json['startsSegment'] == true,
+        endsLap: json['endsLap'] == true,
+        timestamp: DateTime.tryParse(json['timestamp']?.toString() ?? ''),
+        altitudeMeters: (json['altitudeMeters'] as num?)?.toDouble(),
+        cumulativeMeters: (json['cumulativeMeters'] as num?)?.toDouble(),
+        movingSeconds: (json['movingSeconds'] as num?)?.toDouble(),
       );
 
   Map<String, dynamic> toJson() => {
         'lat': double.parse(lat.toStringAsFixed(6)),
         'lng': double.parse(lng.toStringAsFixed(6)),
         if (startsSegment) 'startsSegment': true,
+        if (endsLap) 'endsLap': true,
+        if (timestamp != null)
+          'timestamp': timestamp!.toUtc().toIso8601String(),
+        if (altitudeMeters != null) 'altitudeMeters': altitudeMeters,
+        if (cumulativeMeters != null) 'cumulativeMeters': cumulativeMeters,
+        if (movingSeconds != null) 'movingSeconds': movingSeconds,
       };
 }
 
@@ -1614,6 +1692,7 @@ class CardioSessionRecord {
   final String source; // 'measured_timer' | 'manual'
   final String notes;
   final DateTime completedAt;
+  final DateTime? startedAt;
   final bool synced;
 
   const CardioSessionRecord({
@@ -1633,11 +1712,91 @@ class CardioSessionRecord {
     this.source = 'manual',
     this.notes = '',
     required this.completedAt,
+    this.startedAt,
     this.synced = false,
   });
 
   bool get hasGpsRoute =>
       routePoints.length >= 2 || distanceSource == 'gps_measured';
+
+  int? get totalSeconds => startedAt == null
+      ? null
+      : completedAt.difference(startedAt!).inSeconds.clamp(0, 86400);
+
+  double? get elevationGainMeters {
+    double? previous;
+    var gain = 0.0;
+    var hasAltitude = false;
+    for (final point in routePoints) {
+      if (point.startsSegment) previous = null;
+      final altitude = point.altitudeMeters;
+      if (altitude == null || !altitude.isFinite) continue;
+      hasAltitude = true;
+      if (previous == null) {
+        previous = altitude;
+      } else if ((altitude - previous).abs() >= 4) {
+        if (altitude > previous) gain += altitude - previous;
+        previous = altitude;
+      }
+    }
+    return hasAltitude ? gain : null;
+  }
+
+  int? get movingSeconds => routePoints.lastOrNull?.movingSeconds?.round();
+
+  List<({int seconds, double meters})> get laps {
+    final laps = <({int seconds, double meters})>[];
+    var previousTime = 0.0;
+    var previousDistance = 0.0;
+    for (final point in routePoints.where((point) => point.endsLap)) {
+      final time = point.movingSeconds;
+      final distance = point.cumulativeMeters;
+      if (time == null ||
+          distance == null ||
+          time <= previousTime ||
+          distance <= previousDistance) {
+        continue;
+      }
+      laps.add((
+        seconds: (time - previousTime).round(),
+        meters: distance - previousDistance
+      ));
+      previousTime = time;
+      previousDistance = distance;
+    }
+    return laps;
+  }
+
+  List<int> get kilometerSplits {
+    final splits = <int>[];
+    var target = 1000;
+    var previousMeters = 0.0;
+    var previousTime = 0.0;
+    var splitStartTime = 0.0;
+    for (final point in routePoints) {
+      final meters = point.cumulativeMeters;
+      final time = point.movingSeconds;
+      if (meters == null ||
+          time == null ||
+          !meters.isFinite ||
+          !time.isFinite ||
+          meters < previousMeters ||
+          time < previousTime) {
+        continue;
+      }
+      while (
+          meters >= target && meters > previousMeters && splits.length < 1000) {
+        final fraction = (target - previousMeters) / (meters - previousMeters);
+        final reached = previousTime + (time - previousTime) * fraction;
+        splits.add((reached - splitStartTime).round());
+        splitStartTime = reached;
+        target += 1000;
+      }
+      previousMeters = meters;
+      previousTime = time;
+    }
+    return splits;
+  }
 
   double get paceMinPerKm =>
       distanceKm > 0.05 ? durationSeconds / 60 / distanceKm : 0;
@@ -1663,6 +1822,7 @@ class CardioSessionRecord {
       source: source,
       notes: notes,
       completedAt: completedAt,
+      startedAt: startedAt,
       synced: synced ?? this.synced,
     );
   }
@@ -1706,6 +1866,7 @@ class CardioSessionRecord {
               (json['completedAt'] ?? json['createdAt'] ?? '').toString()) ??
           DateTime.now(),
       synced: json['synced'] != false,
+      startedAt: DateTime.tryParse(json['startedAt']?.toString() ?? ''),
     );
   }
 
@@ -1727,7 +1888,9 @@ class CardioSessionRecord {
         'intensity': intensity,
         'source': source,
         'notes': notes,
-        'completedAt': completedAt.toIso8601String(),
+        'completedAt': completedAt.toUtc().toIso8601String(),
+        if (startedAt != null)
+          'startedAt': startedAt!.toUtc().toIso8601String(),
       };
 }
 

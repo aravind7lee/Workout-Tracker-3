@@ -1,8 +1,10 @@
 import express from 'express';
+import { createHash } from 'node:crypto';
 import mongoose from 'mongoose';
 import auth from '../middleware/auth.js';
 import { DailyStepLog, CardioSession } from '../models/CardioActivity.js';
 import { emitToUser } from '../services/realtimeGateway.js';
+import { isDayKey } from '../services/trainingStreak.js';
 import { notifyStepGoalReached } from '../services/notificationService.js';
 
 const router = express.Router();
@@ -18,10 +20,22 @@ const sanitizeRoutePoints = (raw) => {
   const valid = [];
   for (const pt of raw) {
     if (!pt || typeof pt !== 'object') continue;
-    const lat = Number(pt.lat);
-    const lng = Number(pt.lng);
+    const { lat, lng } = pt;
     if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
-      valid.push({ lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)), ...(pt.startsSegment === true && { startsSegment: true }) });
+      const timestamp = typeof pt.timestamp === 'string' ? new Date(pt.timestamp) : null;
+      if (timestamp && !Number.isFinite(timestamp.getTime())) continue;
+      const altitudeMeters = pt.altitudeMeters;
+      const cumulativeMeters = pt.cumulativeMeters;
+      const movingSeconds = pt.movingSeconds;
+      valid.push({
+        lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)),
+        ...(pt.startsSegment === true && { startsSegment: true }),
+        ...(pt.endsLap === true && { endsLap: true }),
+        ...(timestamp && { timestamp }),
+        ...(Number.isFinite(altitudeMeters) && Math.abs(altitudeMeters) <= 12000 && { altitudeMeters }),
+        ...(Number.isFinite(cumulativeMeters) && cumulativeMeters >= 0 && cumulativeMeters <= 3500000 && { cumulativeMeters }),
+        ...(Number.isFinite(movingSeconds) && movingSeconds >= 0 && movingSeconds <= 86400 && { movingSeconds }),
+      });
     }
   }
   if (valid.length <= 500) return valid;
@@ -65,7 +79,7 @@ router.post('/steps', async (req, res) => {
   try {
     const uid = userId(req);
     const dateKey = String(req.body?.dateKey || '').trim();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+    if (!isDayKey(dateKey)) {
       return res.status(400).json({ success: false, message: 'Valid YYYY-MM-DD dateKey is required.' });
     }
 
@@ -75,28 +89,54 @@ router.post('/steps', async (req, res) => {
     const distanceKm = Math.max(0, Number(req.body?.distanceKm) || 0);
     const caloriesBurned = Math.max(0, Math.round(Number(req.body?.caloriesBurned) || 0));
     const activeMinutes = Math.max(0, Math.round(Number(req.body?.activeMinutes) || 0));
+    const hours = req.body?.hourlyMeasuredSteps;
+    const hourlyMeasuredSteps = Object.fromEntries(
+      hours && typeof hours === 'object'
+        ? Object.entries(hours).filter(([key, count]) =>
+            /^(?:[0-9]|1[0-9]|2[0-3])$/.test(key) &&
+            Number.isInteger(count) && count > 0 && count <= measuredSteps)
+        : []
+    );
+    if (Object.values(hourlyMeasuredSteps).reduce((sum, count) => sum + count, 0) > measuredSteps) {
+      return res.status(400).json({ success: false, message: 'Invalid hourly step counts.' });
+    }
     const rawSource = String(req.body?.source || 'device_sensor');
     const source = ALLOWED_SOURCES.has(rawSource) ? rawSource : 'device_sensor';
 
-    const doc = await DailyStepLog.findOneAndUpdate(
-      { user: uid, dateKey },
-      {
-        $set: {
-          measuredSteps,
-          manualSteps,
-          goalSteps,
-          distanceKm,
-          caloriesBurned,
-          activeMinutes,
-          source
-        }
-      },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
+    const rawObservedAt = req.body?.updatedAt ? new Date(req.body.updatedAt) : new Date();
+    const observedAt = Number.isFinite(rawObservedAt.getTime())
+      ? new Date(Math.min(Date.now(), rawObservedAt.getTime()))
+      : new Date();
+    const oldCount = { $ifNull: ['$measuredSteps', 0] };
+    const latest = { $gte: [observedAt, { $ifNull: ['$observedAt', new Date(0)] }] };
+    const useIncomingCount = { $or: [
+      { $gt: [measuredSteps, oldCount] },
+      { $and: [{ $eq: [measuredSteps, oldCount] }, latest] },
+    ] };
+    const identity = { user: uid, dateKey };
+    const update = [{ $set: {
+      measuredSteps: { $max: [measuredSteps, oldCount] },
+      manualSteps: { $cond: [latest, manualSteps, { $ifNull: ['$manualSteps', 0] }] },
+      goalSteps: { $cond: [latest, goalSteps, { $ifNull: ['$goalSteps', goalSteps] }] },
+      distanceKm: { $cond: [useIncomingCount, distanceKm, '$distanceKm'] },
+      caloriesBurned: { $cond: [useIncomingCount, caloriesBurned, '$caloriesBurned'] },
+      activeMinutes: { $cond: [useIncomingCount, activeMinutes, '$activeMinutes'] },
+      hourlyMeasuredSteps: { $cond: [useIncomingCount, { $literal: hourlyMeasuredSteps }, '$hourlyMeasuredSteps'] },
+      source: { $cond: [useIncomingCount, source, '$source'] },
+      observedAt: { $max: [observedAt, { $ifNull: ['$observedAt', new Date(0)] }] },
+      createdAt: { $ifNull: ['$createdAt', '$$NOW'] },
+    } }];
+    let doc;
+    try {
+      doc = await DailyStepLog.findOneAndUpdate(identity, update, { upsert: true, new: true });
+    } catch (error) {
+      if (error.code !== 11000) throw error;
+      doc = await DailyStepLog.findOneAndUpdate(identity, update, { new: true });
+    }
 
     emitToUser(uid, 'cardio_updated', { type: 'steps', dateKey });
-    if (measuredSteps + manualSteps >= goalSteps) {
-      void notifyStepGoalReached({ userId: uid, dateKey, goalSteps }).catch((err) => {
+    if (doc.measuredSteps + doc.manualSteps >= doc.goalSteps) {
+      void notifyStepGoalReached({ userId: uid, dateKey, goalSteps: doc.goalSteps }).catch((err) => {
         console.warn('Step goal push warning:', err.message);
       });
     }
@@ -118,6 +158,7 @@ router.get('/sessions', async (req, res) => {
 });
 
 router.post('/sessions', async (req, res) => {
+  let recordingId;
   try {
     const uid = userId(req);
     const title = String(req.body?.title || '').trim();
@@ -128,8 +169,8 @@ router.post('/sessions', async (req, res) => {
       ? Math.ceil(durationSeconds / 60)
       : Math.round(Number(req.body?.durationMinutes) || 0);
 
-    if (!title) {
-      return res.status(400).json({ success: false, message: 'Session title is required.' });
+    if (!title || title.length > 140) {
+      return res.status(400).json({ success: false, message: 'Enter a session title of up to 140 characters.' });
     }
     if (durationMinutes < 1 || durationMinutes > 1440) {
       return res.status(400).json({ success: false, message: 'Duration must be between 1 and 1440 minutes.' });
@@ -139,7 +180,12 @@ router.post('/sessions', async (req, res) => {
       ? req.body.clientLocalId.trim()
       : null;
 
+    if (clientLocalId?.length > 140) {
+      return res.status(400).json({ success: false, message: 'Invalid recording ID.' });
+    }
     if (clientLocalId) {
+      recordingId = createHash('sha256').update(String(uid)).update(':').update(clientLocalId)
+        .digest('hex').slice(0, 24);
       const existing = await CardioSession.findOne({ user: uid, clientLocalId });
       if (existing) {
         return res.status(200).json({ success: true, session: existing, deduplicated: true });
@@ -155,7 +201,14 @@ router.post('/sessions', async (req, res) => {
     const rawIntensity = String(req.body?.intensity || 'Moderate');
     const intensity = ALLOWED_INTENSITIES.has(rawIntensity) ? rawIntensity : 'Moderate';
     const source = req.body?.source === 'measured_timer' ? 'measured_timer' : 'manual';
-    const distanceKm = Math.max(0, Number(req.body?.distanceKm) || 0);
+    const distanceKm = Number(req.body?.distanceKm ?? 0);
+    const completedAt = req.body?.completedAt ? new Date(req.body.completedAt) : new Date();
+    const startedAt = req.body?.startedAt ? new Date(req.body.startedAt) : undefined;
+    if (!Number.isFinite(distanceKm) || distanceKm < 0 || distanceKm > 3500 ||
+        !Number.isFinite(completedAt.getTime()) ||
+        (startedAt && (!Number.isFinite(startedAt.getTime()) || startedAt > completedAt))) {
+      return res.status(400).json({ success: false, message: 'Invalid activity distance or date.' });
+    }
     const rawDistSource = String(req.body?.distanceSource || '');
     const distanceSource = ALLOWED_DISTANCE_SOURCES.has(rawDistSource)
       ? rawDistSource
@@ -163,6 +216,7 @@ router.post('/sessions', async (req, res) => {
     const routePoints = sanitizeRoutePoints(req.body?.routePoints);
 
     const session = await CardioSession.create({
+      ...(recordingId && { _id: recordingId }),
       user: uid,
       clientLocalId,
       activityType: activityType || 'Running',
@@ -178,13 +232,19 @@ router.post('/sessions', async (req, res) => {
       intensity,
       source,
       notes: String(req.body?.notes || '').trim(),
-      completedAt: req.body?.completedAt ? new Date(req.body.completedAt) : new Date()
+      completedAt,
+      startedAt
     });
 
     emitToUser(uid, 'cardio_updated', { type: 'session', sessionId: session._id });
     res.status(201).json({ success: true, session });
   } catch (error) {
-    res.status(500).json({ success: false, message: 'Unable to save cardio session', error: error.message });
+    if (error.code === 11000 && recordingId) {
+      const session = await CardioSession.findOne({ _id: recordingId, user: userId(req) }).catch(() => null);
+      if (session) return res.json({ success: true, session, deduplicated: true });
+    }
+    console.error('Unable to save cardio session:', error.message);
+    return res.status(500).json({ success: false, message: 'Unable to save cardio session' });
   }
 });
 

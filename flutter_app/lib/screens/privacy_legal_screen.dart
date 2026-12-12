@@ -223,6 +223,8 @@ Future<void> showReportContentDialog(
         }
 
         return AlertDialog(
+          insetPadding:
+              const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
           title: const Text(
             'Report Objectionable Content',
             style: TextStyle(fontWeight: FontWeight.w900),
@@ -262,6 +264,7 @@ Future<void> showReportContentDialog(
                 ],
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: selectedReason,
                   decoration: const InputDecoration(labelText: 'Reason'),
                   items: reasons
@@ -269,6 +272,8 @@ Future<void> showReportContentDialog(
                         (r) => DropdownMenuItem<String>(
                           value: r.$1,
                           child: Text(r.$2,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 13.5)),
                         ),
                       )

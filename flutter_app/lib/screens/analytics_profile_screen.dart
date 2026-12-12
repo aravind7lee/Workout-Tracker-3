@@ -7,6 +7,7 @@ import '../models/app_models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
+import '../widgets/trained_areas_card.dart';
 import 'cardio_steps_screen.dart';
 import 'explore_extras_screens.dart';
 import 'fitness_hub_screens.dart';
@@ -59,7 +60,9 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
     }
     await state.refreshAndSyncAll();
     if (!mounted) return;
-    _showSnack('Up to date.');
+    _showSnack(state.syncIsCurrent
+        ? 'Up to date.'
+        : 'Sync incomplete. Local changes are saved.');
   }
 
   Future<void> _handleLogout(AppState state) async {
@@ -131,8 +134,13 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
     final listContent = GrindPageContainer(
       child: ListView(
         padding: EdgeInsets.fromLTRB(
-            GrindLayout.gutter(context), 10, GrindLayout.gutter(context), 24 + MediaQuery.paddingOf(context).bottom),
+            GrindLayout.gutter(context),
+            10,
+            GrindLayout.gutter(context),
+            24 + MediaQuery.paddingOf(context).bottom),
         children: [
+          TrainedAreasCard(workouts: state.workouts, catalog: state.exercises),
+          const SizedBox(height: 14),
           _buildVolumeProgress(context, state),
           const SizedBox(height: 10),
           _buildOverviewStrip(context, state),
@@ -315,17 +323,23 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
               ),
               const SizedBox(height: 8),
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    loc.formatShortMonthDay(firstWeek),
-                    style: GrindText.mono(context,
-                        size: 10, color: _mutedColor(context)),
+                  Expanded(
+                    child: Text(
+                      loc.formatShortMonthDay(firstWeek),
+                      style: GrindText.mono(context,
+                          size: 10, color: _mutedColor(context)),
+                    ),
                   ),
-                  const Spacer(),
-                  Text(
-                    'THIS WEEK',
-                    style: GrindText.mono(context,
-                        size: 10, color: _mutedColor(context)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'THIS WEEK',
+                      textAlign: TextAlign.end,
+                      style: GrindText.mono(context,
+                          size: 10, color: _mutedColor(context)),
+                    ),
                   ),
                 ],
               ),
@@ -1902,9 +1916,7 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                       )
                     : const Icon(Icons.sync_rounded, size: 19),
                 label: Text(
-                  state.isSyncing
-                      ? 'Syncing...'
-                      : 'Update now ($pending)',
+                  state.isSyncing ? 'Syncing...' : 'Update now ($pending)',
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),

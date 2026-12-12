@@ -11,6 +11,7 @@ import { completeOnboarding, recalculateTDEE, resetOnboarding } from '../control
 import { recommendSplit } from '../services/splitRecommendationEngine.js';
 import { check as checkAchievements } from '../services/achievementEngine.js';
 import { emitToUser } from '../services/realtimeGateway.js';
+import { dayKey, isDayKey, streakSummary, validOffset } from '../services/trainingStreak.js';
 import { notifyAchievementsUnlocked, notifyStreakMilestone } from '../services/notificationService.js';
 import { deleteUserAccount } from '../services/accountDeletionService.js';
 import {
@@ -92,20 +93,13 @@ router.get('/profile', auth, async (req, res) => {
   }
 });
 
-// Update user profile with real-time sync and streak data
+// Update user profile and notify connected devices.
 router.put('/profile', auth, async (req, res) => {
   try {
     const { 
       name, 
       email, 
-      profileImage, 
-      currentStreak, 
-      longestStreak, 
-      totalCheckIns, 
-      lastStreakCheckIn, 
-      streakStartDate, 
-
-      streakHistory,
+      profileImage,
       unlockedMilestones,
       streakLevel,
       lifetimeStats
@@ -121,14 +115,6 @@ router.put('/profile', auth, async (req, res) => {
     if (email !== undefined) updateData.email = email;
     if (profileImage !== undefined) updateData.profileImage = profileImage;
     
-    // Update streak fields with validation
-    if (currentStreak !== undefined) updateData.currentStreak = Math.max(0, currentStreak);
-    if (longestStreak !== undefined) updateData.longestStreak = Math.max(0, longestStreak);
-    if (totalCheckIns !== undefined) updateData.totalCheckIns = Math.max(0, totalCheckIns);
-    if (lastStreakCheckIn !== undefined) updateData.lastStreakCheckIn = new Date(lastStreakCheckIn);
-    if (streakStartDate !== undefined) updateData.streakStartDate = streakStartDate ? new Date(streakStartDate) : null;
-
-    if (streakHistory !== undefined) updateData.streakHistory = streakHistory;
     if (unlockedMilestones !== undefined) updateData.unlockedMilestones = unlockedMilestones;
     if (streakLevel !== undefined) updateData.streakLevel = streakLevel;
     if (lifetimeStats !== undefined) updateData.lifetimeStats = lifetimeStats;
@@ -736,206 +722,98 @@ router.put('/settings', settingsLimiter, auth, async (req, res) => {
 
 
 
-// Helper: Get local YYYY-MM-DD string
-const toLocalDateKey = (d) => {
-  if (!d) return '';
-  const dateObj = new Date(d);
-  if (isNaN(dateObj.getTime())) return '';
-  const year = dateObj.getFullYear();
-  const month = String(dateObj.getMonth() + 1).padStart(2, '0');
-  const day = String(dateObj.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-};
-
-// Start/Continue streak - ROBUST REAL-TIME PERSISTENCE
 router.post('/streak/check-in', auth, async (req, res) => {
+  const now = new Date();
+  const offset = req.body?.offsetMinutes ?? 0;
+  const eventOffset = req.body?.eventOffsetMinutes ?? offset;
+  const occurredAt = req.body?.occurredAt ? new Date(req.body.occurredAt) : now;
+  const suppliedKey = req.body?.dateKey;
+  if (!validOffset(offset) || !validOffset(eventOffset) || !Number.isFinite(occurredAt.getTime()) ||
+      occurredAt.getTime() > now.getTime() + 300000) {
+    return res.status(400).json({ success: false, message: 'Invalid check-in date.' });
+  }
+  const key = dayKey(occurredAt, eventOffset);
+  if (suppliedKey != null && (!isDayKey(suppliedKey) || suppliedKey !== key)) {
+    return res.status(400).json({ success: false, message: 'Invalid check-in date.' });
+  }
   try {
-    const user = await User.findById(req.user.id);
-    if (!user) {
-      return res.status(404).json({ success: false, message: 'User not found' });
-    }
-
-    const now = new Date();
-    const todayKey = toLocalDateKey(now);
-    
-    const lastCheckInKey = user.lastStreakCheckIn ? toLocalDateKey(user.lastStreakCheckIn) : null;
-
-    // Build unique active days count
-    const uniqueDates = new Set();
-    if (Array.isArray(user.streakHistory)) {
-      user.streakHistory.forEach(h => {
-        const k = toLocalDateKey(h.date);
-        if (k) uniqueDates.add(k);
-      });
-    }
-    uniqueDates.add(todayKey);
-
-    // Check if already checked in today
-    if (lastCheckInKey === todayKey && (user.currentStreak || 0) > 0) {
-      const accurateTotal = Math.max(uniqueDates.size, user.currentStreak || 1);
-      user.totalCheckIns = accurateTotal;
-      user.longestStreak = Math.max(user.longestStreak || 0, user.currentStreak || 1);
-      await user.save();
-
-      return res.status(200).json({ 
-        success: true,
-        alreadyCheckedIn: true,
-        message: `🔥 Streak Active Today (${user.currentStreak}d Logged)!`,
-        currentStreak: user.currentStreak,
-        longestStreak: user.longestStreak,
-        totalCheckIns: accurateTotal,
-        lastCheckInDate: todayKey,
-        canCheckIn: false,
-        isActiveToday: true
-      });
-    }
-
-    // Calculate yesterday's key
-    const yesterday = new Date(now);
-    yesterday.setDate(yesterday.getDate() - 1);
-    const yesterdayKey = toLocalDateKey(yesterday);
-
-    let newStreak = 1;
-    let streakStartDate = now;
-
-    if (lastCheckInKey) {
-      if (lastCheckInKey === yesterdayKey) {
-        // Consecutive day check-in: increment streak
-        newStreak = (user.currentStreak || 0) + 1;
-        streakStartDate = user.streakStartDate || now;
-      } else if (lastCheckInKey === todayKey) {
-        // Same day: preserve current
-        newStreak = Math.max(1, user.currentStreak || 1);
-        streakStartDate = user.streakStartDate || now;
-      } else {
-        // Broken streak: restart fresh from day 1
-        newStreak = 1;
-        streakStartDate = now;
+    const today = dayKey(now, offset);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const user = await User.findById(req.user.id);
+      if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+      const previous = streakSummary(user.streakHistory, today);
+      if (previous.checkInDates.includes(key)) {
+        return res.json({
+          success: true, alreadyCheckedIn: true, ...previous,
+          message: 'Already checked in for this date.',
+        });
       }
+      const result = streakSummary([...previous.streakHistory, { date: occurredAt, dayKey: key }], today);
+      const updated = await User.findOneAndUpdate(
+        { _id: user._id, updatedAt: user.updatedAt, __v: user.__v },
+        {
+          $set: {
+            streakHistory: result.streakHistory,
+            currentStreak: result.currentStreak,
+            longestStreak: result.longestStreak,
+            totalCheckIns: result.totalCheckIns,
+            lastStreakCheckIn: result.streakHistory.at(-1).date,
+            streakStartDate: result.streakStartDate ? new Date(result.streakStartDate) : null,
+            lastActiveDate: now,
+          },
+          $inc: { __v: 1 },
+        },
+      );
+      if (!updated) continue;
+      emitToUser(user._id, 'streak_updated', {
+        dateKey: key, longestStreak: result.longestStreak, totalCheckIns: result.totalCheckIns,
+      });
+      res.json({
+        success: true, ...result, isRealTime: true, timestamp: now.toISOString(),
+        message: key === today ? `Day ${result.currentStreak} checked in.` : 'Check-in saved.',
+        achievements: [],
+      });
+      void checkAchievements(user._id).then(async achievements => {
+        achievements.forEach(achievement => emitToUser(user._id, 'achievement_unlocked', { achievement }));
+        await notifyAchievementsUnlocked({ userId: user._id, achievements });
+      }).catch(error => console.warn('Streak achievements:', error.message));
+      if (key === today) void notifyStreakMilestone({ userId: user._id, streak: result.currentStreak }).catch(() => {});
+      return;
     }
-
-    const newLongest = Math.max(user.longestStreak || 0, newStreak);
-    const accurateTotal = Math.max(uniqueDates.size, newStreak);
-
-    // Filter duplicate check-in entries for today
-    const existingHistory = Array.isArray(user.streakHistory) ? user.streakHistory : [];
-    const filteredHistory = existingHistory.filter(h => toLocalDateKey(h.date) !== todayKey);
-    filteredHistory.push({
-      date: now,
-      streakDay: newStreak,
-      tier: newStreak <= 7 ? 'Beginner' : newStreak <= 30 ? 'Intermediate' : newStreak <= 100 ? 'Advanced' : 'Expert'
-    });
-
-    user.currentStreak = newStreak;
-    user.longestStreak = newLongest;
-    user.lastStreakCheckIn = now;
-    user.streakStartDate = streakStartDate;
-    user.totalCheckIns = accurateTotal;
-    user.streakHistory = filteredHistory;
-    user.lastActiveDate = now;
-    user.lastSyncDate = now;
-
-    await user.save();
-
-    const achievements = await checkAchievements(user._id).catch((error) => { console.warn('Achievement check skipped after streak save:', error.message); return []; });
-    emitToUser(user._id, 'streak_updated', { currentStreak: newStreak, longestStreak: newLongest, totalCheckIns: accurateTotal });
-    achievements.forEach((achievement) => emitToUser(user._id, 'achievement_unlocked', { achievement }));
-    void notifyStreakMilestone({ userId: user._id, streak: newStreak }).catch(() => {});
-    void notifyAchievementsUnlocked({ userId: user._id, achievements }).catch(() => {});
-
-    console.log(`✅ [Streak API] User ${req.user.id} checked in: ${newStreak} days active, total logs: ${accurateTotal}`);
-
-    return res.status(200).json({
-      success: true,
-      currentStreak: newStreak,
-      longestStreak: newLongest,
-      totalCheckIns: accurateTotal,
-      lastCheckInDate: todayKey,
-      streakStartDate: toLocalDateKey(streakStartDate),
-      canCheckIn: false,
-      isActiveToday: true,
-      isRealTime: true,
-      message: newStreak === 1 ? '🔥 Day 1 - Streak Started!' : `🔥 Day ${newStreak} - Streak Logged!`,
-      streakHistory: filteredHistory,
-      timestamp: now.toISOString(),
-      achievements
-    });
+    return res.status(503).json({ success: false, message: 'Check-in busy. Try again.' });
   } catch (error) {
-    console.error('❌ Error checking in streak:', error);
-    res.status(500).json({ 
-      success: false, 
-      message: 'Server error', 
-      error: error.message 
-    });
+    console.error('Unable to save check-in:', error.message);
+    return res.status(500).json({ success: false, message: 'Unable to save check-in.' });
   }
 });
 
-// Get streak status - ROBUST REAL-TIME DATA & FULL CALENDAR HISTORY
 router.get('/streak/status', auth, async (req, res) => {
+  const offset = Number(req.query.offsetMinutes ?? 0);
+  if (!validOffset(offset)) return res.status(400).json({ success: false, message: 'Invalid timezone offset.' });
   try {
     const user = await User.findById(req.user.id);
-    if (!user) {
-      return res.status(404).json({ success: false, message: 'User not found' });
-    }
-
+    if (!user) return res.status(404).json({ success: false, message: 'User not found' });
     const now = new Date();
-    const todayKey = toLocalDateKey(now);
-    
-    const lastCheckInKey = user.lastStreakCheckIn ? toLocalDateKey(user.lastStreakCheckIn) : null;
-    
-    // Yesterday
-    const yesterday = new Date(now);
-    yesterday.setDate(yesterday.getDate() - 1);
-    const yesterdayKey = toLocalDateKey(yesterday);
-
-    let currentStreak = user.currentStreak || 0;
-    let streakStartDate = user.streakStartDate;
-
-    // Check if streak was broken (more than 1 day missed)
-    if (lastCheckInKey && currentStreak > 0) {
-      if (lastCheckInKey !== todayKey && lastCheckInKey !== yesterdayKey) {
-        // Gap of 2+ days without checkin -> Reset
-        currentStreak = 0;
-        streakStartDate = null;
-        user.currentStreak = 0;
-        user.streakStartDate = null;
-        await user.save();
-        console.log(`🔥 Streak reset for user ${req.user.id} due to missed days`);
-      }
-    }
-
-    const isActiveToday = lastCheckInKey === todayKey && currentStreak > 0;
-    const canCheckIn = !isActiveToday;
-
-    // Calculate unique total active days
-    const uniqueDates = new Set();
-    if (Array.isArray(user.streakHistory)) {
-      user.streakHistory.forEach(h => {
-        const k = toLocalDateKey(h.date);
-        if (k) uniqueDates.add(k);
-      });
-    }
-    if (isActiveToday || currentStreak > 0) {
-      uniqueDates.add(todayKey);
-    }
-    const accurateTotal = Math.max(uniqueDates.size, currentStreak > 0 ? currentStreak : 0);
-
+    const todayKey = dayKey(now, offset);
+    const summary = streakSummary(user.streakHistory, todayKey);
+    const { currentStreak, isActiveToday } = summary;
+    const uniqueDates = new Set(summary.checkInDates);
     // Generate Weekly Progress (Sunday to Saturday)
-    const weekStart = new Date(now);
-    weekStart.setDate(now.getDate() - now.getDay());
+    const weekStart = new Date(todayKey);
+    weekStart.setUTCDate(weekStart.getUTCDate() - weekStart.getUTCDay());
     
     const weeklyProgress = [];
     for (let i = 0; i < 7; i++) {
       const d = new Date(weekStart);
-      d.setDate(weekStart.getDate() + i);
-      const dKey = toLocalDateKey(d);
+      d.setUTCDate(weekStart.getUTCDate() + i);
+      const dKey = dayKey(d);
       const isToday = dKey === todayKey;
       const hasCheckIn = uniqueDates.has(dKey) || (isToday && isActiveToday);
 
       weeklyProgress.push({
         date: dKey,
-        day: d.toLocaleDateString('en-US', { weekday: 'short' }),
-        dayNumber: d.getDate(),
+        day: d.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }),
+        dayNumber: d.getUTCDate(),
         hasCheckIn,
         completed: hasCheckIn,
         isToday,
@@ -965,16 +843,9 @@ router.get('/streak/status', auth, async (req, res) => {
 
     const responseData = {
       success: true,
-      currentStreak,
-      longestStreak: Math.max(user.longestStreak || 0, currentStreak),
-      totalCheckIns: accurateTotal,
-      lastCheckInDate: lastCheckInKey,
-      streakStartDate: streakStartDate ? toLocalDateKey(streakStartDate) : null,
-      canCheckIn,
-      isActiveToday,
+      ...summary,
       milestones: milestoneProgress,
       weeklyProgress,
-      streakHistory: user.streakHistory || [],
       isRealTime: true,
       lastSync: now.toISOString(),
       dataSource: 'MongoDB'
@@ -983,7 +854,7 @@ router.get('/streak/status', auth, async (req, res) => {
     res.json(responseData);
   } catch (error) {
     console.error('❌ Error fetching streak status:', error);
-    res.status(500).json({ success: false, message: 'Server error', error: error.message });
+    res.status(500).json({ success: false, message: 'Unable to load check-ins.' });
   }
 });
 
@@ -995,34 +866,11 @@ router.get('/streak-details', auth, async (req, res) => {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
 
-    const workouts = await Workout.find({ userId: req.user.id, completed: true }).sort({ createdAt: -1 });
-    const currentStreak = user.currentStreak || 0;
-    const longestStreak = Math.max(user.longestStreak || 0, currentStreak);
+    const workouts = await Workout.find({ user: req.user.id, status: 'completed' })
+      .sort({ date: -1 }).limit(100);
+    const summary = streakSummary(user.streakHistory, dayKey(new Date()));
+    const { currentStreak } = summary;
 
-    // Build timeline entries & compute accurate total unique logs
-    const historyEntries = Array.isArray(user.streakHistory) ? user.streakHistory : [];
-    const uniqueDates = new Set();
-    historyEntries.forEach(h => {
-      const k = toLocalDateKey(h.date);
-      if (k) uniqueDates.add(k);
-    });
-    workouts.forEach(w => {
-      const k = toLocalDateKey(w.createdAt);
-      if (k) uniqueDates.add(k);
-    });
-    if (currentStreak > 0) {
-      uniqueDates.add(toLocalDateKey(new Date()));
-    }
-
-    const totalLogs = Math.max(uniqueDates.size, currentStreak > 0 ? currentStreak : 0);
-
-    // Sync accurate count to user document
-    if (user.totalCheckIns !== totalLogs || user.longestStreak !== longestStreak) {
-      user.totalCheckIns = totalLogs;
-      user.longestStreak = longestStreak;
-      await user.save();
-    }
-    
     // Milestones
     const milestones = [
       { days: 1, title: 'First Day', tier: 'Beginner' },
@@ -1046,25 +894,21 @@ router.get('/streak-details', auth, async (req, res) => {
 
     res.json({
       success: true,
-      currentStreak,
-      longestStreak,
-      totalCheckIns: totalLogs,
+      ...summary,
       lastStreakCheckIn: user.lastStreakCheckIn,
-      streakStartDate: user.streakStartDate,
-      streakHistory: historyEntries,
       workouts: workouts.map(w => ({
         id: w._id,
-        name: w.name,
-        date: w.createdAt,
-        duration: w.duration,
+        name: w.title,
+        date: w.date,
+        duration: w.durationMinutes,
         calories: w.calories,
-        completedExercises: w.completedExercises?.length || 0
+        completedExercises: w.exercises?.length || 0
       })),
       milestones: milestoneProgress
     });
   } catch (error) {
     console.error('Streak details error:', error);
-    res.status(500).json({ success: false, message: 'Server error', error: error.message });
+    res.status(500).json({ success: false, message: 'Unable to load check-ins.' });
   }
 });
 

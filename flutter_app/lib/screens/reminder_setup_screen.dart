@@ -40,7 +40,7 @@ class ReminderSetupScreen extends StatelessWidget {
                             style: GrindText.pageTitle(context)),
                         const SizedBox(height: 8),
                         Text(
-                          'Pick your training days and a time. GrindX can remind you on this device.',
+                          'Pick your training days and times. Add several reminders a day if you like; GrindX notifies you on this device.',
                           style: GrindText.body(context),
                         ),
                       ],

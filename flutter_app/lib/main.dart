@@ -20,6 +20,21 @@ void main() {
   runApp(const GrindXApp());
 }
 
+/// Same physics on every platform: iOS-style bouncing feels smoother on
+/// Android too, and avoids the stretch overscroll repainting whole lists.
+class _GrindScrollBehavior extends MaterialScrollBehavior {
+  const _GrindScrollBehavior();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) =>
+      const BouncingScrollPhysics();
+
+  @override
+  Widget buildOverscrollIndicator(
+          BuildContext context, Widget child, ScrollableDetails details) =>
+      child;
+}
+
 class GrindXApp extends StatefulWidget {
   const GrindXApp({super.key});
 
@@ -59,17 +74,22 @@ class _GrindXAppState extends State<GrindXApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     return ChangeNotifierProvider<AppState>.value(
       value: _appState,
-      child: Consumer<AppState>(
-        builder: (context, state, _) {
+      // Rebuild the app shell only when theme or clock format change, not on
+      // every state update.
+      child: Selector<AppState, (ThemeMode, bool)>(
+        selector: (_, state) =>
+            (state.themeMode, state.settings.timeFormat == '24h'),
+        builder: (context, prefs, _) {
           return MaterialApp(
             title: 'GRIND-X Workout Tracker',
             debugShowCheckedModeBanner: false,
             theme: AppTheme.lightTheme,
             darkTheme: AppTheme.darkTheme,
-            themeMode: state.themeMode,
+            themeMode: prefs.$1,
+            scrollBehavior: const _GrindScrollBehavior(),
             builder: (context, child) => MediaQuery(
               data: MediaQuery.of(context).copyWith(
-                alwaysUse24HourFormat: state.settings.timeFormat == '24h',
+                alwaysUse24HourFormat: prefs.$2,
               ),
               child: child ?? const SizedBox.shrink(),
             ),

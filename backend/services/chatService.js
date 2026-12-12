@@ -3,6 +3,7 @@ import ChatMessage, { chatRetentionCutoff } from '../models/ChatMessage.js';
 import User from '../models/User.js';
 import { emitToRoom, emitToUser } from './realtimeGateway.js';
 import { containsObjectionableContent } from './moderationService.js';
+import { sendSocialNotification } from './notificationService.js';
 
 export const BUILT_IN_CHAT_ROOMS = [
   { id: 'general', name: 'General', description: 'Daily training talk & community check-ins' },
@@ -179,6 +180,16 @@ export const saveAndBroadcastChatMessage = async ({
     data: serialized,
     message: serialized
   });
+
+  const channel = BUILT_IN_CHAT_ROOMS.find((r) => r.id === room);
+  const preview = messageType === 'text' ? message : `Shared ${messageType === 'pr' ? 'a PR' : 'a workout'}`;
+  sendSocialNotification({
+    recipientIds: participants.length ? participants : null,
+    excludeUserId: senderId,
+    title: participants.length ? senderName : `${senderName} in #${channel?.name || room}`,
+    body: preview.length > 140 ? `${preview.slice(0, 139)}…` : preview,
+    data: { type: participants.length ? 'chat_direct' : 'chat_channel', room, dedupKey: String(created._id) }
+  }).catch(() => {});
 
   return { message: created, deduplicated: false };
 };

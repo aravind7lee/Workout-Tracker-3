@@ -6,6 +6,7 @@ class SocketService {
   static final SocketService instance = SocketService._();
 
   io.Socket? _socket;
+  String? _token;
   final Set<String> _joinedRooms = <String>{};
   bool get isConnected => _socket?.connected == true;
   Set<String> get joinedRooms => Set.unmodifiable(_joinedRooms);
@@ -29,11 +30,11 @@ class SocketService {
   void Function(Map<String, dynamic> data)? onCommunityPostDeleted;
   void Function(Map<String, dynamic> data)? onAchievementUnlocked;
   void Function(Map<String, dynamic> data)? onStreakUpdated;
-  void Function(String event)? onDataSyncSignal;
+  void Function(String event, Map<String, dynamic> data)? onDataSyncSignal;
 
   void connect(String token) {
     if (token.isEmpty) return;
-    if (_socket != null && _socket!.connected) return;
+    if (_socket != null && token == _token) return;
     final roomsToRestore = Set<String>.from(_joinedRooms);
     disconnect();
     _joinedRooms.addAll(roomsToRestore);
@@ -44,6 +45,8 @@ class SocketService {
           .setTransports(['websocket', 'polling'])
           .setAuth({'token': token})
           .enableReconnection()
+          .enableForceNew()
+          .disableAutoConnect()
           .setReconnectionDelay(1500)
           .setReconnectionDelayMax(10000)
           .setTimeout(10000)
@@ -120,11 +123,20 @@ class SocketService {
       if (map != null) onStreakUpdated?.call(map);
     });
 
-    for (final evt in ['workout_updated', 'nutrition_updated', 'profile_updated']) {
-      socket.on(evt, (_) => onDataSyncSignal?.call(evt));
+    for (final evt in [
+      'workout_updated',
+      'nutrition_updated',
+      'meal_updated',
+      'profile_updated',
+      'cardio_updated'
+    ]) {
+      socket.on(
+          evt, (data) => onDataSyncSignal?.call(evt, _asMap(data) ?? const {}));
     }
 
     _socket = socket;
+    _token = token;
+    socket.connect();
   }
 
   void joinRoom(String room) {
@@ -186,6 +198,7 @@ class SocketService {
 
   void disconnect() {
     _joinedRooms.clear();
+    _token = null;
     if (_socket != null) {
       _socket!.dispose();
       _socket = null;

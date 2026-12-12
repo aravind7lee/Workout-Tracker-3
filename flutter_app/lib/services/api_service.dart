@@ -34,6 +34,7 @@ class ApiService {
     Duration timeout = const Duration(seconds: 20),
   }) async {
     final uri = Uri.parse('$baseUrl$path');
+    final requestToken = _token;
     late http.Response res;
 
     switch (method) {
@@ -75,7 +76,10 @@ class ApiService {
     }
 
     final renewed = res.headers['x-new-token'];
-    if (renewed != null && renewed.isNotEmpty && renewed != _token) {
+    if (renewed != null &&
+        renewed.isNotEmpty &&
+        renewed != _token &&
+        requestToken == _token) {
       _token = renewed;
       onTokenRefreshed?.call(renewed);
     }
@@ -187,12 +191,20 @@ class ApiService {
   }
 
   Future<Map<String, dynamic>> fetchStreakStatus() async {
-    final res = await _request('GET', '/users/streak/status');
+    final offset = DateTime.now().timeZoneOffset.inMinutes;
+    final res =
+        await _request('GET', '/users/streak/status?offsetMinutes=$offset');
     return Map<String, dynamic>.from(res as Map);
   }
 
-  Future<Map<String, dynamic>> checkInStreak() async {
-    final res = await _request('POST', '/users/streak/check-in');
+  Future<Map<String, dynamic>> checkInStreak(
+      Map<String, dynamic> payload) async {
+    final res = await _request('POST', '/users/streak/check-in',
+        timeout: const Duration(seconds: 8),
+        body: {
+          ...payload,
+          'offsetMinutes': DateTime.now().timeZoneOffset.inMinutes
+        });
     return Map<String, dynamic>.from(res as Map);
   }
 
@@ -380,13 +392,22 @@ class ApiService {
   }
 
   // ---- REAL-TIME CHAT & COMMUNITY ----
-  Future<Map<String, dynamic>> fetchChatUsers({String? after, String search = ''}) async {
+  Future<Map<String, dynamic>> fetchChatUsers(
+      {String? after, String search = ''}) async {
     final query = Uri(queryParameters: {
       if (after != null) 'after': after,
       if (search.isNotEmpty) 'q': search,
     }).query;
     final res = await _request('GET', '/chat/users?$query');
     return Map<String, dynamic>.from(res as Map);
+  }
+
+  Future<List<Map<String, dynamic>>> fetchConversations() async {
+    final res = await _request('GET', '/chat/conversations');
+    return [
+      for (final row in ((res as Map)['conversations'] as List? ?? const []))
+        if (row is Map) Map<String, dynamic>.from(row)
+    ];
   }
 
   Future<Map<String, dynamic>> fetchChatRooms() async {
@@ -586,7 +607,8 @@ class ApiService {
 
   Future<List<String>> fetchBlockedUsers() async {
     final res = await _request('GET', '/users/moderation/blocked');
-    final raw = (res is Map ? res['blockedUserIds'] : null) as List? ?? const [];
+    final raw =
+        (res is Map ? res['blockedUserIds'] : null) as List? ?? const [];
     return raw.map((e) => e.toString()).where((id) => id.isNotEmpty).toList();
   }
 
@@ -596,13 +618,15 @@ class ApiService {
       '/users/moderation/block',
       body: {'userId': userId},
     );
-    final raw = (res is Map ? res['blockedUserIds'] : null) as List? ?? const [];
+    final raw =
+        (res is Map ? res['blockedUserIds'] : null) as List? ?? const [];
     return raw.map((e) => e.toString()).where((id) => id.isNotEmpty).toList();
   }
 
   Future<List<String>> unblockUser(String userId) async {
     final res = await _request('DELETE', '/users/moderation/block/$userId');
-    final raw = (res is Map ? res['blockedUserIds'] : null) as List? ?? const [];
+    final raw =
+        (res is Map ? res['blockedUserIds'] : null) as List? ?? const [];
     return raw.map((e) => e.toString()).where((id) => id.isNotEmpty).toList();
   }
 

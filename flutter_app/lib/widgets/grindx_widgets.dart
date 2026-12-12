@@ -9,11 +9,42 @@ import '../models/app_models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 
-const grindLogoImage = ResizeImage(AssetImage('assets/images/logo.png'), width: 640);
-const grindTrainingFloorImage = ResizeImage(
-    AssetImage('assets/images/training-floor.jpg'), width: 1200);
+const grindLogoImage =
+    ResizeImage(AssetImage('assets/images/logo.png'), width: 640);
+const grindTrainingFloorImage =
+    ResizeImage(AssetImage('assets/images/training-floor.jpg'), width: 1200);
 const grindStrengthImage = ResizeImage(
-    AssetImage('assets/images/strength-equipment.jpg'), width: 1000);
+    AssetImage('assets/images/strength-equipment.jpg'),
+    width: 1000);
+
+/// Keeps the tab's title and audio navigation distinct at compact widths.
+class GrindBrandedTitle extends StatelessWidget {
+  const GrindBrandedTitle(this.label, {super.key});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) {
+          final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+          if (constraints.maxWidth < 76 + 84 * scale) {
+            return Semantics(
+              label: '$label, GrindX',
+              excludeSemantics: true,
+              child: const GrindBrandLogo(height: 22, maxWidth: 92),
+            );
+          }
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const GrindBrandLogo(height: 20, maxWidth: 68),
+              const SizedBox(width: 10),
+              Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+            ],
+          );
+        },
+      );
+}
 
 /// Displays the official GRIND-X wordmark logo (`assets/images/logo.png`) with
 /// a crisp typographic fallback if decoding fails.
@@ -120,7 +151,8 @@ class GrindUserAvatar extends StatelessWidget {
     final initials = initialsFor(user?.name);
     final ring = borderColor ?? GrindColors.red.withValues(alpha: 0.6);
     final decodeSize = (size * MediaQuery.devicePixelRatioOf(context)).ceil();
-    final placeholder = _InitialsAvatar(size: size, initials: initials, radius: radius);
+    final placeholder =
+        _InitialsAvatar(size: size, initials: initials, radius: radius);
 
     Widget avatarContent;
     if (memBytes != null) {
@@ -250,6 +282,43 @@ class GrindPageContainer extends StatelessWidget {
   }
 }
 
+/// Keeps fields and metric tiles aligned while allowing them to wrap.
+class GrindAdaptiveTiles extends StatelessWidget {
+  const GrindAdaptiveTiles({
+    super.key,
+    required this.minTileWidth,
+    required this.children,
+  });
+
+  final double minTileWidth;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    if (children.isEmpty) return const SizedBox.shrink();
+    const gap = GrindSpacing.sm;
+    final scaledWidth =
+        minTileWidth * MediaQuery.textScalerOf(context).scale(14) / 14;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final columns = ((width + gap) / (scaledWidth + gap))
+            .floor()
+            .clamp(1, children.length);
+        final tileWidth = (width - gap * (columns - 1)) / columns;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final child in children)
+              SizedBox(width: tileWidth, child: child),
+          ],
+        );
+      },
+    );
+  }
+}
+
 class GrindTrainingHero extends StatelessWidget {
   final Widget child;
   final String asset;
@@ -266,7 +335,10 @@ class GrindTrainingHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
+    // Own layer: the clipped photo and gradient are rasterised once and
+    // reused while the page scrolls.
+    return RepaintBoundary(
+      child: ClipRRect(
       borderRadius: BorderRadius.circular(GrindRadii.hero),
       child: ConstrainedBox(
         constraints: BoxConstraints(minHeight: minimumHeight),
@@ -310,6 +382,7 @@ class GrindTrainingHero extends StatelessWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }
@@ -1092,8 +1165,7 @@ class GrindSideMenuDrawer extends StatelessWidget {
         [
           item('My plans', Icons.event_note_outlined, onOpenMyPlans,
               active: currentTabIndex == 7),
-          item('Plan builder', Icons.edit_calendar_outlined,
-              onOpenPlanBuilder),
+          item('Plan builder', Icons.edit_calendar_outlined, onOpenPlanBuilder),
           item('Splits', Icons.view_week_outlined, onOpenSplits),
         ],
       ),
@@ -1107,20 +1179,19 @@ class GrindSideMenuDrawer extends StatelessWidget {
           if (onOpenActivityHistory != null)
             item('Activity history', Icons.calendar_month_outlined,
                 onOpenActivityHistory!),
-          item('Workout history', Icons.history_rounded,
-              onOpenWorkoutsHistory),
-          item('Weekly report', Icons.assessment_outlined,
-              onOpenProgressReport),
+          item('Workout history', Icons.history_rounded, onOpenWorkoutsHistory),
+          item(
+              'Weekly report', Icons.assessment_outlined, onOpenProgressReport),
         ],
       ),
       (
         'Community',
         [
-          item('Chats & community', Icons.forum_outlined,
-              () => onNavigateTab(4),
+          item(
+              'Chats & community', Icons.forum_outlined, () => onNavigateTab(4),
               active: currentTabIndex == 4, badge: unread),
-          item('Achievements', Icons.military_tech_outlined,
-              onOpenAchievements),
+          item(
+              'Achievements', Icons.military_tech_outlined, onOpenAchievements),
           item('Streak logs', Icons.local_fire_department_outlined,
               onOpenStreakLogs),
           item('Champs & legends', Icons.emoji_events_outlined, onOpenChamps),
@@ -1318,13 +1389,19 @@ class GrindSideMenuDrawer extends StatelessWidget {
                               padding: const EdgeInsetsDirectional.only(end: 4),
                               child: Row(
                                 children: [
-                                  stat('${state.currentStreakDays}d', 'Streak',
+                                  stat(
+                                      '${state.currentStreakDays}d',
+                                      'Streak',
                                       Icons.local_fire_department_rounded,
                                       GrindColors.orange),
-                                  stat('${state.totalWorkouts}', 'Workouts',
+                                  stat(
+                                      '${state.totalWorkouts}',
+                                      'Workouts',
                                       Icons.fitness_center_rounded,
                                       GrindColors.red),
-                                  stat('${state.longestStreakDays}d', 'Best',
+                                  stat(
+                                      '${state.longestStreakDays}d',
+                                      'Best',
                                       Icons.emoji_events_outlined,
                                       GrindColors.amber),
                                 ],
@@ -1366,7 +1443,8 @@ class GrindSideMenuDrawer extends StatelessWidget {
                   ],
                   for (final (title, items) in sections) ...[
                     Padding(
-                      padding: const EdgeInsetsDirectional.fromSTEB(6, 18, 6, 6),
+                      padding:
+                          const EdgeInsetsDirectional.fromSTEB(6, 18, 6, 6),
                       child: Semantics(
                         header: true,
                         child: Text(
@@ -1399,8 +1477,8 @@ class GrindSideMenuDrawer extends StatelessWidget {
                     icon: const Icon(Icons.logout_rounded, size: 18),
                     label: const Text(
                       'Log out',
-                      style: TextStyle(
-                          fontSize: 14, fontWeight: FontWeight.w800),
+                      style:
+                          TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
                     ),
                   ),
                 ],
@@ -1440,7 +1518,8 @@ class _DrawerRow extends StatelessWidget {
     return Semantics(
       button: true,
       selected: active,
-      label: item.badge > 0 ? '${item.label}, ${item.badge} unread' : item.label,
+      label:
+          item.badge > 0 ? '${item.label}, ${item.badge} unread' : item.label,
       child: ExcludeSemantics(
         child: Material(
           color: active ? activeBg : Colors.transparent,

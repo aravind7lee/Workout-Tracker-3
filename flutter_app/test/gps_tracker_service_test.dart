@@ -8,6 +8,7 @@ import 'package:grindx_app/services/gps_tracker_service.dart';
 class _LocationPlatform extends GeolocatorPlatform {
   final fixes = StreamController<Position>.broadcast(sync: true);
   var permission = LocationPermission.whileInUse;
+  var now = DateTime.utc(2026);
 
   @override
   Future<bool> isLocationServiceEnabled() async => true;
@@ -21,10 +22,12 @@ class _LocationPlatform extends GeolocatorPlatform {
 
   void fix(int seconds, double longitude,
       {double accuracy = 5, double speed = 3}) {
+    final timestamp = DateTime.utc(2026).add(Duration(seconds: seconds));
+    if (timestamp.isAfter(now)) now = timestamp;
     fixes.add(Position(
       latitude: 0,
       longitude: longitude,
-      timestamp: DateTime.utc(2026).add(Duration(seconds: seconds)),
+      timestamp: timestamp,
       accuracy: accuracy,
       altitude: 0,
       altitudeAccuracy: 0,
@@ -41,7 +44,7 @@ void main() {
       () async {
     final platform = _LocationPlatform();
     final oldPlatform = GeolocatorPlatform.instance;
-    final tracker = GpsTrackerService.instance;
+    final tracker = GpsTrackerService.forTesting(() => platform.now);
     GeolocatorPlatform.instance = platform;
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() async {

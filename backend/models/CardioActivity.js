@@ -41,6 +41,8 @@ const dailyStepLogSchema = new mongoose.Schema({
     default: 0,
     min: 0
   },
+  hourlyMeasuredSteps: { type: Map, of: Number, default: undefined },
+  observedAt: Date,
   activeMinutes: {
     type: Number,
     default: 0,
@@ -86,6 +88,7 @@ const cardioSessionSchema = new mongoose.Schema({
     max: 1440
   },
   durationSeconds: { type: Number, min: 1, max: 86400 },
+  startedAt: Date,
   distanceKm: {
     type: Number,
     default: 0,
@@ -101,7 +104,12 @@ const cardioSessionSchema = new mongoose.Schema({
       _id: false,
       lat: { type: Number, required: true },
       lng: { type: Number, required: true },
-      startsSegment: Boolean
+      startsSegment: Boolean,
+      endsLap: Boolean,
+      timestamp: Date,
+      altitudeMeters: Number,
+      cumulativeMeters: Number,
+      movingSeconds: Number
     }
   ],
   calories: {

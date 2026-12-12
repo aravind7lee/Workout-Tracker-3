@@ -25,7 +25,10 @@ class CardioRouteMap extends StatefulWidget {
 }
 
 class _CardioRouteMapState extends State<CardioRouteMap> {
-  final MapController _map = MapController();
+  // Recreated whenever the map is remounted: a controller must not be
+  // attached to a second FlutterMap after the first one is gone.
+  MapController _map = MapController();
+  bool _mapMounted = false;
   late bool _following = widget.follow;
 
   LatLng _coordinate(CardioRoutePoint point) => LatLng(
@@ -40,8 +43,10 @@ class _CardioRouteMapState extends State<CardioRouteMap> {
         widget.points.isNotEmpty &&
         oldWidget.points.lastOrNull != widget.points.last) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _following && widget.points.isNotEmpty) {
-          _map.move(_coordinate(widget.points.last), _map.camera.zoom);
+        if (mounted && _mapMounted && _following && widget.points.isNotEmpty) {
+          try {
+            _map.move(_coordinate(widget.points.last), _map.camera.zoom);
+          } catch (_) {}
         }
       });
     }
@@ -67,7 +72,16 @@ class _CardioRouteMapState extends State<CardioRouteMap> {
       if (guide.isEmpty || point.startsSegment) guide.add([]);
       guide.last.add(_coordinate(point));
     }
-    if (points.isEmpty && guide.isEmpty) return SizedBox(height: widget.height);
+    if (points.isEmpty && guide.isEmpty) {
+      if (_mapMounted) {
+        _mapMounted = false;
+        final old = _map;
+        _map = MapController();
+        WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+      }
+      return SizedBox(height: widget.height);
+    }
+    _mapMounted = true;
     final last = points.lastOrNull;
     final end = _coordinate(last ?? widget.referencePoints.last);
     final bounds =
@@ -149,17 +163,43 @@ class _CardioRouteMapState extends State<CardioRouteMap> {
                       ),
                   ],
                 ),
-                SimpleAttributionWidget(
-                  source: const Text('© OpenStreetMap contributors'),
-                  onTap: () => launchUrl(
-                      Uri.https('www.openstreetmap.org', '/copyright')),
-                ),
+
+
               ],
+            ),
+            Positioned(
+              left: 6,
+              bottom: 6,
+              child: GestureDetector(
+                onTap: () => launchUrl(
+                    Uri.https('www.openstreetmap.org', '/copyright')),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: .85),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: const Text(
+                    '© OpenStreetMap',
+                    style: TextStyle(
+                        fontSize: 10,
+                        color: Color(0xFF333333),
+                        fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ),
             ),
             Positioned(
               right: 8,
               top: 8,
-              child: IconButton.filledTonal(
+              child: IconButton.filled(
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: const Color(0xFF1A1A1A),
+                  elevation: 2,
+                  shadowColor: Colors.black38,
+                ),
                 tooltip: widget.follow && last != null
                     ? 'Center on recorded position'
                     : 'Fit route',
@@ -175,9 +215,13 @@ class _CardioRouteMapState extends State<CardioRouteMap> {
                     ));
                   }
                 },
-                icon: Icon(widget.follow && last != null
-                    ? Icons.my_location
-                    : Icons.fit_screen),
+                icon: Icon(
+                  widget.follow && last != null
+                      ? Icons.my_location_rounded
+                      : Icons.fit_screen_rounded,
+                  color: const Color(0xFF1A1A1A),
+                  size: 20,
+                ),
               ),
             ),
           ],

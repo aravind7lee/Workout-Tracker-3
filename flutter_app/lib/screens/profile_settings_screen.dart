@@ -237,8 +237,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
       return;
     }
     if (!state.isOnline) {
-      _showSnack(
-          'You are offline. Your changes are saved.');
+      _showSnack('You are offline. Your changes are saved.');
       return;
     }
     await state.refreshAndSyncAll();
@@ -247,7 +246,9 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
       _settingsDraft = state.settings;
       _hydrateProfileFields(state.currentUser);
     });
-    _showSnack('Up to date.');
+    _showSnack(state.syncIsCurrent
+        ? 'Up to date.'
+        : 'Sync incomplete. Local changes are saved.');
   }
 
   Future<void> _confirmClearLocalCache(AppState state) async {
@@ -692,15 +693,25 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
           GrindLayout.gutter(context),
           12,
           GrindLayout.gutter(context),
-          28,
+          24 + MediaQuery.paddingOf(context).bottom,
         ),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         children: [
           _buildAccountHeaderBanner(context, state),
           const SizedBox(height: 14),
           GrindSurfaceCard(
             padding: EdgeInsets.zero,
+            radius: GrindRadii.panel,
             child: Column(
               children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text('Quick settings',
+                        style: GrindText.sectionTitle(context)),
+                  ),
+                ),
                 ListTile(
                   leading: const Icon(Icons.tune_rounded),
                   title: const Text('Preferences'),
@@ -708,6 +719,11 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                   onTap: () =>
                       _openSettingsPage(const TrainingPreferencesScreen()),
                 ),
+                Divider(
+                    height: 1,
+                    indent: 52,
+                    endIndent: 16,
+                    color: GrindColors.borderOf(context)),
                 ListTile(
                   leading: const Icon(Icons.notifications_none_rounded),
                   title: const Text('Notifications'),
@@ -715,6 +731,11 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                   onTap: () =>
                       _openSettingsPage(const TrainingNotificationsScreen()),
                 ),
+                Divider(
+                    height: 1,
+                    indent: 52,
+                    endIndent: 16,
+                    color: GrindColors.borderOf(context)),
                 ListTile(
                   leading: const Icon(Icons.schedule_outlined),
                   title: const Text('Reminders'),
@@ -722,6 +743,11 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                   onTap: () =>
                       _openSettingsPage(const WorkoutRemindersScreen()),
                 ),
+                Divider(
+                    height: 1,
+                    indent: 52,
+                    endIndent: 16,
+                    color: GrindColors.borderOf(context)),
                 ListTile(
                   leading: const Icon(Icons.file_download_outlined),
                   title: const Text('Export data'),
@@ -793,95 +819,47 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
   Widget _buildAccountHeaderBanner(BuildContext context, AppState state) {
     final user = state.currentUser;
     final displayName = user?.name ?? 'Gym Athlete';
-    final displayEmail = user?.email ?? 'offline@grindx.local';
+    final displayEmail = user?.email.trim() ?? '';
 
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      decoration: BoxDecoration(
-        color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
-        borderRadius: BorderRadius.circular(20),
+    return GrindSurfaceCard(
+      radius: GrindRadii.panel,
+      backgroundColor: GrindColors.surfaceOf(context),
+      accentBorderColor: GrindColors.borderOf(context),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const MyProfileScreen()),
       ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const MyProfileScreen()),
+      child: Row(
+        children: [
+          GrindUserAvatar(
+            user: user,
+            radius: 28,
+            showOnlineDot: true,
+            isOnlineDot: state.isCloudUser && state.isOnline,
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                GrindUserAvatar(
-                  user: user,
-                  radius: 28,
-                  showOnlineDot: true,
-                  isOnlineDot: state.isCloudUser && state.isOnline,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        displayName,
-                        style: const TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.w900),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        displayEmail,
-                        style: TextStyle(
-                            fontSize: 12, color: _mutedColor(context)),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: GrindColors.red.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              '${state.currentStreakDays}d Streak',
-                              style: const TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w800,
-                                color: GrindColors.red,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.camera_alt_outlined,
-                        size: 18, color: GrindColors.red),
-                    SizedBox(height: 2),
-                    Text(
-                      'Photo',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        color: GrindColors.red,
-                      ),
-                    ),
-                  ],
+                Text(displayName, style: GrindText.sectionTitle(context)),
+                if (displayEmail.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(displayEmail, style: GrindText.caption(context)),
+                ],
+                const SizedBox(height: 8),
+                GrindStatusBadge(
+                  label: '${state.currentStreakDays}d streak',
+                  icon: Icons.local_fire_department_rounded,
+                  color: GrindColors.redTextOf(context),
+                  compact: true,
                 ),
               ],
             ),
           ),
-        ),
+          const SizedBox(width: 8),
+          Icon(Icons.chevron_right_rounded,
+              color: GrindColors.mutedOf(context)),
+        ],
       ),
     );
   }
@@ -898,14 +876,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'ATHLETE PROFILE EDITOR',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 0.8,
-                ),
-              ),
+              Text('Athlete profile', style: GrindText.sectionTitle(context)),
               const SizedBox(height: 12),
               TextFormField(
                 controller: _nameCtrl,
@@ -921,129 +892,116 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 },
               ),
               const SizedBox(height: 10),
-              Row(
+              GrindAdaptiveTiles(
+                minTileWidth: 125,
                 children: [
-                  Expanded(
-                    child: TextFormField(
-                      controller: _phoneCtrl,
-                      keyboardType: TextInputType.phone,
-                      decoration: const InputDecoration(
-                        labelText: 'Phone',
-                        prefixIcon: Icon(Icons.phone_outlined, size: 19),
-                      ),
+                  TextFormField(
+                    controller: _phoneCtrl,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(
+                      labelText: 'Phone',
+                      floatingLabelBehavior: FloatingLabelBehavior.always,
+                      prefixIcon: Icon(Icons.phone_outlined, size: 19),
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextFormField(
-                      controller: _locationCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Location / Gym',
-                        prefixIcon: Icon(Icons.location_on_outlined, size: 19),
-                      ),
+                  TextFormField(
+                    controller: _locationCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Location / Gym',
+                      floatingLabelBehavior: FloatingLabelBehavior.always,
+                      prefixIcon: Icon(Icons.location_on_outlined, size: 19),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 10),
-              Row(
+              GrindAdaptiveTiles(
+                minTileWidth: 104,
                 children: [
-                  Expanded(
-                    child: TextFormField(
-                      controller: _ageCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Age'),
-                      validator: (v) {
-                        if (v == null || v.trim().isEmpty) return null;
-                        final parsed = int.tryParse(v.trim());
-                        if (parsed == null || parsed < 13 || parsed > 100) {
-                          return '13-100';
-                        }
-                        return null;
-                      },
-                    ),
+                  TextFormField(
+                    controller: _ageCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Age'),
+                    validator: (v) {
+                      if (v == null || v.trim().isEmpty) return null;
+                      final parsed = int.tryParse(v.trim());
+                      if (parsed == null || parsed < 13 || parsed > 100) {
+                        return '13-100';
+                      }
+                      return null;
+                    },
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: DropdownButtonFormField<String>(
-                      key: ValueKey('gender_$_formVersion'),
-                      initialValue: _gender,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Gender'),
-                      items: _genders
-                          .map((g) => DropdownMenuItem(
-                                value: g,
-                                child: Text(_genderLabels[g] ?? g),
-                              ))
-                          .toList(),
-                      onChanged: (v) {
-                        if (v != null) setState(() => _gender = v);
-                      },
-                    ),
+                  DropdownButtonFormField<String>(
+                    key: ValueKey('gender_$_formVersion'),
+                    initialValue: _gender,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Gender'),
+                    items: _genders
+                        .map((g) => DropdownMenuItem(
+                              value: g,
+                              child: Text(_genderLabels[g] ?? g),
+                            ))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) setState(() => _gender = v);
+                    },
                   ),
                 ],
               ),
               const SizedBox(height: 10),
-              Row(
+              GrindAdaptiveTiles(
+                minTileWidth: 100,
                 children: [
-                  Expanded(
-                    child: TextFormField(
-                      controller: _heightCtrl,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
-                      decoration: InputDecoration(
-                        labelText: 'Height (cm)',
-                        helperText: isImperial ? 'Stored in cm' : null,
-                      ),
-                      validator: (v) {
-                        if (v == null || v.trim().isEmpty) return null;
-                        final parsed = double.tryParse(v.trim());
-                        if (parsed == null || parsed < 80 || parsed > 260) {
-                          return '80-260';
-                        }
-                        return null;
-                      },
+                  TextFormField(
+                    controller: _heightCtrl,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText: 'Height (cm)',
+                      helperText: isImperial ? 'Stored in cm' : null,
                     ),
+                    validator: (v) {
+                      if (v == null || v.trim().isEmpty) return null;
+                      final parsed = double.tryParse(v.trim());
+                      if (parsed == null || parsed < 80 || parsed > 260) {
+                        return '80-260';
+                      }
+                      return null;
+                    },
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextFormField(
-                      controller: _currentWeightCtrl,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
-                      decoration: InputDecoration(
-                        labelText: 'Current (kg)',
-                        helperText: isImperial ? 'Stored in kg' : null,
-                      ),
-                      validator: (v) {
-                        if (v == null || v.trim().isEmpty) return null;
-                        final parsed = double.tryParse(v.trim());
-                        if (parsed == null || parsed < 20 || parsed > 350) {
-                          return '20-350';
-                        }
-                        return null;
-                      },
+                  TextFormField(
+                    controller: _currentWeightCtrl,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText: 'Current (kg)',
+                      helperText: isImperial ? 'Stored in kg' : null,
                     ),
+                    validator: (v) {
+                      if (v == null || v.trim().isEmpty) return null;
+                      final parsed = double.tryParse(v.trim());
+                      if (parsed == null || parsed < 20 || parsed > 350) {
+                        return '20-350';
+                      }
+                      return null;
+                    },
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextFormField(
-                      controller: _targetWeightCtrl,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
-                      decoration: InputDecoration(
-                        labelText: 'Target (kg)',
-                        helperText: isImperial ? 'Stored in kg' : null,
-                      ),
-                      validator: (v) {
-                        if (v == null || v.trim().isEmpty) return null;
-                        final parsed = double.tryParse(v.trim());
-                        if (parsed == null || parsed < 20 || parsed > 350) {
-                          return '20-350';
-                        }
-                        return null;
-                      },
+                  TextFormField(
+                    controller: _targetWeightCtrl,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText: 'Target (kg)',
+                      helperText: isImperial ? 'Stored in kg' : null,
                     ),
+                    validator: (v) {
+                      if (v == null || v.trim().isEmpty) return null;
+                      final parsed = double.tryParse(v.trim());
+                      if (parsed == null || parsed < 20 || parsed > 350) {
+                        return '20-350';
+                      }
+                      return null;
+                    },
                   ),
                 ],
               ),
@@ -1128,9 +1086,9 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 }),
               ),
               const SizedBox(height: 14),
-              SizedBox(
+              Container(
                 width: double.infinity,
-                height: 46,
+                constraints: const BoxConstraints(minHeight: 48),
                 child: FilledButton.icon(
                   style: FilledButton.styleFrom(
                     shape: RoundedRectangleBorder(
@@ -1175,14 +1133,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'PREFERENCES & NOTIFICATIONS',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 0.8,
-              ),
-            ),
+            Text('Preferences & notifications',
+                style: GrindText.sectionTitle(context)),
             const SizedBox(height: 8),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -1470,9 +1422,9 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            SizedBox(
+            Container(
               width: double.infinity,
-              height: 46,
+              constraints: const BoxConstraints(minHeight: 48),
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
                   shape: RoundedRectangleBorder(
@@ -1513,18 +1465,11 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'DATA, BACKUP & ACCOUNT ACTIONS',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 0.8,
-              ),
-            ),
+            Text('Data & account', style: GrindText.sectionTitle(context)),
             const SizedBox(height: 12),
-            SizedBox(
+            Container(
               width: double.infinity,
-              height: 46,
+              constraints: const BoxConstraints(minHeight: 48),
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   side: BorderSide(
@@ -1543,9 +1488,9 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               ),
             ),
             const SizedBox(height: 10),
-            SizedBox(
+            Container(
               width: double.infinity,
-              height: 46,
+              constraints: const BoxConstraints(minHeight: 48),
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   foregroundColor: GrindColors.blue,
@@ -1567,9 +1512,9 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               ),
             ),
             const SizedBox(height: 10),
-            SizedBox(
+            Container(
               width: double.infinity,
-              height: 46,
+              constraints: const BoxConstraints(minHeight: 48),
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   side: BorderSide(
@@ -1588,9 +1533,9 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               ),
             ),
             const SizedBox(height: 10),
-            SizedBox(
+            Container(
               width: double.infinity,
-              height: 46,
+              constraints: const BoxConstraints(minHeight: 48),
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
                   shape: RoundedRectangleBorder(
@@ -1610,17 +1555,15 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                       )
                     : const Icon(Icons.sync_rounded, size: 19),
                 label: Text(
-                  state.isSyncing
-                      ? 'Syncing...'
-                      : 'Update now ($pending)',
+                  state.isSyncing ? 'Syncing...' : 'Update now ($pending)',
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),
             ),
             const SizedBox(height: 10),
-            SizedBox(
+            Container(
               width: double.infinity,
-              height: 46,
+              constraints: const BoxConstraints(minHeight: 48),
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   foregroundColor: GrindColors.amber,
@@ -1639,9 +1582,9 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               ),
             ),
             const SizedBox(height: 10),
-            SizedBox(
+            Container(
               width: double.infinity,
-              height: 46,
+              constraints: const BoxConstraints(minHeight: 48),
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   foregroundColor: GrindColors.red,
@@ -1660,9 +1603,9 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               ),
             ),
             const SizedBox(height: 10),
-            SizedBox(
+            Container(
               width: double.infinity,
-              height: 46,
+              constraints: const BoxConstraints(minHeight: 48),
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   foregroundColor: GrindColors.blue,
@@ -1684,9 +1627,9 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               ),
             ),
             const SizedBox(height: 10),
-            SizedBox(
+            Container(
               width: double.infinity,
-              height: 46,
+              constraints: const BoxConstraints(minHeight: 48),
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
                   backgroundColor: GrindColors.red.withValues(alpha: 0.14),
@@ -1745,8 +1688,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
       accent = GrindColors.amber;
       icon = Icons.cloud_off_rounded;
       title = 'Sign-In Required';
-      subtitle =
-          'Sign in to link push notifications to this device.';
+      subtitle = 'Sign in to link push notifications to this device.';
     } else if (!_settingsDraft.pushNotifications) {
       accent = _mutedColor(context);
       icon = Icons.notifications_off_outlined;
@@ -1761,9 +1703,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
           final devText = state.registeredDevicesCount > 0
               ? '${state.registeredDevicesCount} active device(s)'
               : 'Device token registered';
-          final backendWarn = state.backendFcmConfigured == false
-              ? ''
-              : '';
+          final backendWarn = state.backendFcmConfigured == false ? '' : '';
           subtitle = '$devText$backendWarn';
           actionLabel = _sendingTestPush ? 'Sending...' : 'Send Test Push';
           onAction = _sendingTestPush ? null : () => _sendTestPush(state);

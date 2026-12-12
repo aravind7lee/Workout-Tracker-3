@@ -53,6 +53,60 @@ router.get('/users', async (req, res) => {
   }
 });
 
+// Private conversations the viewer is part of, newest first, with the last
+// message and the timestamps of recent incoming messages for unread counts.
+router.get('/conversations', async (req, res) => {
+  try {
+    const viewer = String(getUserId(req));
+    if (!/^[a-f0-9]{24}$/.test(viewer)) return res.json({ success: true, conversations: [] });
+    const blocked = (await getBlockedUserIds({ viewerId: viewer })).map(String);
+    const rows = await ChatMessage.aggregate([
+      {
+        $match: {
+          room: { $regex: `^dm:([a-f0-9]{24}:)?${viewer}(:[a-f0-9]{24})?$` },
+          createdAt: { $gt: chatRetentionCutoff() }
+        }
+      },
+      { $sort: { createdAt: -1 } },
+      {
+        $group: {
+          _id: '$room',
+          last: { $first: '$$ROOT' },
+          incoming: {
+            $push: { $cond: [{ $ne: [{ $toString: '$sender' }, viewer] }, '$createdAt', '$$REMOVE'] }
+          }
+        }
+      },
+      { $sort: { 'last.createdAt': -1 } },
+      { $limit: 100 }
+    ]);
+    const peerIds = rows.map((r) => r._id.split(':').slice(1).find((id) => id !== viewer)).filter(Boolean);
+    const peers = await User.find({ _id: { $in: peerIds } }).select('name').lean();
+    const names = new Map(peers.map((p) => [String(p._id), p.name]));
+    const conversations = rows
+      .map((r) => {
+        const peerId = r._id.split(':').slice(1).find((id) => id !== viewer);
+        return {
+          room: r._id,
+          peerId,
+          peerName: names.get(peerId) || 'GRIND-X Athlete',
+          lastMessage: {
+            message: r.last.message,
+            messageType: r.last.messageType,
+            sender: String(r.last.sender),
+            createdAt: r.last.createdAt
+          },
+          incoming: r.incoming.slice(0, 99).map((d) => new Date(d).getTime())
+        };
+      })
+      .filter((c) => c.peerId && !blocked.includes(c.peerId));
+    res.json({ success: true, conversations });
+  } catch (error) {
+    console.error('Chat conversations failed', error.message);
+    res.status(500).json({ success: false, message: 'Unable to load conversations.' });
+  }
+});
+
 router.get('/messages', async (req, res) => {
   try {
     const room = normalizeRoomName(req.query.room, { defaultRoom: 'general' });

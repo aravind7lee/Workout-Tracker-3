@@ -10,6 +10,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/app_models.dart';
+import 'hydration_reminders.dart';
 import 'workout_reminders.dart';
 
 enum FcmStatus {
@@ -427,6 +428,94 @@ class FcmService {
     }
   }
 
+  /// Chat room currently on screen; its messages don't raise notifications.
+  String? activeChatRoom;
+
+  static const String socialChannelId = 'grindx_messages';
+  static const String socialChannelName = 'Messages & community';
+
+  /// Shows a chat/community notification on this device. Used for messages
+  /// that arrive over the live connection; when remote push is active the
+  /// server delivers these instead, so this is skipped to avoid duplicates.
+  Future<void> showSocialNotification({
+    required String title,
+    required String body,
+    required String room,
+    String? dedupKey,
+  }) async {
+    if (!isSupportedMobilePlatform || !_pushAllowedByPreferences) return;
+    if (room == activeChatRoom) return;
+    if (_status == FcmStatus.active) return;
+    final key = dedupKey ?? '$room|$title|$body';
+    if (!_foregroundDeduper.markIfUnseen(key)) return;
+    try {
+      await _ensureLocalNotifications();
+      await _localNotifications.show(
+        key.hashCode & 0x7fffffff,
+        title,
+        body,
+        NotificationDetails(
+          android: AndroidNotificationDetails(
+            socialChannelId,
+            socialChannelName,
+            channelDescription: 'Private chats, channels and community posts',
+            importance: Importance.high,
+            priority: Priority.high,
+            icon: '@drawable/ic_stat_grindx',
+            tag: room,
+            category: AndroidNotificationCategory.message,
+          ),
+          iOS: DarwinNotificationDetails(threadIdentifier: room),
+        ),
+        payload: const NotificationRouteTarget(
+          destination: NotificationDestination.chats,
+          type: 'chat',
+        ).toPayloadJson(),
+      );
+    } catch (error) {
+      debugPrint('Chat notification failed: $error');
+    }
+  }
+
+  Future<void> showHydrationPermissionPrompt() async {
+    await _ensureLocalNotifications();
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      await _localNotifications
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>()
+          ?.requestNotificationsPermission();
+    } else {
+      await _localNotifications
+          .resolvePlatformSpecificImplementation<
+              IOSFlutterLocalNotificationsPlugin>()
+          ?.requestPermissions(alert: true, sound: true, badge: true);
+    }
+  }
+
+  Future<void> applyHydrationReminders({
+    required bool enabled,
+    required bool goalMetToday,
+    required int targetMl,
+    bool requestPermission = false,
+  }) async {
+    if (!isSupportedMobilePlatform) return;
+    await _ensureLocalNotifications();
+    if (!enabled) {
+      await HydrationReminderScheduler.cancelAll(_localNotifications);
+      return;
+    }
+    if (requestPermission) await showHydrationPermissionPrompt();
+    await HydrationReminderScheduler.apply(
+      _localNotifications,
+      goalMetToday: goalMetToday,
+      targetMl: targetMl,
+      payload: const NotificationRouteTarget(
+        destination: NotificationDestination.nutrition,
+        type: 'hydration',
+      ).toPayloadJson(),
+    );
+  }
+
   Future<void>? _localNotificationsSetup;
 
   Future<void> applyWorkoutReminderSchedule(WorkoutReminderSchedule schedule,
@@ -584,6 +673,8 @@ class FcmService {
 
   Future<void> _handleForegroundMessage(RemoteMessage message) async {
     if (!_pushAllowedByPreferences) return;
+    final room = message.data['room']?.toString();
+    if (room != null && room.isNotEmpty && room == activeChatRoom) return;
 
     final dedupKey = message.messageId ??
         message.data['dedupKey']?.toString() ??

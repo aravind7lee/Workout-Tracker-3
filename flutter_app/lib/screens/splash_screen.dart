@@ -93,116 +93,68 @@ class _SplashScreenState extends State<SplashScreen>
     if (ready && _entrance.isCompleted && !_hasRouted) _scheduleRoute();
     return Scaffold(
       backgroundColor: const Color(0xFF100D0C),
-      body: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: RadialGradient(
-            center: Alignment(0, .18),
-            radius: .83,
-            colors: [Color(0xFF462018), Color(0xFF18100E), Color(0xFF100D0C)],
-            stops: [0, .62, 1],
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          const Image(
+            image: grindStrengthImage,
+            fit: BoxFit.cover,
+            alignment: Alignment(.22, 0),
+            excludeFromSemantics: true,
           ),
-        ),
-        child: SafeArea(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Center(
-                child: AnimatedBuilder(
-                  animation: _entrance,
-                  child: RepaintBoundary(
-                    child: Semantics(
-                      header: true,
-                      label: 'GrindX',
-                      excludeSemantics: true,
-                      child: const GrindBrandLogo(height: 85, maxWidth: 210),
-                    ),
-                  ),
-                  builder: (context, child) {
-                    final settled =
-                        Curves.easeOutCubic.transform(_entrance.value);
-                    return Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        Opacity(
-                          opacity: settled,
-                          child: Transform.scale(
-                            scale: .92 + .08 * settled,
-                            child: CustomPaint(
-                              size: const Size.square(254),
-                              painter: const _LaunchPlatePainter(),
-                            ),
-                          ),
-                        ),
-                        Opacity(
-                          opacity: settled,
-                          child: Transform(
-                            alignment: Alignment.center,
-                            transform: Matrix4.identity()
-                              ..setEntry(3, 2, .0013)
-                              ..rotateX((1 - settled) * .30),
-                            child: child,
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0x99100D0C),
+                  Color(0xD9100D0C),
+                  Color(0xFF100D0C)
+                ],
+                stops: [0, .47, .91],
               ),
-              if (!ready)
-                const Align(
-                  alignment: Alignment(0, .79),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16),
-                    child: Text(
-                      'Opening GrindX',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                          color: Colors.white70, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ),
-            ],
+            ),
           ),
-        ),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 36),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  AnimatedBuilder(
+                    animation: _entrance,
+                    child: const GrindBrandLogo(height: 72, maxWidth: 248),
+                    builder: (context, child) {
+                      final progress =
+                          Curves.easeOutCubic.transform(_entrance.value);
+                      return Opacity(
+                        opacity: progress,
+                        child: Transform.translate(
+                          offset: Offset(0, 14 * (1 - progress)),
+                          child: child,
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    width: 48,
+                    height: 3,
+                    color: GrindColors.red,
+                  ),
+                  if (!ready) ...[
+                    const SizedBox(height: 12),
+                    const Text('Opening GrindX',
+                        style: TextStyle(color: Colors.white70)),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
-}
-
-class _LaunchPlatePainter extends CustomPainter {
-  const _LaunchPlatePainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    final radius = size.shortestSide / 2 - 6;
-    final plate = Rect.fromCircle(center: center, radius: radius);
-    canvas.drawCircle(
-        center,
-        radius,
-        Paint()
-          ..shader = const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF4A3028), Color(0xFF1D1614), Color(0xFF2A1A16)],
-          ).createShader(plate));
-    final ring = Paint()
-      ..style = PaintingStyle.stroke
-      ..color = const Color(0xFF6C4134);
-    canvas.drawCircle(center, radius, ring);
-    canvas.drawCircle(
-        center, radius - 7, ring..color = const Color(0xFF36241E));
-    canvas.drawArc(
-        plate.deflate(3),
-        -2.65,
-        .82,
-        false,
-        ring
-          ..color = const Color(0xFFD85B40)
-          ..strokeWidth = 2
-          ..strokeCap = StrokeCap.round);
-  }
-
-  @override
-  bool shouldRepaint(_LaunchPlatePainter oldDelegate) => false;
 }

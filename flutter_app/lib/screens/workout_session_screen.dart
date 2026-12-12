@@ -9,6 +9,9 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../models/app_models.dart';
+import '../data/muscle_focus.dart';
+import '../widgets/muscle_focus_diagram.dart';
+import '../widgets/exercise_set_setup.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
@@ -1033,68 +1036,68 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
     return 'Full Body';
   }
 
-  void _addExerciseFromCatalog(ExerciseItem ex, PersonalRecord? pr) {
-    final isImperial = context.read<AppState>().settings.units == 'imperial';
-    final parsed = _parseSetsAndReps(ex.sets);
-    final defaultWeight = pr?.maxWeight ??
-        (ex.equipment.toLowerCase() == 'bodyweight' ? 0.0 : 20.0);
-    final sets = List.generate(
-      parsed.setsCount,
-      (_) => _EditableSetEntry(
-        weight: defaultWeight,
-        reps: parsed.reps,
-        restSeconds: _restPresetSeconds,
-        completed: false,
-        isImperial: isImperial,
+  Future<void> _configureExercise(
+    AppState state, {
+    required String name,
+    required String muscle,
+    required List<ExerciseSetLog> initialSets,
+    _ActiveExerciseEntry? existing,
+  }) async {
+    final imperial = state.settings.units == 'imperial';
+    final saved = await showModalBottomSheet<List<ExerciseSetLog>>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => ExerciseSetSetup(
+        name: name,
+        regions: MuscleFocus.forExercise(state.exercises, name, muscle),
+        initialSets: initialSets,
+        imperial: imperial,
+        editing: existing != null,
       ),
     );
+    if (!mounted || saved == null) return;
+    _EditableSetEntry create(ExerciseSetLog log) => _EditableSetEntry(
+          weight: log.weight,
+          reps: log.reps,
+          restSeconds: log.restSeconds,
+          completed: log.completed,
+          setType: log.setType,
+          rpe: log.rpe,
+          isImperial: imperial,
+        );
+    if (existing == null) {
+      setState(() => _activeExercises.add(_ActiveExerciseEntry(
+            exerciseName: name,
+            muscle: muscle,
+            category: _selectedCategory,
+            sets: saved.map(create).toList(),
+          )));
+      return;
+    }
+    final removed = existing.sets.skip(saved.length).toList();
     setState(() {
-      _activeExercises.add(
-        _ActiveExerciseEntry(
-          exerciseName: ex.name,
-          muscle: ex.muscleGroup,
-          category: _selectedCategory,
-          sets: sets,
-        ),
-      );
+      existing.sets.removeWhere(removed.contains);
+      for (var i = 0; i < saved.length; i++) {
+        final log = saved[i];
+        if (i >= existing.sets.length) {
+          existing.sets.add(create(log));
+          continue;
+        }
+        final set = existing.sets[i];
+        if (set.completed) continue;
+        set.weight = log.weight;
+        set.reps = log.reps;
+        set.weightController.text =
+            _formatWeight(log.weight * (imperial ? 2.20462 : 1));
+        set.repsController.text = log.reps.toString();
+      }
     });
-  }
-
-  void _addCustomExercise(String name) {
-    final trimmed = name.trim();
-    if (trimmed.isEmpty) return;
-    final isImperial = context.read<AppState>().settings.units == 'imperial';
-    setState(() {
-      _activeExercises.add(
-        _ActiveExerciseEntry(
-          exerciseName: trimmed,
-          muscle: _selectedMuscle,
-          category: _selectedCategory,
-          sets: [
-            _EditableSetEntry(
-              weight: 20,
-              reps: 10,
-              restSeconds: _restPresetSeconds,
-              completed: false,
-              isImperial: isImperial,
-            ),
-            _EditableSetEntry(
-              weight: 20,
-              reps: 10,
-              restSeconds: _restPresetSeconds,
-              completed: false,
-              isImperial: isImperial,
-            ),
-            _EditableSetEntry(
-              weight: 20,
-              reps: 10,
-              restSeconds: _restPresetSeconds,
-              completed: false,
-              isImperial: isImperial,
-            ),
-          ],
-        ),
-      );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final set in removed) {
+        set.dispose();
+      }
     });
   }
 
@@ -1438,7 +1441,8 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
   }
 
   Future<void> _showExercisePicker(AppState state) async {
-    await showModalBottomSheet<void>(
+    final choice =
+        await showModalBottomSheet<({String name, ExerciseItem? item})>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -1446,15 +1450,56 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
       builder: (sheetCtx) => _ExercisePickerModal(
         exercises: state.exercises,
         personalRecords: state.personalRecords,
-        onPickExercise: (ex) {
-          _addExerciseFromCatalog(ex, state.personalRecords[ex.name]);
-          Navigator.of(sheetCtx).pop();
-        },
-        onAddCustom: (name) {
-          _addCustomExercise(name);
-          Navigator.of(sheetCtx).pop();
-        },
+        onPickExercise: (ex) =>
+            Navigator.of(sheetCtx).pop((name: ex.name, item: ex)),
+        onAddCustom: (name) =>
+            Navigator.of(sheetCtx).pop((name: name.trim(), item: null)),
       ),
+    );
+    if (!mounted || choice == null || choice.name.isEmpty) return;
+    final item = choice.item;
+    var muscle = item?.muscleGroup ?? _selectedMuscle;
+    if (item == null &&
+        MuscleFocus.forExercise(state.exercises, choice.name, muscle).isEmpty) {
+      final selected = await showModalBottomSheet<String>(
+        context: context,
+        useSafeArea: true,
+        showDragHandle: true,
+        builder: (sheet) => SafeArea(
+          child: ListView(shrinkWrap: true, children: [
+            ListTile(
+                title: Text('Target muscle',
+                    style: GrindText.sectionTitle(sheet))),
+            for (final group in [
+              'Chest',
+              'Back',
+              'Legs',
+              'Shoulders',
+              'Arms',
+              'Abs / Core'
+            ])
+              ListTile(
+                  title: Text(group),
+                  onTap: () => Navigator.of(sheet).pop(group)),
+          ]),
+        ),
+      );
+      if (selected == null || !mounted) return;
+      muscle = selected;
+    }
+    final parsed = _parseSetsAndReps(item?.sets ?? '3x10');
+    await _configureExercise(
+      state,
+      name: choice.name,
+      muscle: muscle,
+      initialSets: List.generate(
+          parsed.setsCount,
+          (_) => ExerciseSetLog(
+                weight: state.personalRecords[choice.name]?.maxWeight ?? 0,
+                reps: parsed.reps,
+                restSeconds: _restPresetSeconds,
+                completed: false,
+              )),
     );
   }
 
@@ -2171,15 +2216,18 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
                       ),
                     ),
                     const SizedBox(width: 8),
-                    FilledButton.tonalIcon(
-                      onPressed: () => _showExercisePicker(state),
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('Add Exercise'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor:
-                            GrindColors.red.withValues(alpha: 0.16),
-                        foregroundColor: GrindColors.redTextOf(context),
-                        minimumSize: const Size(120, 48),
+                    Flexible(
+                      child: FilledButton.tonalIcon(
+                        onPressed: () => _showExercisePicker(state),
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: const Text('Add Exercise',
+                            maxLines: 1, overflow: TextOverflow.ellipsis),
+                        style: FilledButton.styleFrom(
+                          backgroundColor:
+                              GrindColors.red.withValues(alpha: 0.16),
+                          foregroundColor: GrindColors.redTextOf(context),
+                          minimumSize: const Size(48, 48),
+                        ),
                       ),
                     ),
                   ],
@@ -2273,7 +2321,8 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
         ),
         if (hasParentScaffold && !keyboardOpen)
           Padding(
-            padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+            padding:
+                EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
             child: _buildFinishBar(surface, border, includeSafeArea: false),
           ),
       ],
@@ -2401,6 +2450,25 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
     return _ActiveExerciseCard(
       key: ValueKey(ex.uid),
       entry: ex,
+      regions:
+          MuscleFocus.forExercise(state.exercises, ex.exerciseName, ex.muscle),
+      onEditExercise: () => _configureExercise(
+        state,
+        name: ex.exerciseName,
+        muscle: ex.muscle,
+        existing: ex,
+        initialSets: [
+          for (final set in ex.sets)
+            ExerciseSetLog(
+              reps: set.reps,
+              weight: set.weight,
+              restSeconds: set.restSeconds,
+              completed: set.completed,
+              setType: set.setType,
+              rpe: set.rpe,
+            ),
+        ],
+      ),
       personalRecord: pr,
       previousHint: prevHint,
       previousSets: _previousSetsFor(state, ex.exerciseName),
@@ -2922,6 +2990,8 @@ class _ActiveExerciseCard extends StatelessWidget {
   const _ActiveExerciseCard({
     super.key,
     required this.entry,
+    required this.regions,
+    required this.onEditExercise,
     required this.personalRecord,
     required this.previousHint,
     this.previousSets = const [],
@@ -2939,6 +3009,8 @@ class _ActiveExerciseCard extends StatelessWidget {
   });
 
   final _ActiveExerciseEntry entry;
+  final Set<MuscleRegion> regions;
+  final VoidCallback onEditExercise;
   final PersonalRecord? personalRecord;
   final String? previousHint;
   final List<ExerciseSetLog> previousSets;
@@ -3132,43 +3204,73 @@ class _ActiveExerciseCard extends StatelessWidget {
                   ),
                 ),
                 IconButton(
+                  tooltip: 'Edit exercise sets',
+                  onPressed: onEditExercise,
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+              ],
+            ),
+            Wrap(
+              spacing: 2,
+              children: [
+                IconButton(
                   tooltip: 'Form check',
                   onPressed: () => _openFormCheck(context, entry),
-                  icon: Icon(
-                    Icons.ondemand_video_rounded,
-                    color: muted,
-                    size: 20,
-                  ),
+                  icon: Icon(Icons.ondemand_video_rounded,
+                      color: muted, size: 20),
                 ),
                 IconButton(
                   tooltip: 'Plate calculator',
                   onPressed: onOpenPlateCalculator,
-                  icon: Icon(
-                    Icons.calculate_outlined,
-                    color: muted,
-                    size: 20,
-                  ),
+                  icon: Icon(Icons.calculate_outlined, color: muted, size: 20),
                 ),
                 IconButton(
                   tooltip: 'Swap exercise',
                   onPressed: onSwapExercise,
-                  icon: Icon(
-                    Icons.swap_horiz_rounded,
-                    color: muted,
-                    size: 20,
-                  ),
+                  icon: Icon(Icons.swap_horiz_rounded, color: muted, size: 20),
                 ),
                 IconButton(
                   tooltip: 'Remove exercise',
                   onPressed: onRemoveExercise,
-                  icon: Icon(
-                    Icons.delete_outline_rounded,
-                    color: muted,
-                    size: 20,
-                  ),
+                  icon: Icon(Icons.delete_outline_rounded,
+                      color: muted, size: 20),
                 ),
               ],
             ),
+            if (regions.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border.all(color: border),
+                  borderRadius: BorderRadius.circular(GrindRadii.card),
+                ),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                          width: 82,
+                          child: MuscleFocusDiagram(regions: regions)),
+                      const SizedBox(width: 12),
+                      Expanded(
+                          child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Muscle focus',
+                              style: TextStyle(color: muted, fontSize: 12)),
+                          Text(
+                              regions.map((region) => region.label).join(' · '),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w800)),
+                        ],
+                      )),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
             if (onOpenWarmup != null)
               Align(
                 alignment: Alignment.centerLeft,
@@ -4531,8 +4633,10 @@ class _WorkoutCompleteScreenState extends State<WorkoutCompleteScreen> {
                             _shared ? 'Shared to Community' : 'Share summary'),
                       ),
                       TextButton.icon(
-                        style: TextButton.styleFrom(foregroundColor: Colors.white),
-                        onPressed: () => openShareToUsers(context, _buildCommunityPostText(isImperial: isImperial)),
+                        style:
+                            TextButton.styleFrom(foregroundColor: Colors.white),
+                        onPressed: () => openShareToUsers(context,
+                            _buildCommunityPostText(isImperial: isImperial)),
                         icon: const Icon(Icons.send_outlined),
                         label: const Text('Send to users'),
                       ),

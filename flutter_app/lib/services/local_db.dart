@@ -15,13 +15,15 @@ class LocalDb {
     final path = p.join(dir, 'grindx_offline_v1.db');
     _db = await openDatabase(
       path,
-      version: 6,
+      version: 8,
       onCreate: (db, version) async {
         await _createV1Tables(db);
         await _createV2Tables(db);
         await _createV3Tables(db);
         await _createV4Tables(db);
         await db.execute('ALTER TABLE workouts ADD COLUMN rating INTEGER');
+        await _addStepHours(db);
+        await _addCardioStartedAt(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -40,10 +42,18 @@ class LocalDb {
         if (oldVersion < 6) {
           await db.execute('ALTER TABLE workouts ADD COLUMN rating INTEGER');
         }
+        if (oldVersion < 7) await _addStepHours(db);
+        if (oldVersion < 8) await _addCardioStartedAt(db);
       },
     );
     return _db!;
   }
+
+  Future<void> _addCardioStartedAt(Database db) =>
+      db.execute('ALTER TABLE cardio_sessions ADD COLUMN started_at TEXT');
+
+  Future<void> _addStepHours(Database db) => db.execute(
+      "ALTER TABLE daily_steps ADD COLUMN hourly_steps_json TEXT NOT NULL DEFAULT '{}'");
 
   Future<void> _createV1Tables(Database db) async {
     await db.execute('''
@@ -520,8 +530,10 @@ class LocalDb {
     final rows = await d.query('hydration_logs', orderBy: 'date_key DESC');
     return [
       for (final row in rows)
-        HydrationRecord(dateKey: row['date_key'] as String,
-          amountMl: row['amount_ml'] as int, targetMl: row['target_ml'] as int),
+        HydrationRecord(
+            dateKey: row['date_key'] as String,
+            amountMl: row['amount_ml'] as int,
+            targetMl: row['target_ml'] as int),
     ];
   }
 
@@ -684,10 +696,14 @@ class LocalDb {
   Future<void> pruneExpiredChats() async {
     final d = await db;
     final cutoff = DateTime.now().subtract(chatRetention);
-    final where = "julianday(created_at) <= julianday(CASE WHEN substr(created_at, -1) = 'Z' THEN ? ELSE ? END)";
+    final where =
+        "julianday(created_at) <= julianday(CASE WHEN substr(created_at, -1) = 'Z' THEN ? ELSE ? END)";
     final args = [cutoff.toUtc().toIso8601String(), cutoff.toIso8601String()];
     await d.transaction((txn) async {
-      await txn.delete('sync_queue', where: "entity_type = 'chat' AND ($where OR local_id IN (SELECT local_id FROM chat_messages WHERE $where))", whereArgs: [...args, ...args]);
+      await txn.delete('sync_queue',
+          where:
+              "entity_type = 'chat' AND ($where OR local_id IN (SELECT local_id FROM chat_messages WHERE $where))",
+          whereArgs: [...args, ...args]);
       await txn.delete('chat_messages', where: where, whereArgs: args);
     });
   }
@@ -763,6 +779,8 @@ class LocalDb {
               distanceKm: (r['distance_km'] as num?)?.toDouble() ?? 0,
               caloriesBurned: (r['calories_burned'] as num?)?.toInt() ?? 0,
               activeMinutes: (r['active_minutes'] as num?)?.toInt() ?? 0,
+              hourlyMeasuredSteps: DailyStepRecord.decodeStepHours(
+                  jsonDecode((r['hourly_steps_json'] as String?) ?? '{}')),
               source: (r['source'] as String?) ?? 'device_sensor',
               synced: (r['synced'] as int? ?? 0) == 1,
               updatedAt:
@@ -772,24 +790,40 @@ class LocalDb {
         .toList();
   }
 
-  Future<void> upsertDailyStep(DailyStepRecord rec) async {
+  Future<void> upsertDailyStep(DailyStepRecord rec,
+      {bool queueForSync = false}) async {
     final d = await db;
-    await d.insert(
-      'daily_steps',
-      {
-        'date_key': rec.dateKey,
-        'measured_steps': rec.measuredSteps,
-        'manual_steps': rec.manualSteps,
-        'goal_steps': rec.goalSteps,
-        'distance_km': rec.distanceKm,
-        'calories_burned': rec.caloriesBurned,
-        'active_minutes': rec.activeMinutes,
-        'source': rec.source,
-        'updated_at': rec.updatedAt.toIso8601String(),
-        'synced': rec.synced ? 1 : 0,
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await d.transaction((txn) async {
+      final data = rec.toJson();
+      await txn.insert(
+        'daily_steps',
+        {
+          'date_key': rec.dateKey,
+          'measured_steps': rec.measuredSteps,
+          'manual_steps': rec.manualSteps,
+          'goal_steps': rec.goalSteps,
+          'distance_km': rec.distanceKm,
+          'calories_burned': rec.caloriesBurned,
+          'active_minutes': rec.activeMinutes,
+          'hourly_steps_json': jsonEncode(data['hourlyMeasuredSteps'] ?? {}),
+          'source': rec.source,
+          'updated_at': rec.updatedAt.toIso8601String(),
+          'synced': rec.synced ? 1 : 0,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      if (queueForSync) {
+        await txn.delete('sync_queue',
+            where: 'entity_type = ? AND local_id = ?',
+            whereArgs: ['cardio_steps', rec.dateKey]);
+        await txn.insert('sync_queue', {
+          'entity_type': 'cardio_steps',
+          'local_id': rec.dateKey,
+          'payload_json': jsonEncode(data),
+          'created_at': DateTime.now().toIso8601String(),
+        });
+      }
+    });
   }
 
   Future<List<CardioSessionRecord>> getCardioSessions(
@@ -805,6 +839,7 @@ class LocalDb {
         routePts = rawPts
             .whereType<Map>()
             .map((e) => CardioRoutePoint.fromJson(Map<String, dynamic>.from(e)))
+            .where((point) => point.lat.abs() <= 90 && point.lng.abs() <= 180)
             .toList();
       } catch (_) {}
       final distKm = (r['distance_km'] as num?)?.toDouble() ?? 0;
@@ -831,6 +866,7 @@ class LocalDb {
         completedAt: DateTime.tryParse((r['completed_at'] as String?) ?? '') ??
             DateTime.now(),
         synced: (r['synced'] as int? ?? 0) == 1,
+        startedAt: DateTime.tryParse((r['started_at'] as String?) ?? ''),
       );
     }).toList();
   }
@@ -847,32 +883,49 @@ class LocalDb {
     return rows.isNotEmpty;
   }
 
-  Future<void> upsertCardioSession(CardioSessionRecord s) async {
+  Future<void> upsertCardioSession(CardioSessionRecord s,
+      {bool queueForSync = false}) async {
     final d = await db;
-    await d.insert(
-      'cardio_sessions',
-      {
-        'local_id': s.localId,
-        'remote_id': s.remoteId,
-        'activity_type': s.activityType,
-        'title': s.title,
-        'duration_minutes': s.durationMinutes,
-        'duration_seconds': s.recordedSeconds,
-        'distance_km': s.distanceKm,
-        'distance_source': s.distanceSource,
-        'route_points_json':
-            jsonEncode(s.routePoints.map((pt) => pt.toJson()).toList()),
-        'calories': s.calories,
-        'avg_heart_rate': s.avgHeartRate,
-        'steps': s.steps,
-        'intensity': s.intensity,
-        'source': s.source,
-        'notes': s.notes,
-        'completed_at': s.completedAt.toIso8601String(),
-        'synced': s.synced ? 1 : 0,
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await d.transaction((txn) async {
+      await txn.insert(
+        'cardio_sessions',
+        {
+          'local_id': s.localId,
+          'remote_id': s.remoteId,
+          'activity_type': s.activityType,
+          'title': s.title,
+          'duration_minutes': s.durationMinutes,
+          'duration_seconds': s.recordedSeconds,
+          'distance_km': s.distanceKm,
+          'distance_source': s.distanceSource,
+          'route_points_json':
+              jsonEncode(s.routePoints.map((pt) => pt.toJson()).toList()),
+          'calories': s.calories,
+          'avg_heart_rate': s.avgHeartRate,
+          'steps': s.steps,
+          'intensity': s.intensity,
+          'source': s.source,
+          'notes': s.notes,
+          'completed_at': s.completedAt.toIso8601String(),
+          'started_at': s.startedAt?.toUtc().toIso8601String(),
+          'synced': s.synced ? 1 : 0,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      if (queueForSync) {
+        await txn.delete(
+          'sync_queue',
+          where: 'entity_type = ? AND local_id = ?',
+          whereArgs: ['cardio_session', s.localId],
+        );
+        await txn.insert('sync_queue', {
+          'entity_type': 'cardio_session',
+          'local_id': s.localId,
+          'payload_json': jsonEncode(s.toJson()),
+          'created_at': DateTime.now().toIso8601String(),
+        });
+      }
+    });
   }
 
   Future<void> deleteCardioSession(String localId) async {
@@ -970,6 +1023,26 @@ class LocalDb {
   }
 
   // ---- SYNC QUEUE ----
+  Future<int?> saveStreakCheckIn({
+    required String key,
+    required String dates,
+    required String day,
+    Map<String, dynamic>? payload,
+  }) async {
+    final d = await db;
+    return d.transaction((txn) async {
+      await txn.insert('kv_store', {'k': key, 'v': dates},
+          conflictAlgorithm: ConflictAlgorithm.replace);
+      if (payload == null) return null;
+      return txn.insert('sync_queue', {
+        'entity_type': 'streak_checkin',
+        'local_id': day,
+        'payload_json': jsonEncode(payload),
+        'created_at': DateTime.now().toIso8601String(),
+      });
+    });
+  }
+
   Future<void> enqueueSync(
       String entityType, String localId, Map<String, dynamic> payload) async {
     final d = await db;

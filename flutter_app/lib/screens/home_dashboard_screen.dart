@@ -7,11 +7,8 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
 import 'cardio_steps_screen.dart';
-import 'explore_extras_screens.dart';
 import 'fitness_hub_screens.dart';
-import 'library_screen.dart';
 import 'onboarding_screen.dart';
-import 'profile_settings_screen.dart';
 import 'workout_session_screen.dart';
 import 'workouts_history_details_screen.dart';
 
@@ -164,7 +161,9 @@ class HomeDashboardScreen extends StatelessWidget {
               Text('Start a workout', style: GrindText.pageTitle(sheet)),
               const SizedBox(height: 14),
               if (plan != null)
-                row(Icons.fitness_center_rounded, plan.name,
+                row(
+                    Icons.fitness_center_rounded,
+                    plan.name,
                     '${plan.exercises.length} exercises  |  your routine',
                     () => push(WorkoutSessionScreen(initialPlan: plan)),
                     accent: true),
@@ -249,7 +248,8 @@ class HomeDashboardScreen extends StatelessWidget {
 
             return ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 24 + MediaQuery.paddingOf(context).bottom),
+              padding: EdgeInsets.fromLTRB(gutter, 12, gutter,
+                  24 + MediaQuery.paddingOf(context).bottom),
               children: [
                 if (isTablet)
                   Row(
@@ -346,13 +346,11 @@ class HomeDashboardScreen extends StatelessWidget {
                   onActionTap: onOpenAnalytics,
                 ),
                 const SizedBox(height: 8),
-                _buildBentoMetricsGrid(context, state, isImperial,
-                    isTablet: isTablet),
+                _buildBentoMetricsGrid(context, state, isImperial),
                 const SizedBox(height: 22),
                 const GrindSectionHeader(title: 'Explore'),
                 const SizedBox(height: 10),
-                _buildQuickActionsRow(context, pushScreen, openCardio,
-                    isTablet: isTablet),
+                _buildQuickActionsRow(context, pushScreen),
                 if (!isTablet) ...[
                   const SizedBox(height: 22),
                   GrindSectionHeader(
@@ -377,8 +375,7 @@ class HomeDashboardScreen extends StatelessWidget {
                   GrindEmptyState(
                     icon: Icons.fitness_center_rounded,
                     title: 'No workouts logged yet',
-                    subtitle:
-                        'Start a live session or quick-log your sets.',
+                    subtitle: 'Start a live session or quick-log your sets.',
                     actionLabel: 'Start Workout',
                     onAction: () => onNavigateTab(2),
                   )
@@ -593,8 +590,15 @@ class HomeDashboardScreen extends StatelessWidget {
                                 size: 16, color: Colors.white)
                             : local.weekday == index + 1
                                 ? Text(
-                                    const ['M', 'T', 'W', 'T', 'F', 'S', 'S']
-                                        [index],
+                                    const [
+                                      'M',
+                                      'T',
+                                      'W',
+                                      'T',
+                                      'F',
+                                      'S',
+                                      'S'
+                                    ][index],
                                     style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w800,
@@ -655,7 +659,8 @@ class HomeDashboardScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.baseline,
                     textBaseline: TextBaseline.alphabetic,
                     children: [
-                      Text(shown.roundToDouble() == shown
+                      Text(
+                          shown.roundToDouble() == shown
                               ? '${shown.round()}'
                               : shown.toStringAsFixed(1),
                           style: GrindText.metric(context, size: 20)),
@@ -761,44 +766,28 @@ class HomeDashboardScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'CARDIO & STEPS',
-                        style: GrindText.eyebrow(GrindColors.mutedOf(context)),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: GrindStatusBadge(
-                        label: sensorLabel,
-                        icon: sensorStatus == StepSensorStatus.active
-                            ? Icons.sensors_rounded
-                            : Icons.sensors_off_rounded,
-                        color: sensorColor,
-                        compact: true,
-                      ),
-                    ),
-                  ],
-                ),
+                Text('Cardio & steps', style: GrindText.sectionTitle(context)),
                 const SizedBox(height: 6),
                 Text(
-                  'Goal: ${_formatInt(state.dailyStepGoal)} steps • ${state.cardioSessions.length} cardio logs',
+                  'Goal: ${_formatInt(state.dailyStepGoal)} steps today',
                   style: const TextStyle(
                       fontSize: 13.5, fontWeight: FontWeight.w800),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 3),
                 Text(
                   today.measuredSteps > 0
                       ? 'Est. ${dist.toStringAsFixed(2)} $distUnit • Est. ${state.estimateCaloriesForSteps(today.measuredSteps)} kcal'
-                      : 'Tap to track live steps, distance & cardio sessions',
+                      : 'Record a walk, run, or ride',
                   style: GrindText.caption(context),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 8),
+                GrindStatusBadge(
+                  label: sensorLabel,
+                  icon: sensorStatus == StepSensorStatus.active
+                      ? Icons.sensors_rounded
+                      : Icons.sensors_off_rounded,
+                  color: sensorColor,
+                  compact: true,
                 ),
               ],
             ),
@@ -874,31 +863,25 @@ class HomeDashboardScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Expanded(
-                child: Text(
-                  "TODAY'S FOCUS",
-                  style: GrindText.eyebrow(GrindColors.mutedOf(context)),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: GrindStatusBadge(
-                  onTap: onOpenStreak,
-                  semanticsLabel: checkedToday
-                      ? 'Streak checked in, ${state.currentStreakDays} days. Open streak logs'
-                      : 'Check in streak, ${state.currentStreakDays} days. Open streak logs',
-                  label: checkedToday
-                      ? '${state.currentStreakDays}d Checked In'
-                      : 'Check In (${state.currentStreakDays}d)',
-                  icon: Icons.local_fire_department_rounded,
-                  color: checkedToday
-                      ? GrindColors.emeraldTextOf(context)
-                      : GrindColors.amberTextOf(context),
-                  compact: true,
-                ),
+              Text('Training focus', style: GrindText.sectionTitle(context)),
+              GrindStatusBadge(
+                onTap: onOpenStreak,
+                semanticsLabel: checkedToday
+                    ? 'Streak checked in, ${state.currentStreakDays} days. Open streak logs'
+                    : 'Check in streak, ${state.currentStreakDays} days. Open streak logs',
+                label: checkedToday
+                    ? '${state.currentStreakDays}d Checked In'
+                    : 'Check In (${state.currentStreakDays}d)',
+                icon: Icons.local_fire_department_rounded,
+                color: checkedToday
+                    ? GrindColors.emeraldTextOf(context)
+                    : GrindColors.amberTextOf(context),
+                compact: true,
               ),
             ],
           ),
@@ -946,33 +929,23 @@ class HomeDashboardScreen extends StatelessWidget {
   Widget _buildBentoMetricsGrid(
     BuildContext context,
     AppState state,
-    bool isImperial, {
-    required bool isTablet,
-  }) {
-    String compact(double value) => value >= 10000
-        ? '${(value / 1000).toStringAsFixed(value >= 100000 ? 0 : 1)}k'
-        : _formatInt(value.round());
-    final nutrition = state.todayNutritionTotals;
-    final targets = state.nutritionTargets;
-    final water = state.todayHydration;
+    bool isImperial,
+  ) {
+    final now = DateTime.now();
+    final monday = DateTime(now.year, now.month, now.day - now.weekday + 1);
+    final thisWeek = state.workouts
+        .where((workout) => !workout.completedAt.isBefore(monday));
     final volume =
-        state.totalVolumeAllTime * (isImperial ? 2.20462 : 1);
+        thisWeek.fold(0.0, (sum, workout) => sum + workout.totalVolume) *
+            (isImperial ? 2.20462 : 1);
     final stats = <_HomeStat>[
       (
         icon: Icons.fitness_center_rounded,
         accent: GrindColors.red,
         label: 'Workouts',
-        value: _formatInt(state.totalWorkouts),
-        unit: '',
+        value: _formatInt(thisWeek.length),
+        unit: 'this week',
         onTap: onOpenAnalytics,
-      ),
-      (
-        icon: Icons.today_outlined,
-        accent: GrindColors.blue,
-        label: 'Today',
-        value: _formatInt(state.todayWorkouts),
-        unit: state.todayWorkouts == 1 ? 'session' : 'sessions',
-        onTap: () => onNavigateTab(2),
       ),
       (
         icon: Icons.local_fire_department_outlined,
@@ -985,41 +958,9 @@ class HomeDashboardScreen extends StatelessWidget {
       (
         icon: Icons.stacked_bar_chart_rounded,
         accent: GrindColors.emerald,
-        label: 'Tonnage',
-        value: compact(volume),
-        unit: isImperial ? 'lb' : 'kg',
-        onTap: onOpenAnalytics,
-      ),
-      (
-        icon: Icons.bolt_outlined,
-        accent: GrindColors.amber,
-        label: 'Calories',
-        value: _formatInt((nutrition['calories'] ?? 0).round()),
-        unit: '/ ${_formatInt(targets.calories.round())}',
-        onTap: () => onNavigateTab(3),
-      ),
-      (
-        icon: Icons.egg_outlined,
-        accent: GrindColors.violet,
-        label: 'Protein',
-        value: '${(nutrition['protein'] ?? 0).round()}',
-        unit: '/ ${targets.protein.round()} g',
-        onTap: () => onNavigateTab(3),
-      ),
-      (
-        icon: Icons.water_drop_outlined,
-        accent: GrindColors.cyan,
-        label: 'Water',
-        value: (water.amountMl / 1000).toStringAsFixed(1),
-        unit: '/ ${(water.targetMl / 1000).toStringAsFixed(1)} L',
-        onTap: () => onNavigateTab(3),
-      ),
-      (
-        icon: Icons.emoji_events_outlined,
-        accent: GrindColors.amber,
-        label: 'Records',
-        value: _formatInt(state.personalRecords.length),
-        unit: 'PRs',
+        label: 'Volume',
+        value: _formatInt(volume.round()),
+        unit: isImperial ? 'lb this week' : 'kg this week',
         onTap: onOpenAnalytics,
       ),
     ];
@@ -1027,13 +968,8 @@ class HomeDashboardScreen extends StatelessWidget {
     return GrindSurfaceCard(
       padding: const EdgeInsets.all(6),
       child: LayoutBuilder(builder: (context, constraints) {
-        // 4 across on phones, 8 across on tablets; 2 across for huge text.
         final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
-        final columns = constraints.maxWidth >= 640
-            ? 8
-            : textScale > 1.35 || constraints.maxWidth < 300
-                ? 2
-                : 4;
+        final columns = constraints.maxWidth / textScale < 230 ? 1 : 3;
         final width = constraints.maxWidth / columns;
         return Wrap(
           children: [
@@ -1051,15 +987,8 @@ class HomeDashboardScreen extends StatelessWidget {
   Widget _buildQuickActionsRow(
     BuildContext context,
     void Function(Widget screen) pushScreen,
-    VoidCallback openCardio, {
-    required bool isTablet,
-  }) {
+  ) {
     final actions = <({String label, IconData icon, VoidCallback onTap})>[
-      (
-        label: 'Cardio',
-        icon: Icons.directions_run_rounded,
-        onTap: openCardio,
-      ),
       (
         label: 'Library',
         icon: Icons.menu_book_outlined,
@@ -1075,68 +1004,11 @@ class HomeDashboardScreen extends StatelessWidget {
         icon: Icons.history_rounded,
         onTap: () => pushScreen(const WorkoutsHistoryScreen()),
       ),
-      (
-        label: 'Report',
-        icon: Icons.assessment_outlined,
-        onTap: () => pushScreen(const ProgressReportScreen()),
-      ),
-      (
-        label: 'Awards',
-        icon: Icons.military_tech_outlined,
-        onTap: () => pushScreen(const AchievementsScreen()),
-      ),
-      (
-        label: 'Streaks',
-        icon: Icons.local_fire_department_outlined,
-        onTap: () => pushScreen(const StreakHistoryScreen()),
-      ),
-      (
-        label: 'Legends',
-        icon: Icons.emoji_events_outlined,
-        onTap: () => pushScreen(const LegendsScreen()),
-      ),
-      (
-        label: 'Analytics',
-        icon: Icons.insights_outlined,
-        onTap: onOpenAnalytics,
-      ),
-      (
-        label: 'Search',
-        icon: Icons.search_rounded,
-        onTap: () => pushScreen(
-              GlobalSearchScreen(
-                onNavigateTab: onNavigateTab,
-                onSelectExercise: (ex) =>
-                    pushScreen(ExerciseDetailScreen(exercise: ex)),
-                onSelectWorkout: (w) =>
-                    pushScreen(WorkoutDetailsScreen(workoutLocalId: w.localId)),
-                onOpenPlans: onOpenPlans,
-                onOpenLegends: () => pushScreen(const LegendsScreen()),
-              ),
-            ),
-      ),
-      (
-        label: 'Settings',
-        icon: Icons.settings_outlined,
-        onTap: () => pushScreen(
-              AppSettingsScreen(
-                  onOpenOnboarding: () => pushScreen(const OnboardingScreen())),
-            ),
-      ),
-      (
-        label: 'Support',
-        icon: Icons.help_outline_rounded,
-        onTap: () => pushScreen(const ContactSupportScreen()),
-      ),
     ];
 
     return LayoutBuilder(builder: (context, constraints) {
       final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
-      final columns = constraints.maxWidth >= 640
-          ? 6
-          : textScale > 1.35
-              ? 3
-              : 4;
+      final columns = constraints.maxWidth / textScale < 230 ? 2 : 3;
       const gap = 8.0;
       final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
       return Wrap(
@@ -1162,8 +1034,7 @@ class HomeDashboardScreen extends StatelessWidget {
                         child: Column(
                           children: [
                             Icon(action.icon,
-                                size: 22,
-                                color: GrindColors.textOf(context)),
+                                size: 22, color: GrindColors.textOf(context)),
                             const SizedBox(height: 7),
                             Text(
                               action.label,
