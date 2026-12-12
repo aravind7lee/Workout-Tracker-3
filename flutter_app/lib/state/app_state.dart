@@ -120,6 +120,7 @@ class AppState extends ChangeNotifier {
   int _cardioSteps = 0;
   String? _cardioRecordingId;
   Future<void> _dailyStepWrites = Future<void>.value();
+  Future<void> _cardioDraftWrites = Future<void>.value();
 
   bool get cardioBusy => _cardioBusy;
   int get cardioSteps => _cardioSteps;
@@ -2296,22 +2297,25 @@ class AppState extends ChangeNotifier {
     });
   }
 
-  Future<void> _persistActiveCardioSession() async {
-    if (!_cardioHasActiveSession) {
-      await _db.setKV('active_cardio_timer', '');
-      return;
-    }
-    final payload = {
-      'activityType': _cardioActivityType,
-      'intensity': _cardioIntensity,
-      'trackGps': _cardioTrackGps,
-      'recordingId': _cardioRecordingId,
-      'steps': _cardioSteps,
-      'accumulatedMs': _recordedCardioMs,
-      'distanceMeters': _gps.totalDistanceMeters,
-      'routePoints': _gps.routePoints.map((p) => p.toJson()).toList(),
-    };
-    await _db.setKV('active_cardio_timer', jsonEncode(payload));
+  Future<void> _persistActiveCardioSession() {
+    final snapshot = _cardioHasActiveSession
+        ? jsonEncode({
+            'activityType': _cardioActivityType,
+            'intensity': _cardioIntensity,
+            'trackGps': _cardioTrackGps,
+            'recordingId': _cardioRecordingId,
+            'steps': _cardioSteps,
+            'accumulatedMs': _recordedCardioMs,
+            'distanceMeters': _gps.totalDistanceMeters,
+            'routePoints': _gps.routePoints.map((p) => p.toJson()).toList(),
+          })
+        : '';
+    final write = _cardioDraftWrites
+        .then((_) => _db.setKV('active_cardio_timer', snapshot));
+    _cardioDraftWrites = write.catchError((Object error) {
+      debugPrint('Unable to save cardio draft: $error');
+    });
+    return write;
   }
 
   Future<void> _restoreActiveCardioSession() async {
@@ -2319,13 +2323,26 @@ class AppState extends ChangeNotifier {
     if (raw == null || raw.trim().isEmpty) return;
     try {
       final map = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      final recordingId = map['recordingId'] as String?;
+      if (recordingId != null) {
+        try {
+          if (await _db.hasSavedCardioSession(recordingId)) {
+            await _db.setKV('active_cardio_timer', '');
+            return;
+          }
+        } catch (error) {
+          debugPrint(
+              'Unable to check whether a cardio draft was saved: $error');
+          return;
+        }
+      }
       _cardioActivityType = (map['activityType'] ?? 'Running').toString();
       _cardioIntensity = (map['intensity'] ?? 'Moderate').toString();
       _cardioTrackGps = map['trackGps'] == true;
       _cardioAccumulatedMs = (map['accumulatedMs'] as num?)?.toInt() ?? 0;
       _cardioSteps = (map['steps'] as num?)?.toInt() ?? 0;
-      _cardioRecordingId = map['recordingId'] as String? ??
-          'cardio-${DateTime.now().microsecondsSinceEpoch}';
+      _cardioRecordingId =
+          recordingId ?? 'cardio-${DateTime.now().microsecondsSinceEpoch}';
       // A new process cannot know when the previous sensor stream ended.
       _cardioHasActiveSession = true;
       final distMeters = (map['distanceMeters'] as num?)?.toDouble() ?? 0.0;

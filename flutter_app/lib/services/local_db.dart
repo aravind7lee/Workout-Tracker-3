@@ -813,6 +813,18 @@ class LocalDb {
     }).toList();
   }
 
+  Future<bool> hasSavedCardioSession(String localId) async {
+    final d = await db;
+    final rows = await d.query(
+      'cardio_sessions',
+      columns: ['local_id'],
+      where: 'local_id = ?',
+      whereArgs: [localId],
+      limit: 1,
+    );
+    return rows.isNotEmpty;
+  }
+
   Future<void> upsertCardioSession(CardioSessionRecord s) async {
     final d = await db;
     await d.insert(
