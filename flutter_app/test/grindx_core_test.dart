@@ -16,6 +16,7 @@ import 'package:grindx_app/screens/plans_splits_screen.dart';
 import 'package:grindx_app/screens/pr_celebration_screen.dart';
 import 'package:grindx_app/screens/privacy_legal_screen.dart';
 import 'package:grindx_app/screens/profile_settings_screen.dart';
+import 'package:grindx_app/screens/progress_tools_screens.dart';
 import 'package:grindx_app/screens/workouts_history_details_screen.dart';
 import 'package:grindx_app/screens/workout_session_screen.dart';
 import 'package:grindx_app/services/fcm_service.dart';
@@ -32,6 +33,34 @@ void main() {
     expect(GrindBarbell.platesPerSide(62.5), [20.0, 1.25]);
     expect(GrindBarbell.platesPerSide(225, isImperial: true), [45.0, 45.0]);
     expect(GrindBarbell.platesPerSide(135, isImperial: true), [45.0]);
+  });
+
+  test('Epley 1RM estimate', () {
+    expect(estimateOneRepMax(100, 1), 100);
+    expect(estimateOneRepMax(80, 10), closeTo(106.67, 0.01));
+  });
+
+  testWidgets('1RM calculator and records screens render', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final state = AppState();
+    addTearDown(state.dispose);
+    for (final screen in [const OneRepMaxScreen(), const RecordsScreen()]) {
+      await tester.pumpWidget(ChangeNotifierProvider<AppState>.value(
+        value: state,
+        child: MaterialApp(theme: AppTheme.darkTheme, home: screen),
+      ));
+      await tester.pump();
+    }
+    expect(find.text('No records yet'), findsOneWidget);
+    await tester.pumpWidget(ChangeNotifierProvider<AppState>.value(
+      value: state,
+      child: MaterialApp(
+          theme: AppTheme.lightTheme, home: const OneRepMaxScreen()),
+    ));
+    expect(find.text('ESTIMATED 1RM'), findsOneWidget);
+    expect(find.text('101'), findsNothing);
+    expect(find.text('101.3'), findsOneWidget);
   });
 
   for (final dark in [false, true]) {

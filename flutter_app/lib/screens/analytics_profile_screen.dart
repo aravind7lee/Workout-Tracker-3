@@ -14,6 +14,7 @@ import 'my_profile_screen.dart';
 import 'onboarding_screen.dart';
 import 'plans_splits_screen.dart';
 import 'profile_settings_screen.dart';
+import 'progress_tools_screens.dart';
 import 'workouts_history_details_screen.dart';
 
 class AnalyticsProfileScreen extends StatefulWidget {
@@ -781,6 +782,20 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
         icon: Icons.assessment_rounded,
         color: GrindColors.blue,
         onTap: () => push(const ProgressReportScreen()),
+      ),
+      (
+        title: 'Records',
+        subtitle: '${state.personalRecords.length} personal records',
+        icon: Icons.emoji_events_rounded,
+        color: GrindColors.red,
+        onTap: () => push(const RecordsScreen()),
+      ),
+      (
+        title: '1RM calculator',
+        subtitle: 'Estimate your max and training percentages',
+        icon: Icons.calculate_rounded,
+        color: GrindColors.blue,
+        onTap: () => push(const OneRepMaxScreen()),
       ),
       (
         title: 'Workout History & Timeline',
