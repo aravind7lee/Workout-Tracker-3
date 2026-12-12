@@ -575,11 +575,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   children: [
                     Center(
                       child: Container(
-                        width: 40,
-                        height: 4,
+                        width: 42,
+                        height: 4.5,
                         decoration: BoxDecoration(
-                          color: Colors.grey.withValues(alpha: 0.4),
-                          borderRadius: BorderRadius.circular(99),
+                          color: Theme.of(ctx).brightness == Brightness.dark
+                              ? GrindColors.darkBorderBright
+                              : GrindColors.lightBorder,
+                          borderRadius: BorderRadius.circular(999),
                         ),
                       ),
                     ),
@@ -821,8 +823,25 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             30,
           ),
           children: [
-          Card(
-            margin: EdgeInsets.zero,
+          Container(
+            decoration: BoxDecoration(
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? GrindColors.darkCard
+                  : GrindColors.lightCard,
+              gradient: Theme.of(context).brightness == Brightness.dark
+                  ? const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFF1F080E), GrindColors.darkCard],
+                    )
+                  : null,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? GrindColors.red.withValues(alpha: 0.42)
+                    : GrindColors.lightBorder,
+              ),
+            ),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -1037,7 +1056,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
             Expanded(
               child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 220),
+                duration: GrindLayout.motionDuration(
+                  context,
+                  const Duration(milliseconds: 220),
+                ),
                 child: KeyedSubtree(
                   key: ValueKey(_step),
                   child: switch (_step) {

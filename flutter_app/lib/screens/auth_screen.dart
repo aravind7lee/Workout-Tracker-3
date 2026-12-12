@@ -132,21 +132,42 @@ class _AuthScreenState extends State<AuthScreen> {
     final surfaceColor = isDark ? GrindColors.darkSurface : GrindColors.lightBg;
 
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _buildHeader(isDark, textColor, mutedColor, borderColor, appState.isOnline),
-                  const SizedBox(height: 22),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
+      backgroundColor: isDark ? GrindColors.darkBg : GrindColors.lightBg,
+      body: Container(
+        decoration: isDark
+            ? const BoxDecoration(
+                gradient: RadialGradient(
+                  center: Alignment(0, -0.7),
+                  radius: 1.15,
+                  colors: [
+                    Color(0xFF1A060B),
+                    GrindColors.darkBg,
+                  ],
+                ),
+              )
+            : null,
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildHeader(isDark, textColor, mutedColor, borderColor, appState.isOnline),
+                    const SizedBox(height: 22),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: isDark ? GrindColors.darkBorderBright : borderColor,
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           _buildModeToggle(surfaceColor, borderColor, mutedColor),
@@ -284,15 +305,19 @@ class _AuthScreenState extends State<AuthScreen> {
                   Row(
                     children: [
                       Expanded(child: Divider(color: borderColor)),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Text(
-                          'OR TRAIN OFFLINE',
-                          style: TextStyle(
-                            color: mutedColor,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.1,
+                      Flexible(
+                        flex: 3,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Text(
+                            'OR TRAIN OFFLINE',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: mutedColor,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.1,
+                            ),
                           ),
                         ),
                       ),
@@ -305,6 +330,7 @@ class _AuthScreenState extends State<AuthScreen> {
               ),
             ),
           ),
+        ),
         ),
       ),
     );
@@ -324,7 +350,7 @@ class _AuthScreenState extends State<AuthScreen> {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: isDark
-              ? const [GrindColors.darkHeroCrimson, GrindColors.darkHeroSlate]
+              ? const [Color(0xFF21060B), GrindColors.darkCard]
               : [
                   GrindColors.red.withValues(alpha: 0.08),
                   GrindColors.lightCard,
@@ -332,12 +358,12 @@ class _AuthScreenState extends State<AuthScreen> {
         ),
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: GrindColors.red.withValues(alpha: isDark ? 0.35 : 0.25),
+          color: GrindColors.red.withValues(alpha: isDark ? 0.42 : 0.25),
         ),
         boxShadow: [
           BoxShadow(
-            color: GrindColors.red.withValues(alpha: isDark ? 0.14 : 0.06),
-            blurRadius: 28,
+            color: GrindColors.red.withValues(alpha: isDark ? 0.20 : 0.06),
+            blurRadius: 32,
             offset: const Offset(0, 10),
           ),
         ],
@@ -388,18 +414,18 @@ class _AuthScreenState extends State<AuthScreen> {
                   color: GrindColors.amber.withValues(alpha: 0.45),
                 ),
               ),
-              child: const Row(
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(Icons.wifi_off_rounded,
-                      size: 14, color: GrindColors.amber),
-                  SizedBox(width: 6),
+                      size: 14, color: GrindColors.amberTextOf(context)),
+                  const SizedBox(width: 6),
                   Flexible(
                     child: Text(
                       'No Signal Detected — Offline Gym Mode Ready',
-                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
                       style: TextStyle(
-                        color: GrindColors.amber,
+                        color: GrindColors.amberTextOf(context),
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
                       ),
@@ -467,10 +493,17 @@ class _AuthScreenState extends State<AuthScreen> {
     return Container(
       decoration: BoxDecoration(
         color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
+        gradient: isDark
+            ? const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF17130A), GrindColors.darkCard],
+              )
+            : null,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: GrindColors.amber.withValues(alpha: isDark ? 0.45 : 0.6),
-          width: 1.3,
+          color: GrindColors.amber.withValues(alpha: isDark ? 0.42 : 0.6),
+          width: 1.2,
         ),
       ),
       padding: const EdgeInsets.all(18),
@@ -626,22 +659,41 @@ class _ModeTabButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(vertical: 11),
-        decoration: BoxDecoration(
-          color: selected ? GrindColors.red : Colors.transparent,
+    final duration = GrindLayout.motionDuration(
+      context,
+      const Duration(milliseconds: 180),
+    );
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
           borderRadius: BorderRadius.circular(9),
-        ),
-        child: Text(
-          label,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: selected ? Colors.white : mutedColor,
-            fontSize: 14,
-            fontWeight: FontWeight.w800,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: AnimatedContainer(
+              duration: duration,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(vertical: 11),
+              decoration: BoxDecoration(
+                color: selected ? GrindColors.red : Colors.transparent,
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: ExcludeSemantics(
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: selected ? Colors.white : mutedColor,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ),

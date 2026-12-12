@@ -143,11 +143,13 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
               children: [
                 Center(
                   child: Container(
-                    width: 40,
-                    height: 4,
+                    width: 42,
+                    height: 4.5,
                     decoration: BoxDecoration(
-                      color: Colors.grey.withValues(alpha: 0.4),
-                      borderRadius: BorderRadius.circular(99),
+                      color: Theme.of(ctx).brightness == Brightness.dark
+                          ? GrindColors.darkBorderBright
+                          : GrindColors.lightBorder,
+                      borderRadius: BorderRadius.circular(999),
                     ),
                   ),
                 ),
@@ -310,11 +312,13 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                     children: [
                       Center(
                         child: Container(
-                          width: 40,
-                          height: 4,
+                          width: 42,
+                          height: 4.5,
                           decoration: BoxDecoration(
-                            color: Colors.grey.withValues(alpha: 0.4),
-                            borderRadius: BorderRadius.circular(99),
+                            color: Theme.of(ctx).brightness == Brightness.dark
+                                ? GrindColors.darkBorderBright
+                                : GrindColors.lightBorder,
+                            borderRadius: BorderRadius.circular(999),
                           ),
                         ),
                       ),
@@ -695,8 +699,23 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
             const SizedBox(height: 14),
 
             // PROFILE PICTURE CARD (Cloudinary + WhatsApp Cropper)
-            Card(
-              margin: EdgeInsets.zero,
+            Container(
+              decoration: BoxDecoration(
+                color: GrindColors.cardOf(context),
+                gradient: Theme.of(context).brightness == Brightness.dark
+                    ? const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFF1A0A10), GrindColors.darkCard],
+                      )
+                    : null,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? GrindColors.red.withValues(alpha: 0.36)
+                      : GrindColors.lightBorder,
+                ),
+              ),
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
@@ -796,7 +815,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                                     color: GrindColors.red,
                                     shape: BoxShape.circle,
                                     border: Border.all(
-                                      color: Theme.of(context).cardTheme.color ?? Colors.black,
+                                      color: GrindColors.cardOf(context),
                                       width: 2.5,
                                     ),
                                   ),
@@ -1486,7 +1505,7 @@ class _ProfilePhotoCropperScreenState extends State<ProfilePhotoCropperScreen> {
                 const SizedBox(height: 8),
                 Text(
                   'Pinch or drag to fit inside the circle',
-                  style: TextStyle(color: Colors.grey.shade400, fontSize: 12.5),
+                  style: TextStyle(color: GrindColors.darkMuted, fontSize: 12.5),
                 ),
                 Expanded(
                   child: Center(

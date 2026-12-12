@@ -178,29 +178,29 @@ class _MyPlansTabState extends State<_MyPlansTab> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'SAVED ROUTINES',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.7,
-                      ),
+          child: LayoutBuilder(
+            builder: (ctx, constraints) {
+              final textScale = MediaQuery.textScalerOf(ctx).scale(14) / 14;
+              final stackHeader = constraints.maxWidth < 340 && textScale > 1.25;
+              final headerCopy = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'SAVED ROUTINES',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.7,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Works 100% offline • Edit, duplicate, or start',
-                      style: TextStyle(fontSize: 12, color: muted),
-                    ),
-                  ],
-                ),
-              ),
-              FilledButton.icon(
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Works 100% offline • Edit, duplicate, or start',
+                    style: TextStyle(fontSize: 12, color: muted),
+                  ),
+                ],
+              );
+              final createBtn = FilledButton.icon(
                 onPressed: () => _openCreateOrEditPlanSheet(context),
                 icon: const Icon(Icons.add_rounded, size: 18),
                 label: const Text('Create Plan'),
@@ -211,15 +211,32 @@ class _MyPlansTabState extends State<_MyPlansTab> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-              ),
-            ],
+              );
+              if (stackHeader) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    headerCopy,
+                    const SizedBox(height: 10),
+                    createBtn,
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: headerCopy),
+                  const SizedBox(width: 8),
+                  createBtn,
+                ],
+              );
+            },
           ),
         ),
         Expanded(
           child: state.plans.isEmpty
               ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(28),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(24),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -231,6 +248,7 @@ class _MyPlansTabState extends State<_MyPlansTab> {
                         const SizedBox(height: 12),
                         const Text(
                           'No workout plans yet',
+                          textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.w800,
@@ -311,8 +329,22 @@ class _PlanCard extends StatelessWidget {
     final border = isDark ? GrindColors.darkBorder : GrindColors.lightBorder;
     final previewBg = isDark ? GrindColors.darkSurface : GrindColors.lightBg;
 
-    return Card(
+    return Container(
       margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
+        gradient: isDark
+            ? const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [GrindColors.darkCardElevated, GrindColors.darkCard],
+              )
+            : null,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: isDark ? GrindColors.darkBorderBright : border,
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
@@ -725,8 +757,8 @@ class _CreatePlanSheetState extends State<_CreatePlanSheet> {
                           style: FilledButton.styleFrom(
                             backgroundColor:
                                 GrindColors.red.withValues(alpha: 0.16),
-                            foregroundColor: GrindColors.red,
-                            visualDensity: VisualDensity.compact,
+                            foregroundColor: GrindColors.redTextOf(context),
+                            minimumSize: const Size(120, 48),
                           ),
                         ),
                       ],
@@ -851,13 +883,13 @@ class _DraftExerciseEditorTile extends StatelessWidget {
                 ),
               ),
               IconButton(
+                tooltip: 'Remove exercise',
                 onPressed: onRemove,
                 icon: Icon(
                   Icons.close_rounded,
                   size: 18,
                   color: mutedColor,
                 ),
-                visualDensity: VisualDensity.compact,
               ),
             ],
           ),
@@ -1015,32 +1047,35 @@ class _MultiExercisePickerSheetState extends State<_MultiExercisePickerSheet> {
                   ),
                 ),
               ),
-              SizedBox(
-                height: 36,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  itemCount: _muscles.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 8),
-                  itemBuilder: (_, idx) {
-                    final m = _muscles[idx];
-                    final active = m == _muscle;
-                    return ChoiceChip(
-                      label: Text(
-                        m,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-                          color: active ? Colors.white : null,
-                        ),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    for (var idx = 0; idx < _muscles.length; idx++) ...[
+                      Builder(
+                        builder: (_) {
+                          final m = _muscles[idx];
+                          final active = m == _muscle;
+                          return ChoiceChip(
+                            label: Text(
+                              m,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                                color: active ? Colors.white : null,
+                              ),
+                            ),
+                            selected: active,
+                            selectedColor: GrindColors.red,
+                            showCheckmark: false,
+                            onSelected: (_) => setState(() => _muscle = m),
+                          );
+                        },
                       ),
-                      selected: active,
-                      selectedColor: GrindColors.red,
-                      showCheckmark: false,
-                      visualDensity: VisualDensity.compact,
-                      onSelected: (_) => setState(() => _muscle = m),
-                    );
-                  },
+                      if (idx < _muscles.length - 1) const SizedBox(width: 8),
+                    ],
+                  ],
                 ),
               ),
               const SizedBox(height: 8),
@@ -1224,42 +1259,45 @@ class _ProSplitsTabState extends State<_ProSplitsTab> {
     return Column(
       children: [
         const SizedBox(height: 12),
-        SizedBox(
-          height: 38,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: _filters.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 8),
-            itemBuilder: (_, idx) {
-              final f = _filters[idx];
-              final active = f == _selectedFilter;
-              final label = f == 'Favorites'
-                  ? 'Favorites (${state.favoriteSplitIds.length})'
-                  : f;
-              return ChoiceChip(
-                avatar: f == 'Favorites'
-                    ? Icon(
-                        active ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                        size: 16,
-                        color: active ? Colors.white : GrindColors.red,
-                      )
-                    : null,
-                label: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-                    color: active ? Colors.white : null,
-                  ),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              for (var idx = 0; idx < _filters.length; idx++) ...[
+                Builder(
+                  builder: (_) {
+                    final f = _filters[idx];
+                    final active = f == _selectedFilter;
+                    final label = f == 'Favorites'
+                        ? 'Favorites (${state.favoriteSplitIds.length})'
+                        : f;
+                    return ChoiceChip(
+                      avatar: f == 'Favorites'
+                          ? Icon(
+                              active ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                              size: 16,
+                              color: active ? Colors.white : GrindColors.red,
+                            )
+                          : null,
+                      label: Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                          color: active ? Colors.white : null,
+                        ),
+                      ),
+                      selected: active,
+                      selectedColor: GrindColors.red,
+                      showCheckmark: false,
+                      onSelected: (_) => setState(() => _selectedFilter = f),
+                    );
+                  },
                 ),
-                selected: active,
-                selectedColor: GrindColors.red,
-                showCheckmark: false,
-                visualDensity: VisualDensity.compact,
-                onSelected: (_) => setState(() => _selectedFilter = f),
-              );
-            },
+                if (idx < _filters.length - 1) const SizedBox(width: 8),
+              ],
+            ],
           ),
         ),
         const SizedBox(height: 8),
@@ -1374,8 +1412,22 @@ class _ProSplitCard extends StatelessWidget {
         ? Map<String, dynamic>.from(split['sampleWorkouts'] as Map)
         : <String, dynamic>{};
 
-    return Card(
+    return Container(
       margin: const EdgeInsets.only(bottom: 16),
+      decoration: BoxDecoration(
+        color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
+        gradient: isDark
+            ? const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF16131A), GrindColors.darkCard],
+              )
+            : null,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isDark ? GrindColors.darkBorderBright : border,
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -1408,7 +1460,6 @@ class _ProSplitCard extends StatelessWidget {
                   IconButton(
                     tooltip: isFavorite ? 'Remove favorite' : 'Favorite split',
                     onPressed: onToggleFavorite,
-                    visualDensity: VisualDensity.compact,
                     icon: Icon(
                       isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
                       color: isFavorite ? GrindColors.red : muted,
@@ -2008,7 +2059,7 @@ class _CustomSplitCard extends StatelessWidget {
                           style: FilledButton.styleFrom(
                             backgroundColor: GrindColors.red,
                             foregroundColor: Colors.white,
-                            visualDensity: VisualDensity.compact,
+                            minimumSize: const Size(96, 48),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(10),
                             ),
@@ -2454,8 +2505,8 @@ class _CustomSplitBuilderSheetState extends State<_CustomSplitBuilderSheet> {
                                   style: FilledButton.styleFrom(
                                     backgroundColor:
                                         GrindColors.red.withValues(alpha: 0.16),
-                                    foregroundColor: GrindColors.red,
-                                    visualDensity: VisualDensity.compact,
+                                    foregroundColor: GrindColors.redTextOf(context),
+                                    minimumSize: const Size(120, 48),
                                   ),
                                 ),
                               ],

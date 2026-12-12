@@ -646,6 +646,8 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                 padding: const EdgeInsets.only(bottom: 10),
                 child: GrindSurfaceCard(
                   onTap: () => _openRoom(state, room, isTablet: isTabletSplit),
+                  elevated: true,
+                  glowColor: selected ? GrindColors.red : null,
                   accentBorderColor:
                       selected ? GrindColors.red.withValues(alpha: 0.65) : null,
                   padding: const EdgeInsets.all(14),
@@ -958,6 +960,7 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
 
     return GrindSurfaceCard(
       margin: const EdgeInsets.only(bottom: 12),
+      elevated: true,
       padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1133,7 +1136,6 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                 const Spacer(),
                 IconButton(
                   tooltip: 'Delete post',
-                  visualDensity: VisualDensity.compact,
                   onPressed: () => _confirmDeletePost(state, post),
                   icon: Icon(
                     Icons.delete_outline_rounded,

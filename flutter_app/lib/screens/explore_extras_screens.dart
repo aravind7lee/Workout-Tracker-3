@@ -261,8 +261,26 @@ class _LegendsScreenState extends State<LegendsScreen> {
             ? parts.first[0].toUpperCase()
             : 'L');
 
-    return Card(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
       margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
+        gradient: isDark
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color.lerp(GrindColors.darkCardElevated, catColor, 0.12)!,
+                  GrindColors.darkCard,
+                ],
+              )
+            : null,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isDark ? catColor.withValues(alpha: 0.36) : GrindColors.lightBorder,
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(15),
         child: Column(
@@ -339,20 +357,31 @@ class _LegendsScreenState extends State<LegendsScreen> {
               decoration: BoxDecoration(
                 color: Theme.of(context).colorScheme.surface,
                 borderRadius: BorderRadius.circular(12),
-                border: Border(
-                  left: BorderSide(color: GrindColors.red, width: 3.5),
-                  top: BorderSide(color: _borderColor(context)),
-                  right: BorderSide(color: _borderColor(context)),
-                  bottom: BorderSide(color: _borderColor(context)),
-                ),
+                border: Border.all(color: _borderColor(context)),
               ),
-              child: Text(
-                '"${legend.quote}"',
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontStyle: FontStyle.italic,
-                  height: 1.35,
-                ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 3.5,
+                    height: 36,
+                    margin: const EdgeInsets.only(right: 10),
+                    decoration: BoxDecoration(
+                      color: GrindColors.red,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      '"${legend.quote}"',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontStyle: FontStyle.italic,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 12),
@@ -1342,11 +1371,13 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                         children: [
                           Center(
                             child: Container(
-                              width: 40,
-                              height: 4,
+                              width: 42,
+                              height: 4.5,
                               decoration: BoxDecoration(
-                                color: Colors.grey.withValues(alpha: 0.4),
-                                borderRadius: BorderRadius.circular(99),
+                                color: Theme.of(ctx).brightness == Brightness.dark
+                                    ? GrindColors.darkBorderBright
+                                    : GrindColors.lightBorder,
+                                borderRadius: BorderRadius.circular(999),
                               ),
                             ),
                           ),
@@ -1875,7 +1906,6 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                                     'S${entry.key + 1}: ${_formatNumber(s.weight)}kg × ${s.reps}',
                                     style: const TextStyle(fontSize: 11),
                                   ),
-                                  visualDensity: VisualDensity.compact,
                                 );
                               }).toList(),
                             ),
@@ -2320,8 +2350,25 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
         ? '${checkedAt.hour.toString().padLeft(2, '0')}:${checkedAt.minute.toString().padLeft(2, '0')}:${checkedAt.second.toString().padLeft(2, '0')}'
         : 'Pending';
 
-    return Card(
-      margin: EdgeInsets.zero,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
+        gradient: isDark
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color.lerp(GrindColors.darkCardElevated, statusColor, 0.12)!,
+                  GrindColors.darkCard,
+                ],
+              )
+            : null,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isDark ? statusColor.withValues(alpha: 0.38) : GrindColors.lightBorder,
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -2343,7 +2390,7 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
                 const SizedBox(width: 8),
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
+                    minimumSize: const Size(64, 48),
                     side: BorderSide(color: _borderColor(context)),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),

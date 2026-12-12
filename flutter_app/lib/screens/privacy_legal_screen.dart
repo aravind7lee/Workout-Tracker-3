@@ -464,7 +464,7 @@ class PrivacyLegalScreen extends StatelessWidget {
                   const _PolicyRow(
                     title: 'Motion & Location Permissions',
                     body:
-                        'Motion/pedometer access counts daily steps. Foreground location is requested only if you enable "Track GPS Route" during an active cardio timer and never collected in the background.',
+                        'Motion access counts steps during a recording you start. Outdoor GPS records your route during an active activity, including while the screen is locked where supported. Pausing or finishing stops location collection. The map loads tiles for the visible area from OpenStreetMap.',
                   ),
                   const _PolicyRow(
                     title: 'Push Notifications & Zero Ad Tracking',

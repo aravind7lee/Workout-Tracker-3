@@ -85,6 +85,7 @@ const cardioSessionSchema = new mongoose.Schema({
     min: 1,
     max: 1440
   },
+  durationSeconds: { type: Number, min: 1, max: 86400 },
   distanceKm: {
     type: Number,
     default: 0,
@@ -92,14 +93,15 @@ const cardioSessionSchema = new mongoose.Schema({
   },
   distanceSource: {
     type: String,
-    enum: ['none', 'gps_measured', 'manual'],
+    enum: ['none', 'gps_measured', 'manual', 'step_estimate'],
     default: 'none'
   },
   routePoints: [
     {
       _id: false,
       lat: { type: Number, required: true },
-      lng: { type: Number, required: true }
+      lng: { type: Number, required: true },
+      startsSegment: Boolean
     }
   ],
   calories: {

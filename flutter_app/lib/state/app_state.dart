@@ -106,14 +106,29 @@ class AppState extends ChangeNotifier {
   String? _communityError;
 
   // Persistent live cardio session state (survives tab switches, backgrounding & restarts)
-  String _cardioActivityType = 'Running';
+  String _cardioActivityType = 'Walking';
   String _cardioIntensity = 'Moderate';
   bool _cardioTrackGps = false;
   bool _cardioHasActiveSession = false;
   bool _cardioRunning = false;
-  int _cardioRunStartMs = 0;
+  final Stopwatch _cardioClock = Stopwatch();
   int _cardioAccumulatedMs = 0;
   Timer? _cardioTicker;
+  bool _cardioBusy = false;
+  int _cardioSteps = 0;
+  String? _cardioRecordingId;
+  Future<void> _dailyStepWrites = Future<void>.value();
+
+  bool get cardioBusy => _cardioBusy;
+  int get cardioSteps => _cardioSteps;
+  String? get cardioRecordingId => _cardioRecordingId;
+  bool get cardioUsesSteps => const {
+        'Walking',
+        'Running',
+        'Trail Run',
+        'Hiking',
+        'Jump Rope',
+      }.contains(_cardioActivityType);
   NotificationRouteTarget? _pendingNotificationRoute;
   int _registeredDevicesCount = 0;
   bool? _backendFcmConfigured;
@@ -197,13 +212,14 @@ class AppState extends ChangeNotifier {
   List<CardioRoutePoint> get gpsRoutePoints =>
       List.unmodifiable(_gps.routePoints);
 
-  int get cardioElapsedSeconds {
-    var totalMs = _cardioAccumulatedMs;
-    if (_cardioRunning && _cardioRunStartMs > 0) {
-      totalMs += DateTime.now().millisecondsSinceEpoch - _cardioRunStartMs;
-    }
-    return (totalMs / 1000).floor().clamp(0, 86400);
-  }
+  int get _recordedCardioMs =>
+      (_cardioAccumulatedMs + _cardioClock.elapsedMilliseconds)
+          .clamp(0, 86400000);
+
+  int get cardioElapsedSeconds => _recordedCardioMs ~/ 1000;
+
+  double get dailyStepProgress =>
+      (todayStepRecord.measuredSteps / _dailyStepGoal).clamp(0.0, 1.0);
 
   DailyStepRecord get todayStepRecord {
     final key = _dateKeyFor(DateTime.now());
@@ -213,8 +229,7 @@ class AppState extends ChangeNotifier {
     return DailyStepRecord(
       dateKey: key,
       goalSteps: _dailyStepGoal,
-      source:
-          _steps.status == StepSensorStatus.active ? 'device_sensor' : 'manual',
+      source: 'device_sensor',
       updatedAt: DateTime.now(),
     );
   }
@@ -230,11 +245,10 @@ class AppState extends ChangeNotifier {
   List<ExerciseReviewRecord> reviewsForExercise(String exerciseId) =>
       _reviewsByExercise[exerciseId] ?? const [];
 
-  List<ChatMessageRecord> messagesForRoom(String room) =>
-      (_chatByRoom[room] ?? const [])
-          .where((m) =>
-              m.senderId.isEmpty || !_blockedUserIds.contains(m.senderId))
-          .toList(growable: false);
+  List<ChatMessageRecord> messagesForRoom(String room) => (_chatByRoom[room] ??
+          const [])
+      .where((m) => m.senderId.isEmpty || !_blockedUserIds.contains(m.senderId))
+      .toList(growable: false);
   List<String> typingForRoom(String room) =>
       (_typingUsersByRoom[room] ?? const {}).toList();
 
@@ -277,7 +291,6 @@ class AppState extends ChangeNotifier {
     _wireFcmListeners();
     await _restoreActiveCardioSession();
     await _initConnectivity();
-    unawaited(_steps.initialize(requestIfNeeded: false));
     unawaited(_fcm.initialize());
 
     _initialized = true;
@@ -291,13 +304,9 @@ class AppState extends ChangeNotifier {
 
   Future<void> handleAppResumed() async {
     if (!_initialized) return;
-    await _steps.onAppResumed();
     if (_cardioRunning) {
       _ensureCardioTicker();
-      if (_cardioTrackGps && !_gps.isStreaming) {
-        unawaited(_gps.startTracking(resetExisting: false));
-      }
-      unawaited(_persistActiveCardioSession());
+      await _persistActiveCardioSession();
     }
     if (isCloudUser &&
         _isOnline &&
@@ -653,6 +662,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    if (_cardioRunning) await toggleCardioTimer();
     await _unregisterFcmTokenBeforeAuthClear();
     _socket.disconnect();
     _token = null;
@@ -759,6 +769,12 @@ class AppState extends ChangeNotifier {
         await _api.resetOnboarding();
       } catch (_) {}
     }
+  }
+
+  @visibleForTesting
+  void setSettingsForTest(UserSettingsRecord next) {
+    _settings = next;
+    notifyListeners();
   }
 
   Future<void> updateUserSettings(UserSettingsRecord next) async {
@@ -1914,8 +1930,26 @@ class AppState extends ChangeNotifier {
     _steps.onStatusChanged = () {
       notifyListeners();
     };
-    _steps.onTodayStepsChanged = (dateKey, measuredSteps, _) {
-      unawaited(_handleSensorStepsUpdate(dateKey, measuredSteps));
+    _steps.onSteps = (count, timestamp) {
+      if (!_cardioRunning) return;
+      _cardioSteps = (_cardioSteps + count).clamp(0, 250000);
+      final key = StepTrackerService.dateKeyFor(timestamp);
+      final existing = _dailySteps.firstWhere(
+        (record) => record.dateKey == key,
+        orElse: () => DailyStepRecord(dateKey: key, updatedAt: timestamp),
+      );
+      final measured = (existing.measuredSteps + count).clamp(0, 250000);
+      final total = measured + existing.manualSteps;
+      unawaited(_saveDailyStep(existing.copyWith(
+        measuredSteps: measured,
+        goalSteps: _dailyStepGoal,
+        distanceKm: estimateDistanceKmForSteps(total),
+        caloriesBurned: estimateCaloriesForSteps(total),
+        activeMinutes: (total / 105).round(),
+        source: existing.manualSteps > 0 ? 'hybrid' : 'device_sensor',
+        updatedAt: timestamp,
+        synced: false,
+      )));
     };
   }
 
@@ -2108,7 +2142,8 @@ class AppState extends ChangeNotifier {
   void _ensureCardioTicker() {
     _cardioTicker?.cancel();
     if (!_cardioRunning) return;
-    _cardioTicker = Timer.periodic(const Duration(seconds: 1), (_) {
+    _cardioTicker = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (timer.tick % 5 == 0) unawaited(_persistActiveCardioSession());
       notifyListeners();
     });
   }
@@ -2122,9 +2157,9 @@ class AppState extends ChangeNotifier {
       'activityType': _cardioActivityType,
       'intensity': _cardioIntensity,
       'trackGps': _cardioTrackGps,
-      'isRunning': _cardioRunning,
-      'runStartMs': _cardioRunStartMs,
-      'accumulatedMs': _cardioAccumulatedMs,
+      'recordingId': _cardioRecordingId,
+      'steps': _cardioSteps,
+      'accumulatedMs': _recordedCardioMs,
       'distanceMeters': _gps.totalDistanceMeters,
       'routePoints': _gps.routePoints.map((p) => p.toJson()).toList(),
     };
@@ -2140,8 +2175,11 @@ class AppState extends ChangeNotifier {
       _cardioIntensity = (map['intensity'] ?? 'Moderate').toString();
       _cardioTrackGps = map['trackGps'] == true;
       _cardioAccumulatedMs = (map['accumulatedMs'] as num?)?.toInt() ?? 0;
-      _cardioRunStartMs = (map['runStartMs'] as num?)?.toInt() ?? 0;
-      _cardioRunning = map['isRunning'] == true;
+      _cardioSteps = (map['steps'] as num?)?.toInt() ?? 0;
+      _cardioRecordingId = map['recordingId'] as String? ??
+          'cardio-${DateTime.now().microsecondsSinceEpoch}';
+      // A new process cannot know when the previous sensor stream ended.
+      _cardioHasActiveSession = true;
       final distMeters = (map['distanceMeters'] as num?)?.toDouble() ?? 0.0;
       final pts = (map['routePoints'] as List? ?? const [])
           .whereType<Map>()
@@ -2150,57 +2188,29 @@ class AppState extends ChangeNotifier {
       if (distMeters > 0 || pts.isNotEmpty) {
         _gps.restorePersistedRoute(distanceMeters: distMeters, points: pts);
       }
-      _cardioHasActiveSession = _cardioRunning ||
-          _cardioAccumulatedMs > 0 ||
-          _gps.totalDistanceMeters > 0;
-      if (_cardioRunning) {
-        _ensureCardioTicker();
-        if (_cardioTrackGps) {
-          unawaited(_gps.startTracking(resetExisting: false));
-        }
-      }
     } catch (_) {
+      _cardioHasActiveSession = false;
+      _cardioRecordingId = null;
       await _db.setKV('active_cardio_timer', '');
     }
   }
 
   void setCardioActivityAndIntensity(
       {String? activityType, String? intensity}) {
+    if (_cardioHasActiveSession || _cardioBusy) return;
     if (activityType != null && activityType.isNotEmpty) {
       _cardioActivityType = activityType;
     }
     if (intensity != null && intensity.isNotEmpty) {
       _cardioIntensity = intensity;
     }
-    if (_cardioHasActiveSession) {
-      unawaited(_persistActiveCardioSession());
-    }
     notifyListeners();
   }
 
-  Future<bool> setCardioTrackGps(bool enabled) async {
-    if (!enabled) {
-      _cardioTrackGps = false;
-      if (_gps.isStreaming) {
-        await _gps.pauseTracking();
-      }
-      await _persistActiveCardioSession();
-      notifyListeners();
-      return true;
-    }
-    final ok = await _gps.checkAvailabilityAndPermission(requestIfNeeded: true);
-    if (!ok) {
-      _cardioTrackGps = false;
-      notifyListeners();
-      return false;
-    }
-    _cardioTrackGps = true;
-    if (_cardioRunning) {
-      await _gps.startTracking(resetExisting: false);
-    }
-    await _persistActiveCardioSession();
+  void setCardioTrackGps(bool enabled) {
+    if (_cardioHasActiveSession || _cardioBusy) return;
+    _cardioTrackGps = enabled;
     notifyListeners();
-    return true;
   }
 
   Future<void> openGpsLocationSettings() async {
@@ -2211,43 +2221,56 @@ class AppState extends ChangeNotifier {
     await _gps.openAppPermissionSettings();
   }
 
-  Future<void> toggleCardioTimer() async {
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
-    if (_cardioRunning) {
-      if (_cardioRunStartMs > 0) {
-        _cardioAccumulatedMs += (nowMs - _cardioRunStartMs).clamp(0, 86400000);
-      }
-      _cardioRunStartMs = 0;
-      _cardioRunning = false;
-      _cardioTicker?.cancel();
-      await _gps.pauseTracking();
-      await _persistActiveCardioSession();
-      notifyListeners();
-      return;
-    }
-
-    _cardioHasActiveSession = true;
-    _cardioRunning = true;
-    _cardioRunStartMs = nowMs;
-    _ensureCardioTicker();
-    if (_cardioTrackGps) {
-      final ok = await _gps.startTracking(resetExisting: false);
-      if (!ok) {
-        _cardioTrackGps = false;
-      }
-    }
-    await _persistActiveCardioSession();
+  Future<bool> toggleCardioTimer() async {
+    if (_cardioBusy) return false;
+    _cardioBusy = true;
     notifyListeners();
+    try {
+      if (_cardioRunning) {
+        _cardioAccumulatedMs = _recordedCardioMs;
+        _cardioClock
+          ..stop()
+          ..reset();
+        _cardioRunning = false;
+        _cardioTicker?.cancel();
+        await Future.wait([_steps.stopRecording(), _gps.pauseTracking()]);
+        await _persistActiveCardioSession();
+        await _dailyStepWrites;
+        unawaited(refreshAndSyncAll());
+        return true;
+      }
+
+      final motionAllowed = cardioUsesSteps && await _steps.requestPermission();
+      if (cardioUsesSteps && !motionAllowed && !_cardioTrackGps) return false;
+      if (_cardioTrackGps && !await _gps.startTracking()) return false;
+
+      _cardioRecordingId ??= 'cardio-${DateTime.now().microsecondsSinceEpoch}';
+      _cardioHasActiveSession = true;
+      _cardioRunning = true;
+      _cardioClock.start();
+      if (motionAllowed) _steps.startRecording();
+      _ensureCardioTicker();
+      await _persistActiveCardioSession();
+      return true;
+    } finally {
+      _cardioBusy = false;
+      notifyListeners();
+    }
   }
 
   Future<void> resetCardioTimer() async {
     _cardioTicker?.cancel();
     _cardioRunning = false;
     _cardioHasActiveSession = false;
-    _cardioRunStartMs = 0;
+    _cardioClock
+      ..stop()
+      ..reset();
     _cardioAccumulatedMs = 0;
-    await _gps.stopAndReset();
-    await _db.setKV('active_cardio_timer', '');
+    _cardioSteps = 0;
+    _cardioRecordingId = null;
+    await Future.wait([_steps.stopRecording(), _gps.stopAndReset()]);
+    await _dailyStepWrites;
+    await _persistActiveCardioSession();
     notifyListeners();
   }
 
@@ -2263,108 +2286,38 @@ class AppState extends ChangeNotifier {
     return ((steps * 0.04) * (weightKg / 70.0)).round();
   }
 
-  Future<void> _handleSensorStepsUpdate(
-      String dateKey, int measuredSteps) async {
-    final existing = _dailySteps.firstWhere(
-      (r) => r.dateKey == dateKey,
-      orElse: () => DailyStepRecord(
-        dateKey: dateKey,
-        goalSteps: _dailyStepGoal,
-        updatedAt: DateTime.now(),
-      ),
-    );
-    final total = measuredSteps + existing.manualSteps;
-    final updated = existing.copyWith(
-      measuredSteps: measuredSteps,
-      goalSteps: _dailyStepGoal,
-      distanceKm: estimateDistanceKmForSteps(total),
-      caloriesBurned: estimateCaloriesForSteps(total),
-      activeMinutes: (total / 105).round(),
-      source: existing.manualSteps > 0 ? 'hybrid' : 'device_sensor',
-      synced: false,
-      updatedAt: DateTime.now(),
-    );
-    await _db.upsertDailyStep(updated);
-    _dailySteps = await _db.getDailySteps(limit: 30);
+  Future<void> _saveDailyStep(DailyStepRecord record) {
+    _dailySteps = [
+      record,
+      ..._dailySteps.where((item) => item.dateKey != record.dateKey),
+    ]..sort((a, b) => b.dateKey.compareTo(a.dateKey));
     notifyListeners();
-    if (isCloudUser && _isOnline) {
-      final res = await _api.upsertDailySteps(updated.toJson());
-      if (res != null) {
-        await _db.upsertDailyStep(updated.copyWith(synced: true));
-        _dailySteps = await _db.getDailySteps(limit: 30);
-        notifyListeners();
-      } else {
-        await _db.enqueueSync('cardio_steps', dateKey, updated.toJson());
-        _pendingSyncCount = await _db.getSyncQueueCount();
-        notifyListeners();
+    final cloud = isCloudUser;
+    final write = _dailyStepWrites.then((_) async {
+      await _db.upsertDailyStep(record);
+      if (cloud) {
+        await _db.enqueueSync('cardio_steps', record.dateKey, record.toJson());
       }
-    } else if (isCloudUser) {
-      await _db.enqueueSync('cardio_steps', dateKey, updated.toJson());
-      _pendingSyncCount = await _db.getSyncQueueCount();
-      notifyListeners();
-    }
+    });
+    _dailyStepWrites = write.catchError((Object error, StackTrace stack) {
+      debugPrint('Unable to save daily steps: $error');
+    });
+    return _dailyStepWrites;
   }
 
-  Future<bool> requestStepSensorPermission() async {
-    final ok = await _steps.requestPermissionAndStart();
-    notifyListeners();
-    return ok;
-  }
-
-  Future<void> openStepSensorSettings() async {
-    await _steps.openSystemSettings();
-  }
+  Future<void> openStepSensorSettings() => _steps.openSystemSettings();
 
   Future<void> setDailyStepGoal(int goal) async {
-    final clamped = goal.clamp(1000, 100000);
-    _dailyStepGoal = clamped;
-    await _db.setKV('daily_step_goal', clamped.toString());
-    final current = todayStepRecord.copyWith(
-        goalSteps: clamped, updatedAt: DateTime.now(), synced: false);
-    await _db.upsertDailyStep(current);
-    _dailySteps = await _db.getDailySteps(limit: 30);
-    notifyListeners();
-    if (isCloudUser && _isOnline) {
-      final res = await _api.upsertDailySteps(current.toJson());
-      if (res != null) {
-        await _db.upsertDailyStep(current.copyWith(synced: true));
-        _dailySteps = await _db.getDailySteps(limit: 30);
-        notifyListeners();
-      }
-    }
-  }
-
-  Future<void> addManualSteps(int deltaSteps) async {
-    if (deltaSteps == 0) return;
-    final todayKey = _dateKeyFor(DateTime.now());
-    final current = todayStepRecord;
-    final nextManual = (current.manualSteps + deltaSteps).clamp(0, 250000);
-    final total = current.measuredSteps + nextManual;
-    final updated = current.copyWith(
-      manualSteps: nextManual,
-      goalSteps: _dailyStepGoal,
-      distanceKm: estimateDistanceKmForSteps(total),
-      caloriesBurned: estimateCaloriesForSteps(total),
-      activeMinutes: (total / 105).round(),
-      source: current.measuredSteps > 0 ? 'hybrid' : 'manual',
-      synced: false,
-      updatedAt: DateTime.now(),
-    );
-    await _db.upsertDailyStep(updated);
-    _dailySteps = await _db.getDailySteps(limit: 30);
-    notifyListeners();
-    if (isCloudUser && _isOnline) {
-      final res = await _api.upsertDailySteps(updated.toJson());
-      if (res != null) {
-        await _db.upsertDailyStep(updated.copyWith(synced: true));
-        _dailySteps = await _db.getDailySteps(limit: 30);
-        notifyListeners();
-      }
-    } else if (isCloudUser) {
-      await _db.enqueueSync('cardio_steps', todayKey, updated.toJson());
-      _pendingSyncCount = await _db.getSyncQueueCount();
-      notifyListeners();
-    }
+    _dailyStepGoal = goal.clamp(1000, 100000);
+    await Future.wait([
+      _db.setKV('daily_step_goal', _dailyStepGoal.toString()),
+      _saveDailyStep(todayStepRecord.copyWith(
+        goalSteps: _dailyStepGoal,
+        updatedAt: DateTime.now(),
+        synced: false,
+      )),
+    ]);
+    unawaited(refreshAndSyncAll());
   }
 
   Future<void> logCardioSession(CardioSessionRecord session) async {
@@ -2401,9 +2354,10 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> loadCardioSummary() async {
-    if (!isCloudUser || !_isOnline) return;
+    if (!isCloudUser || !_isOnline || _cardioRunning) return;
+    await _dailyStepWrites;
     final res = await _api.fetchCardioSummary(days: 14);
-    if (res == null) return;
+    if (res == null || _cardioRunning) return;
     final stepsRaw = (res['dailySteps'] as List?) ?? const [];
     for (final raw in stepsRaw) {
       final item =
@@ -2416,7 +2370,9 @@ class AppState extends ChangeNotifier {
             break;
           }
         }
-        if (existing != null && existing.totalSteps > item.totalSteps) {
+        if (existing != null &&
+            (existing.totalSteps > item.totalSteps ||
+                existing.updatedAt.isAfter(item.updatedAt))) {
           continue;
         }
         await _db.upsertDailyStep(item.copyWith(synced: true));

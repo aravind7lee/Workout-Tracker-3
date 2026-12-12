@@ -15,7 +15,7 @@ class LocalDb {
     final path = p.join(dir, 'grindx_offline_v1.db');
     _db = await openDatabase(
       path,
-      version: 4,
+      version: 5,
       onCreate: (db, version) async {
         await _createV1Tables(db);
         await _createV2Tables(db);
@@ -31,6 +31,10 @@ class LocalDb {
         }
         if (oldVersion < 4) {
           await _createV4Tables(db);
+        }
+        if (oldVersion >= 3 && oldVersion < 5) {
+          await db.execute(
+              'ALTER TABLE cardio_sessions ADD COLUMN duration_seconds INTEGER');
         }
       },
     );
@@ -225,6 +229,7 @@ class LocalDb {
         activity_type TEXT NOT NULL,
         title TEXT NOT NULL,
         duration_minutes INTEGER NOT NULL,
+        duration_seconds INTEGER,
         distance_km REAL NOT NULL DEFAULT 0,
         calories INTEGER NOT NULL DEFAULT 0,
         avg_heart_rate INTEGER,
@@ -784,6 +789,7 @@ class LocalDb {
         activityType: r['activity_type'] as String,
         title: r['title'] as String,
         durationMinutes: (r['duration_minutes'] as num?)?.toInt() ?? 1,
+        recordedSeconds: (r['duration_seconds'] as num?)?.toInt(),
         distanceKm: distKm,
         distanceSource: distSrc,
         routePoints: routePts,
@@ -810,6 +816,7 @@ class LocalDb {
         'activity_type': s.activityType,
         'title': s.title,
         'duration_minutes': s.durationMinutes,
+        'duration_seconds': s.recordedSeconds,
         'distance_km': s.distanceKm,
         'distance_source': s.distanceSource,
         'route_points_json':

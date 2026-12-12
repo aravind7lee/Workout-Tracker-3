@@ -356,57 +356,72 @@ class _MainShellState extends State<MainShell> {
         ),
         appBar: AppBar(
           titleSpacing: 14,
+          backgroundColor: isDark ? GrindColors.darkBg : GrindColors.lightSurface,
           automaticallyImplyLeading: false,
-          title: InkWell(
-            onTap: () => _navigateToTab(0),
-            borderRadius: BorderRadius.circular(10),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const GrindBrandLogo(height: 27, maxWidth: 112),
-                  const SizedBox(width: 8),
-                  Tooltip(
-                    message: indicator.tooltip,
-                    child: Container(
-                      width: 9,
-                      height: 9,
-                      decoration: BoxDecoration(
-                        color: indicator.color,
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: indicator.color.withValues(alpha: 0.55),
-                            blurRadius: 6,
-                            spreadRadius: 1,
+          title: Semantics(
+            button: true,
+            label: 'GRIND-X Home, ${indicator.tooltip}',
+            child: InkWell(
+              onTap: () => _navigateToTab(0),
+              borderRadius: BorderRadius.circular(10),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const GrindBrandLogo(height: 27, maxWidth: 112),
+                      const SizedBox(width: 8),
+                      Tooltip(
+                        message: indicator.tooltip,
+                        child: ExcludeSemantics(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: indicator.color.withValues(alpha: isDark ? 0.14 : 0.10),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: indicator.color.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 7,
+                                  height: 7,
+                                  decoration: BoxDecoration(
+                                    color: indicator.color,
+                                    shape: BoxShape.circle,
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: indicator.color.withValues(alpha: 0.65),
+                                        blurRadius: 6,
+                                        spreadRadius: 1,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (state.pendingSyncCount > 0) ...[
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    '${state.pendingSyncCount}',
+                                    style: TextStyle(
+                                      color: GrindColors.amberTextOf(context),
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
                           ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (state.pendingSyncCount > 0) ...[
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: GrindColors.amber.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                            color: GrindColors.amber.withValues(alpha: 0.45)),
-                      ),
-                      child: Text(
-                        '${state.pendingSyncCount}',
-                        style: const TextStyle(
-                          color: GrindColors.amber,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w800,
                         ),
                       ),
-                    ),
-                  ],
-                ],
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -518,13 +533,24 @@ class _MainShellState extends State<MainShell> {
                   ),
                 ),
               ],
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                child: GrindUserAvatar(
-                  user: state.currentUser,
-                  radius: 17,
-                  showOnlineDot: state.isCloudUser && state.isOnline,
-                  isOnlineDot: state.isOnline,
+              child: Semantics(
+                button: true,
+                label: 'Account menu for $userName',
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                  child: Center(
+                    widthFactor: 1,
+                    heightFactor: 1,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                      child: GrindUserAvatar(
+                        user: state.currentUser,
+                        radius: 17,
+                        showOnlineDot: state.isCloudUser && state.isOnline,
+                        isOnlineDot: state.isOnline,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -584,9 +610,11 @@ class _MainShellState extends State<MainShell> {
             ? null
             : Container(
                 decoration: BoxDecoration(
+                  color: isDark ? GrindColors.darkBg : GrindColors.lightSurface,
                   border: Border(top: BorderSide(color: borderColor, width: 1)),
                 ),
                 child: NavigationBar(
+                  backgroundColor: isDark ? GrindColors.darkBg : GrindColors.lightSurface,
                   selectedIndex: _currentIndex,
                   onDestinationSelected: _navigateToTab,
                   labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,

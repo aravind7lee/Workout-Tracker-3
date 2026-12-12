@@ -4,13 +4,17 @@ import 'package:grindx_app/models/app_models.dart';
 import 'package:grindx_app/screens/analytics_profile_screen.dart';
 import 'package:grindx_app/screens/auth_screen.dart';
 import 'package:grindx_app/screens/cardio_steps_screen.dart';
+import 'package:grindx_app/screens/explore_extras_screens.dart';
+import 'package:grindx_app/screens/fitness_hub_screens.dart';
 import 'package:grindx_app/screens/home_dashboard_screen.dart';
 import 'package:grindx_app/screens/library_screen.dart';
 import 'package:grindx_app/screens/my_profile_screen.dart';
 import 'package:grindx_app/screens/nutrition_screen.dart';
 import 'package:grindx_app/screens/onboarding_screen.dart';
 import 'package:grindx_app/screens/plans_splits_screen.dart';
+import 'package:grindx_app/screens/privacy_legal_screen.dart';
 import 'package:grindx_app/screens/profile_settings_screen.dart';
+import 'package:grindx_app/screens/workouts_history_details_screen.dart';
 import 'package:grindx_app/screens/workout_session_screen.dart';
 import 'package:grindx_app/services/fcm_service.dart';
 import 'package:grindx_app/services/step_tracker_service.dart';
@@ -20,6 +24,129 @@ import 'package:grindx_app/widgets/grindx_widgets.dart';
 import 'package:provider/provider.dart';
 
 void main() {
+  testWidgets('Cardio keeps recording actions reachable at large text',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final state = _RecordingCardioState();
+    addTearDown(state.dispose);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>.value(
+        value: state,
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(1.6),
+            ),
+            child: child!,
+          ),
+          home: const CardioStepsScreen(),
+        ),
+      ),
+    );
+    expect(find.text('01:05'), findsOneWidget);
+    expect(find.text('321'), findsOneWidget);
+    final pause = find.text('Pause');
+    expect(pause.hitTestable(), findsOneWidget);
+    await tester.tap(pause);
+    await tester.pump();
+    expect(find.text('Paused'), findsOneWidget);
+    expect(find.text('01:05'), findsOneWidget);
+    expect(find.text('Resume').hitTestable(), findsOneWidget);
+    expect(find.text('Finish').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  test('Step counter excludes paused movement and establishes a fresh baseline',
+      () {
+    final counter = StepCounterDelta();
+    expect(counter.add(1000), 0);
+    expect(counter.add(1003), 3);
+    expect(counter.add(1003), 0);
+    counter.reset();
+    expect(counter.add(1040), 0);
+    expect(counter.add(1042), 2);
+    expect(counter.add(3), 0);
+    expect(counter.add(8), 5);
+  });
+
+  test('Cardio keeps exact recording time and GPS segment breaks in storage',
+      () {
+    final payload = <String, dynamic>{
+      'localId': 'cardio-test',
+      'durationMinutes': 2,
+      'durationSeconds': 65,
+      'steps': 103,
+      'distanceKm': 0.2,
+      'distanceSource': 'gps_measured',
+      'routePoints': [
+        {'lat': 12.0, 'lng': 80.0},
+        {'lat': 12.01, 'lng': 80.0, 'startsSegment': true},
+      ],
+    };
+    final record = CardioSessionRecord.fromJson(payload);
+    final restored =
+        CardioSessionRecord.fromJson(record.copyWith(synced: true).toJson());
+    expect(restored.durationSeconds, 65);
+    expect(restored.steps, 103);
+    expect(restored.routePoints.last.startsSegment, isTrue);
+    payload.remove('durationSeconds');
+    expect(CardioSessionRecord.fromJson(payload).durationSeconds, 120);
+  });
+
+  testWidgets('Workout timer waits for an explicit start after exercise setup',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final state = AppState();
+    addTearDown(state.dispose);
+    Widget workout({ExerciseItem? exercise}) =>
+        ChangeNotifierProvider<AppState>.value(
+          value: state,
+          child: MaterialApp(
+            theme: AppTheme.darkTheme,
+            home: WorkoutSessionScreen(
+              key: ValueKey(exercise?.id),
+              initialExercise: exercise,
+            ),
+          ),
+        );
+
+    final start = find.widgetWithText(FilledButton, 'Start workout');
+    await tester.pumpWidget(workout());
+    expect(tester.widget<FilledButton>(start).onPressed, isNull);
+    expect(find.text('00:00'), findsNothing);
+
+    await tester.pumpWidget(workout(
+        exercise: const ExerciseItem(
+      id: 'timer-squat',
+      name: 'Squat',
+      muscleGroup: 'Legs',
+      muscleKey: 'legs',
+      sets: '3x5',
+      type: 'Strength',
+      difficulty: 'Intermediate',
+      equipment: 'Barbell',
+      videoUrl: '',
+      formTips: [],
+      commonMistakes: [],
+      breathingTip: '',
+      restPeriodTip: '',
+    )));
+    await tester.pump(const Duration(seconds: 10));
+    expect(find.text('00:00'), findsNothing);
+    expect(find.text('Finish & save workout'), findsNothing);
+
+    await tester.tap(start);
+    await tester.pump();
+    expect(find.text('00:00'), findsOneWidget);
+    expect(find.text('Finish & save workout'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   group('ChatMessageRecord parsing & state', () {
     test('unwraps nested Socket.IO {room, data, message} payload cleanly', () {
       final rawSocketPayload = <String, dynamic>{
@@ -277,7 +404,9 @@ void main() {
           ),
         );
         await tester.pump();
-        expect(find.text('CARDIO & STEPS'), findsOneWidget);
+        expect(find.text('Cardio & steps'), findsOneWidget);
+        expect(find.text('Start tracking steps'), findsOneWidget);
+        expect(find.text('Log Manual Steps'), findsNothing);
         expect(tester.takeException(), isNull);
 
         await tester.pumpWidget(
@@ -337,6 +466,9 @@ void main() {
       await tester.pump();
 
       expect(find.text('Barbell Bench Press'), findsOneWidget);
+      expect(find.text('AUTO'), findsNothing);
+      await tester.tap(find.text('Start workout'));
+      await tester.pump();
       expect(find.text('AUTO'), findsOneWidget);
       expect(find.text('SET 1'), findsOneWidget);
       expect(find.text('RPE'), findsNWidgets(3));
@@ -441,4 +573,308 @@ void main() {
       expect(dedup.markIfUnseen('msg-1'), isTrue);
     });
   });
+
+  group('Responsive, Accessibility & Reduced-Motion verification', () {
+    testWidgets(
+        'Home, WorkoutSession & Library render cleanly at narrow 320dp + 1.6x text scale and tablet 768dp',
+        (WidgetTester tester) async {
+      final state = AppState();
+      addTearDown(state.dispose);
+
+      for (final cfg in [
+        (size: const Size(320, 640), scale: 1.6),
+        (size: const Size(768, 1024), scale: 1.3),
+      ]) {
+        await tester.binding.setSurfaceSize(cfg.size);
+
+        await tester.pumpWidget(
+          ChangeNotifierProvider<AppState>.value(
+            value: state,
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(cfg.scale),
+                  disableAnimations: true,
+                ),
+                child: child!,
+              ),
+              home: Scaffold(
+                body: HomeDashboardScreen(
+                  onNavigateTab: (_) {},
+                  onOpenPlans: () {},
+                  onOpenAnalytics: () {},
+                  onOpenCardioSteps: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull,
+            reason: 'Home overflow at ${cfg.size} scale ${cfg.scale}');
+
+        await tester.pumpWidget(
+          ChangeNotifierProvider<AppState>.value(
+            value: state,
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(cfg.scale),
+                  disableAnimations: true,
+                ),
+                child: child!,
+              ),
+              home: const WorkoutSessionScreen(
+                initialExercise: ExerciseItem(
+                  id: 'ex-squat',
+                  name: 'Barbell Back Squat',
+                  muscleGroup: 'Legs',
+                  muscleKey: 'legs',
+                  sets: '3x5',
+                  type: 'Strength',
+                  difficulty: 'Intermediate',
+                  equipment: 'Barbell',
+                  videoUrl: '',
+                  formTips: [],
+                  commonMistakes: [],
+                  breathingTip: '',
+                  restPeriodTip: '',
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull,
+            reason:
+                'WorkoutSession overflow at ${cfg.size} scale ${cfg.scale}');
+
+        await tester.pumpWidget(
+          ChangeNotifierProvider<AppState>.value(
+            value: state,
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(cfg.scale),
+                  disableAnimations: true,
+                ),
+                child: child!,
+              ),
+              home: const LibraryScreen(),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull,
+            reason: 'Library overflow at ${cfg.size} scale ${cfg.scale}');
+
+        for (final extra in const [
+          AuthScreen(),
+          PlansSplitsScreen(),
+          WorkoutsHistoryScreen(),
+          CardioStepsScreen(),
+        ]) {
+          await tester.pumpWidget(
+            ChangeNotifierProvider<AppState>.value(
+              value: state,
+              child: MaterialApp(
+                theme: AppTheme.lightTheme,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context).copyWith(
+                    textScaler: TextScaler.linear(cfg.scale),
+                    disableAnimations: true,
+                  ),
+                  child: child!,
+                ),
+                home: extra,
+              ),
+            ),
+          );
+          await tester.pump();
+          expect(tester.takeException(), isNull,
+              reason: '$extra overflow at ${cfg.size} scale ${cfg.scale}');
+        }
+      }
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
+    testWidgets(
+        'GrindRadialGauge, GrindStatusBadge & WorkoutSessionScreen expose semantics and >=48dp interactive hitboxes',
+        (WidgetTester tester) async {
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.darkTheme,
+            home: MediaQuery(
+              data: const MediaQueryData(disableAnimations: true),
+              child: Scaffold(
+                body: Column(
+                  children: [
+                    const GrindRadialGauge(
+                      progress: 0.5,
+                      semanticsLabel: 'Daily steps',
+                      semanticsValue: '5,000 of 10,000 steps',
+                      center: Text('5,000'),
+                    ),
+                    GrindStatusBadge(
+                      label: 'Streak',
+                      icon: Icons.local_fire_department_rounded,
+                      color: GrindColors.amber,
+                      onTap: () {},
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(find.bySemanticsLabel('Daily steps'), findsOneWidget);
+        final badgeSize = tester.getSize(find.byType(GrindStatusBadge));
+        expect(badgeSize.height, greaterThanOrEqualTo(48));
+        expect(badgeSize.width, greaterThanOrEqualTo(48));
+
+        final state = AppState();
+        addTearDown(state.dispose);
+        state.setSettingsForTest(
+          state.settings.copyWith(units: 'imperial'),
+        );
+
+        await tester.pumpWidget(
+          ChangeNotifierProvider<AppState>.value(
+            value: state,
+            child: MaterialApp(
+              theme: AppTheme.darkTheme,
+              home: const WorkoutSessionScreen(
+                initialExercise: ExerciseItem(
+                  id: 'ex-deadlift',
+                  name: 'Deadlift',
+                  muscleGroup: 'Back',
+                  muscleKey: 'back',
+                  sets: '2x5',
+                  type: 'Strength',
+                  difficulty: 'Intermediate',
+                  equipment: 'Barbell',
+                  videoUrl: '',
+                  formTips: [],
+                  commonMistakes: [],
+                  breathingTip: '',
+                  restPeriodTip: '',
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(find.text('Weight (lb)'), findsNWidgets(2));
+        expect(find.text('0 lb'), findsOneWidget);
+        expect(find.bySemanticsLabel('Increase Weight (lb)'), findsNWidgets(2));
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      } finally {
+        semanticsHandle.dispose();
+      }
+    });
+
+    testWidgets(
+        'True Black OLED dark theme applies pure #000000 canvas and renders redesigned screens cleanly',
+        (WidgetTester tester) async {
+      expect(GrindColors.darkBg, const Color(0xFF000000));
+      expect(AppTheme.darkTheme.scaffoldBackgroundColor, GrindColors.darkBg);
+      expect(AppTheme.darkTheme.colorScheme.surface, GrindColors.darkSurface);
+      expect(AppTheme.darkTheme.cardTheme.color, GrindColors.darkCard);
+
+      final state = AppState();
+      addTearDown(state.dispose);
+
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      final screens = <Widget>[
+        Scaffold(
+          body: HomeDashboardScreen(
+            onNavigateTab: (_) {},
+            onOpenPlans: () {},
+            onOpenAnalytics: () {},
+            onOpenCardioSteps: () {},
+          ),
+        ),
+        const WorkoutSessionScreen(),
+        const AuthScreen(),
+        const CardioStepsScreen(),
+        const LibraryScreen(),
+        const NutritionScreen(),
+        const AnalyticsProfileScreen(),
+        const MyProfileScreen(),
+        const OnboardingScreen(),
+        const PlansSplitsScreen(),
+        const WorkoutsHistoryScreen(),
+        AppSettingsScreen(onOpenOnboarding: () {}),
+        const StreakHistoryScreen(),
+        const AchievementsScreen(),
+        const ProgressReportScreen(),
+        const LegendsScreen(),
+        const ContactSupportScreen(),
+        const PrivacyLegalScreen(),
+      ];
+
+      for (final screen in screens) {
+        await tester.pumpWidget(
+          ChangeNotifierProvider<AppState>.value(
+            value: state,
+            child: MaterialApp(
+              theme: AppTheme.darkTheme,
+              darkTheme: AppTheme.darkTheme,
+              themeMode: ThemeMode.dark,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(disableAnimations: true),
+                child: child!,
+              ),
+              home: screen,
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'Dark theme exception in ${screen.runtimeType}',
+        );
+      }
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+  });
+}
+
+class _RecordingCardioState extends AppState {
+  bool _running = true;
+
+  @override
+  bool get cardioHasActiveSession => true;
+
+  @override
+  bool get cardioRunning => _running;
+
+  @override
+  int get cardioElapsedSeconds => 65;
+
+  @override
+  int get cardioSteps => 321;
+
+  @override
+  Future<bool> toggleCardioTimer() async {
+    _running = !_running;
+    notifyListeners();
+    return true;
+  }
 }

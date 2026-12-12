@@ -46,8 +46,6 @@ class GpsTrackerService {
 
   double get distanceKm => totalDistanceMeters / 1000.0;
 
-  bool get isStreaming => _posSub != null && !_isPaused;
-
   Future<bool> checkAvailabilityAndPermission(
       {required bool requestIfNeeded}) async {
     if (!isSupportedPlatform) {
@@ -99,30 +97,35 @@ class GpsTrackerService {
     return true;
   }
 
-  Future<bool> startTracking({bool resetExisting = false}) async {
-    if (resetExisting) {
-      totalDistanceMeters = 0.0;
-      routePoints.clear();
-      _lastAcceptedPosition = null;
-      _lastAcceptedAt = null;
-      lastAccuracyMeters = null;
-      lastSpeedMps = null;
-    }
-
+  Future<bool> startTracking() async {
     final ok = await checkAvailabilityAndPermission(requestIfNeeded: true);
     if (!ok) return false;
 
     _isPaused = false;
     status = GpsTrackerStatus.searching;
-    statusDetail = 'Searching for GPS signal (accuracy <= 35 m)...';
+    statusDetail = 'Searching for a GPS fix';
     onChanged?.call();
 
     await _posSub?.cancel();
     try {
-      const settings = LocationSettings(
-        accuracy: LocationAccuracy.high,
-        distanceFilter: 4,
-      );
+      final settings = Platform.isAndroid
+          ? AndroidSettings(
+              accuracy: LocationAccuracy.best,
+              distanceFilter: 4,
+              foregroundNotificationConfig: const ForegroundNotificationConfig(
+                notificationTitle: 'GrindX is recording your route',
+                notificationText: 'Open Cardio & Steps to pause or finish.',
+                enableWakeLock: true,
+                setOngoing: true,
+              ),
+            )
+          : AppleSettings(
+              accuracy: LocationAccuracy.best,
+              activityType: ActivityType.fitness,
+              distanceFilter: 4,
+              allowBackgroundLocationUpdates: true,
+              showBackgroundLocationIndicator: true,
+            );
       _posSub = Geolocator.getPositionStream(locationSettings: settings).listen(
         _onPositionUpdate,
         onError: (Object err) {
@@ -138,9 +141,13 @@ class GpsTrackerService {
             status = GpsTrackerStatus.error;
             statusDetail = 'GPS error: ${err.toString()}';
           }
+          _posSub = null;
+          _lastAcceptedPosition = null;
+          _lastAcceptedAt = null;
+          lastSpeedMps = null;
           onChanged?.call();
         },
-        cancelOnError: false,
+        cancelOnError: true,
       );
       return true;
     } catch (e) {
@@ -153,16 +160,19 @@ class GpsTrackerService {
 
   void _onPositionUpdate(Position pos) {
     if (_isPaused) return;
-    if (!pos.latitude.isFinite || !pos.longitude.isFinite) return;
+    if (!pos.latitude.isFinite ||
+        !pos.longitude.isFinite ||
+        !pos.accuracy.isFinite ||
+        pos.accuracy < 0) {
+      return;
+    }
 
     lastAccuracyMeters = pos.accuracy;
-    if (pos.speed.isFinite && pos.speed >= 0) {
-      lastSpeedMps = pos.speed;
-    }
 
     // Reject noisy cell-tower or indoors jumps with accuracy > 35 m.
     if (pos.accuracy > 35.0) {
-      if (routePoints.isEmpty) {
+      lastSpeedMps = null;
+      if (status != GpsTrackerStatus.searching || routePoints.isEmpty) {
         status = GpsTrackerStatus.searching;
         statusDetail =
             'Weak GPS signal (±${pos.accuracy.round()} m). Move outdoors for lock.';
@@ -171,7 +181,10 @@ class GpsTrackerService {
       return;
     }
 
-    final now = DateTime.now();
+    lastSpeedMps = pos.speed.isFinite && pos.speed >= 0 ? pos.speed : null;
+    final now = pos.timestamp;
+    if (_lastAcceptedAt != null && !now.isAfter(_lastAcceptedAt!)) return;
+    final startsSegment = _lastAcceptedPosition == null;
     if (_lastAcceptedPosition != null) {
       final deltaMeters = Geolocator.distanceBetween(
         _lastAcceptedPosition!.latitude,
@@ -198,30 +211,42 @@ class GpsTrackerService {
 
     _lastAcceptedPosition = pos;
     _lastAcceptedAt = now;
-    _appendRoutePoint(CardioRoutePoint(lat: pos.latitude, lng: pos.longitude));
+    _appendRoutePoint(CardioRoutePoint(
+      lat: pos.latitude,
+      lng: pos.longitude,
+      startsSegment: startsSegment,
+    ));
     status = GpsTrackerStatus.active;
     statusDetail = 'GPS locked (±${pos.accuracy.round()} m)';
     onChanged?.call();
   }
 
   void _appendRoutePoint(CardioRoutePoint pt) {
-    if (routePoints.length < 600) {
-      routePoints.add(pt);
-      return;
+    // Preserve both endpoints where a pause split the route.
+    if (routePoints.length >= 500) {
+      for (var i = routePoints.length - 2; i > 0; i--) {
+        if (i.isEven &&
+            !routePoints[i].startsSegment &&
+            !routePoints[i + 1].startsSegment) {
+          routePoints.removeAt(i);
+        }
+      }
+      if (routePoints.length >= 500) {
+        routePoints.removeRange(0, 2);
+        final first = routePoints.first;
+        routePoints[0] = CardioRoutePoint(
+          lat: first.lat,
+          lng: first.lng,
+          startsSegment: true,
+        );
+      }
     }
-    // Keep route polyline compact by downsampling older middle points cleanly.
-    final thinned = <CardioRoutePoint>[];
-    for (var i = 0; i < routePoints.length; i += 2) {
-      thinned.add(routePoints[i]);
-    }
-    thinned.add(pt);
-    routePoints
-      ..clear()
-      ..addAll(thinned);
+    routePoints.add(pt);
   }
 
   Future<void> pauseTracking() async {
     _isPaused = true;
+    lastSpeedMps = null;
     _lastAcceptedPosition = null;
     _lastAcceptedAt = null;
     await _posSub?.cancel();

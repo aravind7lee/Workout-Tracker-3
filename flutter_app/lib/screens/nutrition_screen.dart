@@ -1202,10 +1202,12 @@ class _NutritionScreenState extends State<NutritionScreen> {
                     children: [
                       Center(
                         child: Container(
-                          width: 40,
-                          height: 4,
+                          width: 42,
+                          height: 4.5,
                           decoration: BoxDecoration(
-                            color: Colors.grey.withValues(alpha: 0.4),
+                            color: Theme.of(context).brightness == Brightness.dark
+                                ? GrindColors.darkBorderBright
+                                : GrindColors.lightBorder,
                             borderRadius: BorderRadius.circular(99),
                           ),
                         ),
@@ -1429,9 +1431,9 @@ class _NutritionScreenState extends State<NutritionScreen> {
                                   TextButton(
                                     onPressed: () => runCalculation(tryCloud: true),
                                     style: TextButton.styleFrom(
-                                      visualDensity: VisualDensity.compact,
+                                      minimumSize: const Size(48, 48),
                                       padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
+                                        horizontal: 10,
                                       ),
                                     ),
                                     child: Text(
@@ -1637,10 +1639,12 @@ class _NutritionScreenState extends State<NutritionScreen> {
                     children: [
                       Center(
                         child: Container(
-                          width: 40,
-                          height: 4,
+                          width: 42,
+                          height: 4.5,
                           decoration: BoxDecoration(
-                            color: Colors.grey.withValues(alpha: 0.4),
+                            color: Theme.of(context).brightness == Brightness.dark
+                                ? GrindColors.darkBorderBright
+                                : GrindColors.lightBorder,
                             borderRadius: BorderRadius.circular(99),
                           ),
                         ),
@@ -1901,10 +1905,12 @@ class _NutritionScreenState extends State<NutritionScreen> {
                     children: [
                       Center(
                         child: Container(
-                          width: 40,
-                          height: 4,
+                          width: 42,
+                          height: 4.5,
                           decoration: BoxDecoration(
-                            color: Colors.grey.withValues(alpha: 0.4),
+                            color: Theme.of(ctx).brightness == Brightness.dark
+                                ? GrindColors.darkBorderBright
+                                : GrindColors.lightBorder,
                             borderRadius: BorderRadius.circular(99),
                           ),
                         ),
@@ -2396,8 +2402,8 @@ class _NutritionScreenState extends State<NutritionScreen> {
               TextButton(
                 onPressed: () => setState(() => _selectedDate = today),
                 style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(48, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
                 ),
                 child: const Text(
                   'Today',
@@ -2444,8 +2450,22 @@ class _NutritionScreenState extends State<NutritionScreen> {
         ? "TODAY'S NUTRITION"
         : '${_formatDatePill(_selectedDate).toUpperCase()} NUTRITION';
 
-    return Card(
-      margin: EdgeInsets.zero,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
+        gradient: isDark
+            ? const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF1D0A10), GrindColors.darkCard],
+              )
+            : null,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isDark ? GrindColors.red.withValues(alpha: 0.36) : GrindColors.lightBorder,
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -3038,8 +3058,25 @@ class _NutritionScreenState extends State<NutritionScreen> {
     final goalReached = hydration.amountMl >= hydration.targetMl;
     final accent = goalReached ? GrindColors.emerald : GrindColors.blue;
 
-    return Card(
-      margin: EdgeInsets.zero,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
+        gradient: isDark
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color.lerp(GrindColors.darkCardElevated, accent, 0.14)!,
+                  GrindColors.darkCard,
+                ],
+              )
+            : null,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isDark ? accent.withValues(alpha: 0.36) : GrindColors.lightBorder,
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -3083,10 +3120,10 @@ class _NutritionScreenState extends State<NutritionScreen> {
                 OutlinedButton.icon(
                   onPressed: () => _openHydrationGoalDialog(state),
                   style: OutlinedButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
+                    minimumSize: const Size(64, 48),
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
+                      horizontal: 12,
+                      vertical: 8,
                     ),
                     side: BorderSide(color: _borderColor(context)),
                     shape: RoundedRectangleBorder(

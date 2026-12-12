@@ -129,21 +129,43 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
     final filtered = _filteredExercises(state);
     final hasParentScaffold = Scaffold.maybeOf(context) != null;
+    final isImperial = state.settings.units == 'imperial';
+    final isTablet = GrindLayout.isTablet(context);
+    final gutter = GrindLayout.gutter(context);
+
+    Widget buildCard(ExerciseItem ex) {
+      final isFav = state.favorites.contains(ex.name);
+      final pr = state.personalRecords[ex.name];
+      return _ExerciseCard(
+        exercise: ex,
+        isFavorite: isFav,
+        personalRecord: pr,
+        isImperial: isImperial,
+        onToggleFavorite: () => context.read<AppState>().toggleFavorite(ex.name),
+        onOpenDetails: () => _openDetails(context, ex),
+        onAddToPlan: () => _openAddToPlanSheet(context, ex),
+        onWatchVideo: () => _launchExerciseVideo(context, ex),
+        onQuickLog: () => _openQuickLogSetDialog(context, ex),
+      );
+    }
 
     final bodyContent = GrindPageContainer(
       child: Column(
         children: [
         if (hasParentScaffold)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 4),
             child: Row(
               children: [
-                const Text(
-                  'EXERCISE LIBRARY',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 0.7,
+                Semantics(
+                  header: true,
+                  child: const Text(
+                    'EXERCISE LIBRARY',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.7,
+                    ),
                   ),
                 ),
                 const Spacer(),
@@ -153,14 +175,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     icon: const Icon(Icons.filter_alt_off_rounded, size: 17),
                     label: const Text('Reset'),
                     style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
+                      minimumSize: const Size(48, 48),
+                      foregroundColor: GrindColors.redTextOf(context),
                     ),
                   ),
               ],
             ),
           ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          padding: EdgeInsets.fromLTRB(gutter, 4, gutter, 8),
           child: TextField(
             controller: _searchController,
             onChanged: (value) => setState(() => _searchQuery = value),
@@ -195,11 +218,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
           accentColor: GrindColors.blue,
         ),
         const SizedBox(height: 6),
-        SizedBox(
-          height: 38,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: EdgeInsets.symmetric(horizontal: gutter),
+          child: Row(
             children: [
               ..._mechanicOptions.map((mech) {
                 final selected = _selectedMechanic == mech;
@@ -212,7 +234,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     label: Text(label),
                     selected: selected,
                     onSelected: (_) => setState(() => _selectedMechanic = mech),
-                    visualDensity: VisualDensity.compact,
                   ),
                 );
               }),
@@ -224,53 +245,53 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         ? Icons.star_rounded
                         : Icons.star_outline_rounded,
                     size: 17,
-                    color: _favoritesOnly ? GrindColors.amber : muted,
+                    color: _favoritesOnly ? GrindColors.amberTextOf(context) : muted,
                   ),
                   label: Text('Favorites (${state.favorites.length})'),
                   selected: _favoritesOnly,
                   selectedColor: GrindColors.amber.withValues(alpha: 0.18),
                   onSelected: (val) => setState(() => _favoritesOnly = val),
-                  visualDensity: VisualDensity.compact,
                 ),
               ),
               FilterChip(
                 avatar: Icon(
                   Icons.emoji_events_rounded,
                   size: 16,
-                  color: _hasPrOnly ? GrindColors.emerald : muted,
+                  color: _hasPrOnly ? GrindColors.emeraldTextOf(context) : muted,
                 ),
                 label: Text('Has PR (${state.personalRecords.length})'),
                 selected: _hasPrOnly,
                 selectedColor: GrindColors.emerald.withValues(alpha: 0.18),
                 onSelected: (val) => setState(() => _hasPrOnly = val),
-                visualDensity: VisualDensity.compact,
               ),
             ],
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+          padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 4),
           child: Row(
             children: [
-              Text(
-                'Showing ${filtered.length} of ${state.exercises.length} exercises',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: muted,
+              Expanded(
+                child: Text(
+                  'Showing ${filtered.length} of ${state.exercises.length} exercises',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: muted,
+                  ),
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-              const Spacer(),
               if (_hasActiveFilters)
-                GestureDetector(
-                  onTap: _clearFilters,
+                TextButton(
+                  onPressed: _clearFilters,
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    foregroundColor: GrindColors.redTextOf(context),
+                  ),
                   child: const Text(
                     'Clear all',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: GrindColors.red,
-                    ),
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
                   ),
                 ),
             ],
@@ -282,26 +303,34 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   hasFilters: _hasActiveFilters,
                   onReset: _clearFilters,
                 )
-              : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                  itemCount: filtered.length,
-                  itemBuilder: (context, index) {
-                    final ex = filtered[index];
-                    final isFav = state.favorites.contains(ex.name);
-                    final pr = state.personalRecords[ex.name];
-                    return _ExerciseCard(
-                      exercise: ex,
-                      isFavorite: isFav,
-                      personalRecord: pr,
-                      onToggleFavorite: () =>
-                          context.read<AppState>().toggleFavorite(ex.name),
-                      onOpenDetails: () => _openDetails(context, ex),
-                      onAddToPlan: () => _openAddToPlanSheet(context, ex),
-                      onWatchVideo: () => _launchExerciseVideo(context, ex),
-                      onQuickLog: () => _openQuickLogSetDialog(context, ex),
-                    );
-                  },
-                ),
+              : isTablet
+                  ? ListView.builder(
+                      padding: EdgeInsets.fromLTRB(gutter, 4, gutter, 24),
+                      itemCount: (filtered.length / 2).ceil(),
+                      itemBuilder: (_, rowIdx) {
+                        final left = filtered[rowIdx * 2];
+                        final rightIdx = rowIdx * 2 + 1;
+                        final right =
+                            rightIdx < filtered.length ? filtered[rightIdx] : null;
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: buildCard(left)),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: right != null
+                                  ? buildCard(right)
+                                  : const SizedBox.shrink(),
+                            ),
+                          ],
+                        );
+                      },
+                    )
+                  : ListView.builder(
+                      padding: EdgeInsets.fromLTRB(gutter, 4, gutter, 24),
+                      itemCount: filtered.length,
+                      itemBuilder: (_, index) => buildCard(filtered[index]),
+                    ),
         ),
       ],
       ),
@@ -420,7 +449,24 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: [
-          Card(
+          Container(
+            decoration: BoxDecoration(
+              color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
+              gradient: isDark
+                  ? LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color.lerp(GrindColors.darkCardElevated, _muscleAccent(ex.muscleGroup), 0.12)!,
+                        GrindColors.darkCard,
+                      ],
+                    )
+                  : null,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: isDark ? _muscleAccent(ex.muscleGroup).withValues(alpha: 0.40) : border,
+              ),
+            ),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -1321,36 +1367,39 @@ class _HorizontalFilterBar extends StatelessWidget {
         isDark ? GrindColors.darkBorder : GrindColors.lightBorder;
     final textColor = isDark ? GrindColors.darkText : GrindColors.lightText;
 
-    return SizedBox(
-      height: 36,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: items.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          final item = items[index];
-          final isSelected = item == selected;
-          return ChoiceChip(
-            label: Text(
-              item,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                color: isSelected ? Colors.white : textColor,
-              ),
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: EdgeInsets.symmetric(horizontal: GrindLayout.gutter(context)),
+      child: Row(
+        children: [
+          for (var index = 0; index < items.length; index++) ...[
+            Builder(
+              builder: (_) {
+                final item = items[index];
+                final isSelected = item == selected;
+                return ChoiceChip(
+                  label: Text(
+                    item,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                      color: isSelected ? Colors.white : textColor,
+                    ),
+                  ),
+                  selected: isSelected,
+                  showCheckmark: false,
+                  backgroundColor: cardColor,
+                  selectedColor: accentColor,
+                  side: BorderSide(
+                    color: isSelected ? accentColor : borderColor,
+                  ),
+                  onSelected: (_) => onSelected(item),
+                );
+              },
             ),
-            selected: isSelected,
-            showCheckmark: false,
-            backgroundColor: cardColor,
-            selectedColor: accentColor,
-            side: BorderSide(
-              color: isSelected ? accentColor : borderColor,
-            ),
-            visualDensity: VisualDensity.compact,
-            onSelected: (_) => onSelected(item),
-          );
-        },
+            if (index < items.length - 1) const SizedBox(width: 8),
+          ],
+        ],
       ),
     );
   }
@@ -1361,6 +1410,7 @@ class _ExerciseCard extends StatelessWidget {
     required this.exercise,
     required this.isFavorite,
     required this.personalRecord,
+    required this.isImperial,
     required this.onToggleFavorite,
     required this.onOpenDetails,
     required this.onAddToPlan,
@@ -1371,6 +1421,7 @@ class _ExerciseCard extends StatelessWidget {
   final ExerciseItem exercise;
   final bool isFavorite;
   final PersonalRecord? personalRecord;
+  final bool isImperial;
   final VoidCallback onToggleFavorite;
   final VoidCallback onOpenDetails;
   final VoidCallback onAddToPlan;
@@ -1385,14 +1436,38 @@ class _ExerciseCard extends StatelessWidget {
         isDark ? GrindColors.darkBorder : GrindColors.lightBorder;
     final muscleColor = _muscleAccent(exercise.muscleGroup);
     final pr = personalRecord;
+    final emeraldText = GrindColors.emeraldTextOf(context);
+    final unit = isImperial ? 'lb' : 'kg';
+    final prWeight = pr != null
+        ? (isImperial ? pr.maxWeight * 2.20462 : pr.maxWeight)
+        : 0.0;
 
-    return Card(
+    return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      child: InkWell(
+      decoration: BoxDecoration(
+        color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
+        gradient: isDark
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color.lerp(GrindColors.darkCardElevated, muscleColor, 0.08)!,
+                  GrindColors.darkCard,
+                ],
+              )
+            : null,
         borderRadius: BorderRadius.circular(18),
-        onTap: onOpenDetails,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
+        border: Border.all(
+          color: isDark ? GrindColors.darkBorderBright : borderColor,
+        ),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: onOpenDetails,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1475,18 +1550,18 @@ class _ExerciseCard extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.emoji_events_rounded,
                             size: 13,
-                            color: GrindColors.emerald,
+                            color: emeraldText,
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            'PR ${_formatWeight(pr.maxWeight)} kg × ${pr.maxReps}',
-                            style: const TextStyle(
+                            'PR ${_formatWeight(prWeight)} $unit × ${pr.maxReps}',
+                            style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
-                              color: GrindColors.emerald,
+                              color: emeraldText,
                             ),
                           ),
                         ],
@@ -1571,6 +1646,7 @@ class _ExerciseCard extends StatelessWidget {
               ),
             ],
           ),
+        ),
         ),
       ),
     );
@@ -1801,8 +1877,8 @@ class _EmptyLibraryState extends StatelessWidget {
     final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
 
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(28),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [

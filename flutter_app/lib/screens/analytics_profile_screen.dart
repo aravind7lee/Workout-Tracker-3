@@ -58,10 +58,12 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                     children: [
                       Center(
                         child: Container(
-                          width: 40,
-                          height: 4,
+                          width: 42,
+                          height: 4.5,
                           decoration: BoxDecoration(
-                            color: Colors.grey.withValues(alpha: 0.4),
+                            color: Theme.of(ctx).brightness == Brightness.dark
+                                ? GrindColors.darkBorderBright
+                                : GrindColors.lightBorder,
                             borderRadius: BorderRadius.circular(99),
                           ),
                         ),
@@ -392,7 +394,8 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
     final weekCardio = state.cardioSessions.where((s) => s.completedAt.isAfter(cutoff)).toList();
     final weekMins = weekCardio.fold<int>(0, (s, c) => s + c.durationMinutes);
     final isImperial = state.settings.units == 'imperial';
-    final distVal = isImperial ? today.distanceKm * 0.621371 : today.distanceKm;
+    final distanceKm = state.estimateDistanceKmForSteps(today.measuredSteps);
+    final distVal = isImperial ? distanceKm * 0.621371 : distanceKm;
     final distUnit = isImperial ? 'mi' : 'km';
 
     return GrindSurfaceCard(
@@ -403,12 +406,12 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
       child: Row(
         children: [
           GrindRadialGauge(
-            progress: today.progress,
+            progress: state.dailyStepProgress,
             size: 76,
             strokeWidth: 7,
             accent: GrindColors.cyan,
             center: Text(
-              '${(today.progress * 100).round()}%',
+              '${(state.dailyStepProgress * 100).round()}%',
               style: GrindText.metric(context, size: 15, color: GrindColors.cyan),
             ),
           ),
@@ -417,10 +420,10 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('CARDIO & STEP TELEMETRY', style: GrindText.eyebrow(GrindColors.cyan)),
+                Text('CARDIO & STEPS', style: GrindText.eyebrow(GrindColors.cyan)),
                 const SizedBox(height: 4),
                 Text(
-                  '${today.totalSteps} / ${today.goalSteps} steps today',
+                  '${today.measuredSteps} / ${state.dailyStepGoal} steps today',
                   style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 3),
@@ -490,8 +493,22 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
         .toList();
     final recoveryTip = (intel?['recoveryTip'] ?? 'Maintain 7-8h sleep & progressive overload targets.').toString();
 
-    return Card(
-      margin: EdgeInsets.zero,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
+        gradient: isDark
+            ? const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF1A0D12), GrindColors.darkCard],
+              )
+            : null,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isDark ? GrindColors.red.withValues(alpha: 0.36) : GrindColors.lightBorder,
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -516,7 +533,6 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                 ),
                 IconButton(
                   tooltip: 'Refresh Intelligence',
-                  visualDensity: VisualDensity.compact,
                   onPressed: () => state.loadIntelligence(),
                   icon: const Icon(Icons.refresh_rounded, size: 19),
                 ),
@@ -747,8 +763,22 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
     final interval = maxY <= 5 ? 1.0 : (maxY / 4).ceilToDouble();
     final total7d = counts.fold<int>(0, (s, c) => s + c);
 
-    return Card(
-      margin: EdgeInsets.zero,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
+        gradient: isDark
+            ? const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF141824), GrindColors.darkCard],
+              )
+            : null,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isDark ? GrindColors.darkBorderBright : GrindColors.lightBorder,
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -929,8 +959,22 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
       }
     }
 
-    return Card(
-      margin: EdgeInsets.zero,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
+        gradient: isDark
+            ? const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF0A1914), GrindColors.darkCard],
+              )
+            : null,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isDark ? GrindColors.emerald.withValues(alpha: 0.30) : GrindColors.lightBorder,
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -1521,8 +1565,22 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
     BuildContext context,
     List<PersonalRecord> prs,
   ) {
-    return Card(
-      margin: EdgeInsets.zero,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
+        gradient: isDark
+            ? const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF171309), GrindColors.darkCard],
+              )
+            : null,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isDark ? GrindColors.amber.withValues(alpha: 0.34) : GrindColors.lightBorder,
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(

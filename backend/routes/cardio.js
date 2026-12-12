@@ -11,7 +11,7 @@ router.use(auth);
 const userId = (req) => req.user._id || req.user.id;
 const ALLOWED_SOURCES = new Set(['device_sensor', 'manual', 'hybrid']);
 const ALLOWED_INTENSITIES = new Set(['Low', 'Moderate', 'Vigorous', 'Intervals']);
-const ALLOWED_DISTANCE_SOURCES = new Set(['none', 'gps_measured', 'manual']);
+const ALLOWED_DISTANCE_SOURCES = new Set(['none', 'gps_measured', 'manual', 'step_estimate']);
 
 const sanitizeRoutePoints = (raw) => {
   if (!Array.isArray(raw)) return [];
@@ -21,7 +21,7 @@ const sanitizeRoutePoints = (raw) => {
     const lat = Number(pt.lat);
     const lng = Number(pt.lng);
     if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
-      valid.push({ lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) });
+      valid.push({ lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)), ...(pt.startsSegment === true && { startsSegment: true }) });
     }
   }
   if (valid.length <= 500) return valid;
@@ -122,7 +122,11 @@ router.post('/sessions', async (req, res) => {
     const uid = userId(req);
     const title = String(req.body?.title || '').trim();
     const activityType = String(req.body?.activityType || 'Running').trim();
-    const durationMinutes = Math.round(Number(req.body?.durationMinutes) || 0);
+    const seconds = Math.round(Number(req.body?.durationSeconds) || 0);
+    const durationSeconds = seconds >= 1 && seconds <= 86400 ? seconds : undefined;
+    const durationMinutes = durationSeconds
+      ? Math.ceil(durationSeconds / 60)
+      : Math.round(Number(req.body?.durationMinutes) || 0);
 
     if (!title) {
       return res.status(400).json({ success: false, message: 'Session title is required.' });
@@ -164,6 +168,7 @@ router.post('/sessions', async (req, res) => {
       activityType: activityType || 'Running',
       title,
       durationMinutes,
+      durationSeconds,
       distanceKm,
       distanceSource,
       routePoints,

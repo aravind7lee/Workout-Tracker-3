@@ -31,3 +31,10 @@ This document is the permanent instruction manual for any AI agent interacting w
 
 ## 6. Project Context
 For a detailed breakdown of the existing architecture, database models, and API routes, always refer to `skill.md`.
+
+## 7. Flutter tracking acceptance checks
+
+- Verify that launch, tab switching, and loading a workout plan leave the workout clock idle. Verify that adding or loading an exercise enables Start workout and that a successful save resets the clock.
+- Verify that the cardio recorder stays idle until started. Exercise Start, Pause, Resume, Discard, and Finish with motion and location access granted and denied. Paused movement must add neither steps nor GPS distance. Reopening an interrupted recording must show it paused.
+- Check goal updates, exact active duration and route persistence, offline saving, and compatibility with prior records. Check narrow and large phones, tablet, dark and light mode, and large text.
+- Run Flutter analysis and tests. Report checks that require a physical device separately from automated results. When an APK-free delivery is requested, skip both the local APK build and the GitHub Actions APK workflow.

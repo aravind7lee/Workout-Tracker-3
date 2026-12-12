@@ -1551,17 +1551,22 @@ class CardioRoutePoint {
   final double lat;
   final double lng;
 
-  const CardioRoutePoint({required this.lat, required this.lng});
+  final bool startsSegment;
+
+  const CardioRoutePoint(
+      {required this.lat, required this.lng, this.startsSegment = false});
 
   factory CardioRoutePoint.fromJson(Map<String, dynamic> json) =>
       CardioRoutePoint(
         lat: (json['lat'] as num?)?.toDouble() ?? 0,
         lng: (json['lng'] as num?)?.toDouble() ?? 0,
+        startsSegment: json['startsSegment'] == true,
       );
 
   Map<String, dynamic> toJson() => {
         'lat': double.parse(lat.toStringAsFixed(6)),
         'lng': double.parse(lng.toStringAsFixed(6)),
+        if (startsSegment) 'startsSegment': true,
       };
 }
 
@@ -1571,6 +1576,8 @@ class CardioSessionRecord {
   final String activityType;
   final String title;
   final int durationMinutes;
+  final int? recordedSeconds;
+  int get durationSeconds => recordedSeconds ?? durationMinutes * 60;
   final double distanceKm;
   final String distanceSource; // 'none' | 'gps_measured' | 'manual'
   final List<CardioRoutePoint> routePoints;
@@ -1589,6 +1596,7 @@ class CardioSessionRecord {
     required this.activityType,
     required this.title,
     required this.durationMinutes,
+    this.recordedSeconds,
     this.distanceKm = 0,
     this.distanceSource = 'none',
     this.routePoints = const [],
@@ -1606,7 +1614,7 @@ class CardioSessionRecord {
       routePoints.length >= 2 || distanceSource == 'gps_measured';
 
   double get paceMinPerKm =>
-      distanceKm > 0.05 ? durationMinutes / distanceKm : 0;
+      distanceKm > 0.05 ? durationSeconds / 60 / distanceKm : 0;
 
   CardioSessionRecord copyWith({
     String? remoteId,
@@ -1618,6 +1626,7 @@ class CardioSessionRecord {
       activityType: activityType,
       title: title,
       durationMinutes: durationMinutes,
+      recordedSeconds: recordedSeconds,
       distanceKm: distanceKm,
       distanceSource: distanceSource,
       routePoints: routePoints,
@@ -1643,6 +1652,7 @@ class CardioSessionRecord {
     final rawDistSrc = (json['distanceSource'] ?? '').toString();
     final distSrc = (rawDistSrc == 'gps_measured' ||
             rawDistSrc == 'manual' ||
+            rawDistSrc == 'step_estimate' ||
             rawDistSrc == 'none')
         ? rawDistSrc
         : (pts.length >= 2 ? 'gps_measured' : (distKm > 0 ? 'manual' : 'none'));
@@ -1656,6 +1666,7 @@ class CardioSessionRecord {
       activityType: (json['activityType'] ?? 'Running').toString(),
       title: (json['title'] ?? 'Cardio Session').toString(),
       durationMinutes: (json['durationMinutes'] as num?)?.toInt() ?? 1,
+      recordedSeconds: (json['durationSeconds'] as num?)?.toInt(),
       distanceKm: distKm,
       distanceSource: distSrc,
       routePoints: pts,
@@ -1679,6 +1690,7 @@ class CardioSessionRecord {
         'activityType': activityType,
         'title': title,
         'durationMinutes': durationMinutes,
+        if (recordedSeconds != null) 'durationSeconds': recordedSeconds,
         'distanceKm': distanceKm,
         'distanceSource': distanceSource,
         if (routePoints.isNotEmpty)

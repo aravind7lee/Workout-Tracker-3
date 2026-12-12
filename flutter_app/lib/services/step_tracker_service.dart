@@ -1,14 +1,14 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
+import 'package:flutter/services.dart';
 import 'package:pedometer/pedometer.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-import 'local_db.dart';
-
 enum StepSensorStatus {
   uninitialized,
+  waiting,
   permissionRequired,
   permissionPermanentlyDenied,
   unsupported,
@@ -16,248 +16,160 @@ enum StepSensorStatus {
   error,
 }
 
-/// Real device step-counter integration using Android/iOS pedometer hardware
-/// sensors, explicit runtime permission handling, reboot detection, and midnight
-/// baseline rollover persisted in SQLite (`LocalDb`).
+/// Counts physical steps only during a recording segment.
 class StepTrackerService {
   StepTrackerService._();
   static final StepTrackerService instance = StepTrackerService._();
 
-  final LocalDb _db = LocalDb.instance;
-
-  StreamSubscription<StepCount>? _stepSub;
-  StreamSubscription<PedestrianStatus>? _pedestrianSub;
+  StreamSubscription<dynamic>? _stepSub;
+  int _generation = 0;
+  final _counter = StepCounterDelta();
 
   StepSensorStatus status = StepSensorStatus.uninitialized;
-  String pedestrianStatus = 'unknown'; // 'walking' | 'stopped' | 'unknown'
   String? statusDetail;
   DateTime? lastSensorEventAt;
+  String get pedestrianStatus => lastSensorEventAt != null &&
+          DateTime.now().difference(lastSensorEventAt!) <
+              const Duration(seconds: 3)
+      ? 'walking'
+      : 'unknown';
 
-  Future<void> _eventQueue = Future<void>.value();
-  int? _lastRawBootSteps;
-  DateTime? _lastProcessedTimestamp;
-
-  void Function(String dateKey, int measuredTodaySteps, DateTime timestamp)? onTodayStepsChanged;
+  void Function(int steps, DateTime timestamp)? onSteps;
   void Function()? onStatusChanged;
 
-  static String dateKeyFor(DateTime dt) {
-    final l = dt.toLocal();
-    return '${l.year}-${l.month.toString().padLeft(2, '0')}-${l.day.toString().padLeft(2, '0')}';
+  static String dateKeyFor(DateTime date) {
+    final local = date.toLocal();
+    final month = local.month.toString().padLeft(2, '0');
+    final day = local.day.toString().padLeft(2, '0');
+    return '${local.year}-$month-$day';
   }
 
-  bool get isSupportedPlatform {
-    if (kIsWeb) return false;
-    return Platform.isAndroid || Platform.isIOS;
-  }
-
-  /// Checks midnight rollover & re-verifies sensor permissions when app resumes.
-  Future<void> onAppResumed() async {
-    if (!isSupportedPlatform) return;
-    final todayKey = dateKeyFor(DateTime.now());
-    final storedDate = await _db.getKV('step_baseline_date');
-    final storedLastBootRaw = await _db.getKV('step_last_boot_steps');
-    final lastBoot = int.tryParse(storedLastBootRaw ?? '') ?? -1;
-
-    if (storedDate != null && storedDate != todayKey && lastBoot >= 0) {
-      await _db.setKV('step_baseline_date', todayKey);
-      await _db.setKV('step_baseline_boot_steps', lastBoot.toString());
-      await _db.setKV('step_pre_reboot_today', '0');
-      onTodayStepsChanged?.call(todayKey, 0, DateTime.now());
-    }
-
-    final permOk = await _checkOrRequestPermission(requestIfNeeded: false);
-    if (permOk && status != StepSensorStatus.active) {
-      await _startStreams();
-    } else {
-      onStatusChanged?.call();
-    }
-  }
-
-  Future<void> initialize({bool requestIfNeeded = false}) async {
-    if (!isSupportedPlatform) {
-      status = StepSensorStatus.unsupported;
-      statusDetail = 'Hardware step sensor is only supported on Android & iOS mobile devices.';
-      onStatusChanged?.call();
-      return;
-    }
-
-    final permOk = await _checkOrRequestPermission(requestIfNeeded: requestIfNeeded);
-    if (!permOk) {
-      onStatusChanged?.call();
-      return;
-    }
-
-    await _startStreams();
-  }
-
-  Future<bool> requestPermissionAndStart() async {
-    if (!isSupportedPlatform) {
-      status = StepSensorStatus.unsupported;
-      statusDetail = 'Step sensor is unavailable on this platform.';
-      onStatusChanged?.call();
+  bool startRecording() {
+    if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
+      _setStatus(StepSensorStatus.unsupported,
+          'Step recording requires an Android or iOS device.');
       return false;
     }
-    final granted = await _checkOrRequestPermission(requestIfNeeded: true);
-    if (!granted) {
-      onStatusChanged?.call();
-      return false;
-    }
-    await _startStreams();
-    return status == StepSensorStatus.active;
-  }
-
-  Future<void> openSystemSettings() async {
-    await openAppSettings();
-  }
-
-  Future<bool> _checkOrRequestPermission({required bool requestIfNeeded}) async {
+    final generation = ++_generation;
+    _counter.reset();
+    _setStatus(StepSensorStatus.waiting, null);
     if (Platform.isAndroid) {
-      var perm = await Permission.activityRecognition.status;
-      if (perm.isDenied && requestIfNeeded) {
-        perm = await Permission.activityRecognition.request();
-      }
-      if (perm.isGranted || perm.isLimited) {
-        return true;
-      }
-      if (perm.isPermanentlyDenied || perm.isRestricted) {
-        status = StepSensorStatus.permissionPermanentlyDenied;
-        statusDetail = 'Physical activity permission was denied in Android settings.';
-        return false;
-      }
-      status = StepSensorStatus.permissionRequired;
-      statusDetail = 'Grant Activity Recognition permission to stream live hardware steps.';
-      return false;
+      // The plugin's detector channel emits a hardware event for every step.
+      // A cumulative counter is used if Android exposes only that sensor.
+      _stepSub = const EventChannel('step_detection')
+          .receiveBroadcastStream()
+          .listen((_) {
+        if (_generation == generation) _emit(1, DateTime.now());
+      }, onError: (Object error) {
+        if (_generation != generation) return;
+        if (error.toString().toLowerCase().contains('not available')) {
+          _listenToCounter(generation);
+        } else {
+          _handleError(error);
+        }
+      }, cancelOnError: true);
+    } else {
+      _listenToCounter(generation);
     }
-
-    if (Platform.isIOS) {
-      var perm = await Permission.sensors.status;
-      if (perm.isDenied && requestIfNeeded) {
-        perm = await Permission.sensors.request();
-      }
-      if (perm.isPermanentlyDenied || perm.isRestricted) {
-        status = StepSensorStatus.permissionPermanentlyDenied;
-        statusDetail = 'Motion & Fitness access is disabled in iOS Settings.';
-        return false;
-      }
-      if (perm.isDenied) {
-        status = StepSensorStatus.permissionRequired;
-        statusDetail = 'Grant Motion & Fitness permission to track live steps.';
-        return false;
-      }
-      return true;
-    }
-
     return true;
   }
 
-  Future<void> _startStreams() async {
-    await _stepSub?.cancel();
-    await _pedestrianSub?.cancel();
+  void _listenToCounter(int generation) {
+    _stepSub = Pedometer.stepCountStream.listen((event) {
+      if (_generation != generation) return;
+      _emit(_counter.add(event.steps), event.timeStamp);
+    }, onError: (Object error) {
+      if (_generation == generation) _handleError(error);
+    }, cancelOnError: true);
+  }
 
-    try {
-      _stepSub = Pedometer.stepCountStream.listen(
-        (StepCount event) {
-          if (event.steps < 0) return;
-          if (_lastProcessedTimestamp != null &&
-              event.timeStamp.isBefore(_lastProcessedTimestamp!)) {
-            return;
-          }
-          if (_lastRawBootSteps == event.steps &&
-              _lastProcessedTimestamp != null &&
-              event.timeStamp.difference(_lastProcessedTimestamp!).inMilliseconds.abs() < 400) {
-            return;
-          }
-          _lastRawBootSteps = event.steps;
-          _lastProcessedTimestamp = event.timeStamp;
-          status = StepSensorStatus.active;
-          statusDetail = null;
-          lastSensorEventAt = event.timeStamp;
-          _eventQueue = _eventQueue
-              .then((_) => _processSensorStepCountSerial(event.steps, event.timeStamp))
-              .catchError((_) {});
-        },
-        onError: (Object err) {
-          final msg = err.toString().toLowerCase();
-          if (msg.contains('not available') ||
-              msg.contains('unsupported') ||
-              msg.contains('no step') ||
-              msg.contains('missingplugin')) {
-            status = StepSensorStatus.unsupported;
-            statusDetail = 'This device does not expose a hardware step counter sensor.';
-          } else if (msg.contains('permission') || msg.contains('denied')) {
-            status = StepSensorStatus.permissionRequired;
-            statusDetail = 'Activity permission is required to read the step counter.';
-          } else {
-            status = StepSensorStatus.error;
-            statusDetail = 'Step sensor unavailable: ${err.toString()}';
-          }
-          onStatusChanged?.call();
-        },
-        cancelOnError: false,
-      );
-
-      _pedestrianSub = Pedometer.pedestrianStatusStream.listen(
-        (PedestrianStatus event) {
-          pedestrianStatus = event.status;
-          onStatusChanged?.call();
-        },
-        onError: (_) {
-          pedestrianStatus = 'unknown';
-        },
-        cancelOnError: false,
-      );
-
-      if (status != StepSensorStatus.unsupported && status != StepSensorStatus.error) {
-        status = StepSensorStatus.active;
-      }
-      onStatusChanged?.call();
-    } catch (e) {
-      status = StepSensorStatus.unsupported;
-      statusDetail = 'Step counter sensor could not initialize: $e';
-      onStatusChanged?.call();
+  void _emit(int delta, DateTime at) {
+    if (delta > 0) {
+      lastSensorEventAt = at;
+      onSteps?.call(delta, at);
+    }
+    if (status != StepSensorStatus.active) {
+      _setStatus(StepSensorStatus.active, null);
     }
   }
 
-  Future<void> _processSensorStepCountSerial(int cumulativeBootSteps, DateTime timestamp) async {
-    final todayKey = dateKeyFor(DateTime.now());
-    final storedDate = await _db.getKV('step_baseline_date');
-    final storedBaselineRaw = await _db.getKV('step_baseline_boot_steps');
-    final storedLastBootRaw = await _db.getKV('step_last_boot_steps');
-    final storedPreRebootRaw = await _db.getKV('step_pre_reboot_today');
-
-    int baselineBoot = int.tryParse(storedBaselineRaw ?? '') ?? -1;
-    int lastBoot = int.tryParse(storedLastBootRaw ?? '') ?? -1;
-    int preRebootToday = int.tryParse(storedPreRebootRaw ?? '') ?? 0;
-
-    if (storedDate != todayKey || baselineBoot < 0) {
-      // Fresh app start today or midnight rollover: establish baseline cleanly at current boot counter
-      baselineBoot = cumulativeBootSteps;
-      preRebootToday = 0;
-      await _db.setKV('step_baseline_date', todayKey);
-      await _db.setKV('step_baseline_boot_steps', baselineBoot.toString());
-      await _db.setKV('step_pre_reboot_today', '0');
-    } else if (lastBoot >= 0 && cumulativeBootSteps < lastBoot) {
-      // Genuine device reboot resets cumulative counter toward 0; ignore tiny 1-5 step sensor jitter.
-      if (lastBoot - cumulativeBootSteps > 5 || cumulativeBootSteps <= 25) {
-        final earnedBeforeReboot = (lastBoot - baselineBoot).clamp(0, 250000);
-        preRebootToday += earnedBeforeReboot;
-        baselineBoot = 0;
-        await _db.setKV('step_baseline_boot_steps', '0');
-        await _db.setKV('step_pre_reboot_today', preRebootToday.toString());
-      } else {
-        return;
-      }
+  Future<bool> requestPermission() async {
+    if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
+      _setStatus(StepSensorStatus.unsupported,
+          'Step recording requires an Android or iOS device.');
+      return false;
     }
+    // Core Motion requests access when CMPedometer starts on iOS.
+    if (Platform.isIOS) return true;
+    const permission = Permission.activityRecognition;
+    var result = await permission.status;
+    if (result.isDenied) result = await permission.request();
+    if (result.isGranted || result.isLimited) return true;
+    final blocked = result.isPermanentlyDenied || result.isRestricted;
+    _setStatus(
+      blocked
+          ? StepSensorStatus.permissionPermanentlyDenied
+          : StepSensorStatus.permissionRequired,
+      blocked
+          ? 'Allow motion access in your device settings.'
+          : 'Allow physical activity access to record steps.',
+    );
+    return false;
+  }
 
-    await _db.setKV('step_last_boot_steps', cumulativeBootSteps.toString());
+  void _handleError(Object error) {
+    final message = error.toString().toLowerCase();
+    if (message.contains('not available') ||
+        message.contains('unsupported') ||
+        message.contains('missingplugin')) {
+      _setStatus(StepSensorStatus.unsupported,
+          'No compatible step sensor was found on this device.');
+    } else if (message.contains('permission') || message.contains('denied')) {
+      _setStatus(
+          Platform.isIOS
+              ? StepSensorStatus.permissionPermanentlyDenied
+              : StepSensorStatus.permissionRequired,
+          'Allow motion access to record steps.');
+    } else {
+      _setStatus(StepSensorStatus.error, 'The step sensor stopped responding.');
+    }
+  }
 
-    final todayMeasured = (preRebootToday + (cumulativeBootSteps - baselineBoot)).clamp(0, 250000);
-    onTodayStepsChanged?.call(todayKey, todayMeasured, timestamp);
+  void _setStatus(StepSensorStatus value, String? detail) {
+    status = value;
+    statusDetail = detail;
     onStatusChanged?.call();
   }
 
+  Future<void> stopRecording() async {
+    ++_generation;
+    final subscription = _stepSub;
+    _stepSub = null;
+    lastSensorEventAt = null;
+    await subscription?.cancel();
+    _setStatus(StepSensorStatus.uninitialized, null);
+  }
+
+  Future<void> openSystemSettings() async => openAppSettings();
+
   Future<void> dispose() async {
-    await _stepSub?.cancel();
-    await _pedestrianSub?.cancel();
+    onSteps = null;
+    onStatusChanged = null;
+    await stopRecording();
+  }
+}
+
+/// A fresh baseline on every start or resume excludes movement while paused.
+@visibleForTesting
+class StepCounterDelta {
+  int? _previous;
+
+  void reset() => _previous = null;
+
+  int add(int total) {
+    if (total < 0) return 0;
+    final previous = _previous;
+    _previous = total;
+    return previous == null || total < previous ? 0 : total - previous;
   }
 }

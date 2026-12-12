@@ -124,71 +124,87 @@ class _WorkoutsHistoryScreenState extends State<WorkoutsHistoryScreen> {
               ),
             ),
           ),
-          SizedBox(
-            height: 38,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: categories.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
-              itemBuilder: (_, idx) {
-                final cat = categories[idx];
-                final selected = cat == _selectedCategory;
-                return ChoiceChip(
-                  label: Text(
-                    cat,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                      color: selected ? Colors.white : null,
-                    ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                for (var idx = 0; idx < categories.length; idx++) ...[
+                  Builder(
+                    builder: (_) {
+                      final cat = categories[idx];
+                      final selected = cat == _selectedCategory;
+                      return ChoiceChip(
+                        label: Text(
+                          cat,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                            color: selected ? Colors.white : null,
+                          ),
+                        ),
+                        selected: selected,
+                        selectedColor: GrindColors.red,
+                        showCheckmark: false,
+                        onSelected: (_) => setState(() => _selectedCategory = cat),
+                      );
+                    },
                   ),
-                  selected: selected,
-                  selectedColor: GrindColors.red,
-                  showCheckmark: false,
-                  visualDensity: VisualDensity.compact,
-                  onSelected: (_) => setState(() => _selectedCategory = cat),
-                );
-              },
+                  if (idx < categories.length - 1) const SizedBox(width: 8),
+                ],
+              ],
             ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: Theme.of(context).cardTheme.color,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: border),
-              ),
-              child: Row(
-                children: [
-                  _MiniOverviewStat(
-                    label: 'SESSIONS',
-                    value: '${filtered.length}',
-                    color: GrindColors.red,
+            child: Builder(
+              builder: (ctx) {
+                final isImperial = state.settings.units == 'imperial';
+                final unit = isImperial ? 'lb' : 'kg';
+                final displayVol = isImperial ? totalVol * 2.20462 : totalVol;
+                return Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).cardTheme.color,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: border),
                   ),
-                  const Spacer(),
-                  _MiniOverviewStat(
-                    label: 'VOLUME',
-                    value: '${_fmtWeight(totalVol)} kg',
-                    color: GrindColors.blue,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _MiniOverviewStat(
+                          label: 'SESSIONS',
+                          value: '${filtered.length}',
+                          color: GrindColors.redTextOf(context),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _MiniOverviewStat(
+                          label: 'VOLUME',
+                          value: '${_fmtWeight(displayVol)} $unit',
+                          color: GrindColors.blue,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _MiniOverviewStat(
+                          label: 'TIME',
+                          value: _fmtDuration(totalMins),
+                          color: GrindColors.emeraldTextOf(context),
+                        ),
+                      ),
+                    ],
                   ),
-                  const Spacer(),
-                  _MiniOverviewStat(
-                    label: 'TIME',
-                    value: _fmtDuration(totalMins),
-                    color: GrindColors.emerald,
-                  ),
-                ],
-              ),
+                );
+              },
             ),
           ),
           Expanded(
             child: filtered.isEmpty
                 ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(28),
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(24),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -198,6 +214,7 @@ class _WorkoutsHistoryScreenState extends State<WorkoutsHistoryScreen> {
                             state.workouts.isEmpty
                                 ? 'No workouts logged yet'
                                 : 'No workouts match your filter',
+                            textAlign: TextAlign.center,
                             style: const TextStyle(
                               fontSize: 17,
                               fontWeight: FontWeight.w800,
@@ -318,12 +335,35 @@ class _TimelineWorkoutCard extends StatelessWidget {
         ? muted
         : (workout.synced ? GrindColors.emerald : GrindColors.amber);
 
-    return Card(
+    return Container(
       margin: const EdgeInsets.only(bottom: 10),
-      child: InkWell(
+      decoration: BoxDecoration(
+        color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
+        gradient: isDark
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  hasPr
+                      ? Color.lerp(GrindColors.darkCardElevated, GrindColors.emerald, 0.12)!
+                      : GrindColors.darkCardElevated,
+                  GrindColors.darkCard,
+                ],
+              )
+            : null,
         borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Padding(
+        border: Border.all(
+          color: hasPr
+              ? GrindColors.emerald.withValues(alpha: 0.45)
+              : (isDark ? GrindColors.darkBorderBright : border),
+        ),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: onTap,
+          child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -437,6 +477,7 @@ class _TimelineWorkoutCard extends StatelessWidget {
               ],
             ],
           ),
+        ),
         ),
       ),
     );
@@ -639,10 +680,12 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
                   Center(
                     child: Container(
                       width: 42,
-                      height: 4,
+                      height: 4.5,
                       decoration: BoxDecoration(
-                        color: muted.withValues(alpha: 0.4),
-                        borderRadius: BorderRadius.circular(4),
+                        color: isDark
+                            ? GrindColors.darkBorderBright
+                            : GrindColors.lightBorder,
+                        borderRadius: BorderRadius.circular(999),
                       ),
                     ),
                   ),
@@ -691,7 +734,6 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
                         selectedColor: GrindColors.red,
                         labelStyle: TextStyle(color: active ? Colors.white : null),
                         showCheckmark: false,
-                        visualDensity: VisualDensity.compact,
                         onSelected: (_) => setSheetState(() => feedCategory = c),
                       );
                     }).toList(),
@@ -739,7 +781,6 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
                         selectedColor: GrindColors.blue,
                         labelStyle: TextStyle(color: active ? Colors.white : null),
                         showCheckmark: false,
-                        visualDensity: VisualDensity.compact,
                         onSelected: (_) => setSheetState(() => chatRoom = r),
                       );
                     }).toList(),

@@ -224,7 +224,7 @@ class GrindPageContainer extends StatelessWidget {
   }
 }
 
-/// Unified bento surface card matching GRIND-X obsidian/studio tokens.
+/// Unified bento surface card matching GRIND-X True Black obsidian / studio tokens.
 class GrindSurfaceCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -234,6 +234,8 @@ class GrindSurfaceCard extends StatelessWidget {
   final Color? backgroundColor;
   final List<Color>? gradientColors;
   final double radius;
+  final bool elevated;
+  final Color? glowColor;
 
   const GrindSurfaceCard({
     super.key,
@@ -245,31 +247,71 @@ class GrindSurfaceCard extends StatelessWidget {
     this.backgroundColor,
     this.gradientColors,
     this.radius = GrindRadii.card,
+    this.elevated = false,
+    this.glowColor,
   });
 
   @override
   Widget build(BuildContext context) {
-    final border = accentBorderColor ?? GrindColors.borderOf(context);
-    final bg = backgroundColor ?? GrindColors.cardOf(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final border = accentBorderColor ??
+        (isDark
+            ? (elevated ? GrindColors.darkBorderBright : GrindColors.darkBorder)
+            : GrindColors.lightBorder);
+    final bg = backgroundColor ??
+        (elevated && isDark
+            ? GrindColors.darkCardElevated
+            : GrindColors.cardOf(context));
 
-    final box = Container(
-      margin: margin,
-      decoration: BoxDecoration(
-        color: gradientColors == null ? bg : null,
-        gradient: gradientColors != null
-            ? LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: gradientColors!,
-              )
-            : null,
-        borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: border),
-      ),
-      child: Padding(padding: padding, child: child),
+    final List<Color>? resolvedGradient = gradientColors ??
+        (backgroundColor == null && isDark
+            ? [
+                elevated
+                    ? const Color(0xFF161923)
+                    : const Color(0xFF101219),
+                GrindColors.darkCard,
+              ]
+            : null);
+
+    final shadows = glowColor != null
+        ? [
+            BoxShadow(
+              color: glowColor!.withValues(alpha: isDark ? 0.18 : 0.10),
+              blurRadius: 20,
+              offset: const Offset(0, 6),
+            ),
+          ]
+        : isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.03),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ];
+
+    final decoration = BoxDecoration(
+      color: resolvedGradient == null ? bg : null,
+      gradient: resolvedGradient != null
+          ? LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: resolvedGradient,
+            )
+          : null,
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(color: border),
+      boxShadow: shadows,
     );
 
-    if (onTap == null) return box;
+    if (onTap == null) {
+      return Container(
+        margin: margin,
+        decoration: decoration,
+        child: Padding(padding: padding, child: child),
+      );
+    }
 
     return Padding(
       padding: margin ?? EdgeInsets.zero,
@@ -279,18 +321,7 @@ class GrindSurfaceCard extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(radius),
           child: Ink(
-            decoration: BoxDecoration(
-              color: gradientColors == null ? bg : null,
-              gradient: gradientColors != null
-                  ? LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: gradientColors!,
-                    )
-                  : null,
-              borderRadius: BorderRadius.circular(radius),
-              border: Border.all(color: border),
-            ),
+            decoration: decoration,
             child: Padding(padding: padding, child: child),
           ),
         ),
@@ -299,13 +330,40 @@ class GrindSurfaceCard extends StatelessWidget {
   }
 }
 
-/// Unified section heading with eyebrow, title, subtitle, and optional trailing CTA.
+/// Theme-aware modal bottom sheet drag handle replacing ad-hoc grey bars.
+class GrindSheetHandle extends StatelessWidget {
+  final EdgeInsetsGeometry margin;
+
+  const GrindSheetHandle({
+    super.key,
+    this.margin = const EdgeInsets.only(bottom: 14),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Center(
+      child: Container(
+        margin: margin,
+        width: 42,
+        height: 4.5,
+        decoration: BoxDecoration(
+          color: isDark ? GrindColors.darkBorderBright : GrindColors.lightBorder,
+          borderRadius: BorderRadius.circular(999),
+        ),
+      ),
+    );
+  }
+}
+
+/// Unified section heading with crimson accent pill, title, subtitle, and optional CTA.
 class GrindSectionHeader extends StatelessWidget {
   final String title;
   final String? subtitle;
   final Widget? trailing;
   final String? actionLabel;
   final VoidCallback? onActionTap;
+  final Color? accentColor;
 
   const GrindSectionHeader({
     super.key,
@@ -314,21 +372,42 @@ class GrindSectionHeader extends StatelessWidget {
     this.trailing,
     this.actionLabel,
     this.onActionTap,
+    this.accentColor,
   });
 
   @override
   Widget build(BuildContext context) {
     final muted = GrindColors.mutedOf(context);
+    final pillColor = accentColor ?? GrindColors.red;
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: GrindText.sectionTitle(context)),
+              Semantics(
+                header: true,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 3.5,
+                      height: 15,
+                      decoration: BoxDecoration(
+                        color: pillColor,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(title, style: GrindText.sectionTitle(context)),
+                    ),
+                  ],
+                ),
+              ),
               if (subtitle != null && subtitle!.isNotEmpty) ...[
-                const SizedBox(height: 2),
+                const SizedBox(height: 3),
                 Text(
                   subtitle!,
                   style: TextStyle(fontSize: 12, color: muted, fontWeight: FontWeight.w500),
@@ -345,9 +424,9 @@ class GrindSectionHeader extends StatelessWidget {
           TextButton(
             onPressed: onActionTap,
             style: TextButton.styleFrom(
-              minimumSize: const Size(44, 36),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              foregroundColor: GrindColors.red,
+              minimumSize: const Size(48, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              foregroundColor: GrindColors.redTextOf(context),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -372,6 +451,8 @@ class GrindStatusBadge extends StatelessWidget {
   final IconData icon;
   final Color color;
   final bool compact;
+  final VoidCallback? onTap;
+  final String? semanticsLabel;
 
   const GrindStatusBadge({
     super.key,
@@ -379,11 +460,13 @@ class GrindStatusBadge extends StatelessWidget {
     required this.icon,
     required this.color,
     this.compact = false,
+    this.onTap,
+    this.semanticsLabel,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final pill = Container(
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 8 : 10,
         vertical: compact ? 3 : 5,
@@ -414,6 +497,33 @@ class GrindStatusBadge extends StatelessWidget {
         ],
       ),
     );
+
+    if (onTap == null) {
+      return Semantics(
+        label: semanticsLabel ?? label,
+        child: ExcludeSemantics(child: pill),
+      );
+    }
+
+    return Semantics(
+      button: true,
+      label: semanticsLabel ?? label,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(GrindRadii.pill),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: ExcludeSemantics(child: pill),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -438,51 +548,72 @@ class GrindMetricTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GrindSurfaceCard(
-      onTap: onTap,
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final semanticSummary =
+        sublabel != null && sublabel!.isNotEmpty ? '$label: $value, $sublabel' : '$label: $value';
+    return Semantics(
+      button: onTap != null,
+      label: semanticSummary,
+      child: ExcludeSemantics(
+        child: GrindSurfaceCard(
+          onTap: onTap,
+          padding: const EdgeInsets.all(14),
+          accentBorderColor: isDark
+              ? Color.lerp(GrindColors.darkBorder, accent, 0.25)
+              : null,
+          gradientColors: isDark
+              ? [
+                  Color.lerp(GrindColors.darkCardElevated, accent, 0.08)!,
+                  GrindColors.darkCard,
+                ]
+              : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(GrindRadii.sm),
-                ),
-                child: Icon(icon, size: 17, color: accent),
+              Row(
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: isDark ? 0.16 : 0.12),
+                      borderRadius: BorderRadius.circular(GrindRadii.sm),
+                      border: Border.all(
+                        color: accent.withValues(alpha: isDark ? 0.35 : 0.25),
+                      ),
+                    ),
+                    child: Icon(icon, size: 17, color: accent),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      label.toUpperCase(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GrindText.eyebrow(GrindColors.mutedOf(context)),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  label.toUpperCase(),
+              const SizedBox(height: 11),
+              Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GrindText.metric(context, size: 22),
+              ),
+              if (sublabel != null && sublabel!.isNotEmpty) ...[
+                const SizedBox(height: 3),
+                Text(
+                  sublabel!,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: GrindText.eyebrow(GrindColors.mutedOf(context)),
+                  style: GrindText.caption(context),
                 ),
-              ),
+              ],
             ],
           ),
-          const SizedBox(height: 10),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: GrindText.metric(context, size: 21),
-          ),
-          if (sublabel != null && sublabel!.isNotEmpty) ...[
-            const SizedBox(height: 3),
-            Text(
-              sublabel!,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: GrindText.caption(context),
-            ),
-          ],
-        ],
+        ),
       ),
     );
   }
@@ -495,6 +626,8 @@ class GrindRadialGauge extends StatelessWidget {
   final double strokeWidth;
   final Color accent;
   final Widget center;
+  final String? semanticsLabel;
+  final String? semanticsValue;
 
   const GrindRadialGauge({
     super.key,
@@ -503,18 +636,21 @@ class GrindRadialGauge extends StatelessWidget {
     this.size = 132,
     this.strokeWidth = 11,
     this.accent = GrindColors.cyan,
+    this.semanticsLabel,
+    this.semanticsValue,
   });
 
   @override
   Widget build(BuildContext context) {
     final safeProgress = progress.isNaN ? 0.0 : progress.clamp(0.0, 1.0);
     final trackColor = GrindColors.borderOf(context);
-    return SizedBox(
+    final duration = GrindLayout.motionDuration(context, const Duration(milliseconds: 280));
+    final gauge = SizedBox(
       width: size,
       height: size,
       child: TweenAnimationBuilder<double>(
         tween: Tween<double>(begin: 0, end: safeProgress),
-        duration: const Duration(milliseconds: 280),
+        duration: duration,
         curve: Curves.easeOutCubic,
         builder: (_, value, __) => CustomPaint(
           painter: _RadialArcPainter(
@@ -526,6 +662,17 @@ class GrindRadialGauge extends StatelessWidget {
           child: Center(child: center),
         ),
       ),
+    );
+
+    if (semanticsLabel == null && semanticsValue == null) {
+      return gauge;
+    }
+
+    return Semantics(
+      label: semanticsLabel,
+      value: semanticsValue ?? '${(safeProgress * 100).round()}%',
+      readOnly: true,
+      child: ExcludeSemantics(child: gauge),
     );
   }
 }
@@ -558,31 +705,55 @@ class _RadialArcPainter extends CustomPainter {
     canvas.drawCircle(center, radius, trackPaint);
 
     if (progress > 0.002) {
+      final arcRect = Rect.fromCircle(center: center, radius: radius);
+      final sweep = sweepTotal * progress;
+
       final glowPaint = Paint()
-        ..color = accentColor.withValues(alpha: 0.25)
+        ..color = accentColor.withValues(alpha: 0.24)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = strokeWidth + 4
+        ..strokeWidth = strokeWidth + 5
         ..strokeCap = StrokeCap.round;
       canvas.drawArc(
-        Rect.fromCircle(center: center, radius: radius),
+        arcRect,
         startAngle,
-        sweepTotal * progress,
+        sweep,
         false,
         glowPaint,
       );
 
       final fgPaint = Paint()
-        ..color = accentColor
+        ..shader = SweepGradient(
+          startAngle: 0,
+          endAngle: sweepTotal,
+          colors: [
+            Color.lerp(accentColor, Colors.white, 0.22) ?? accentColor,
+            accentColor,
+          ],
+          transform: const GradientRotation(startAngle),
+        ).createShader(arcRect)
         ..style = PaintingStyle.stroke
         ..strokeWidth = strokeWidth
         ..strokeCap = StrokeCap.round;
       canvas.drawArc(
-        Rect.fromCircle(center: center, radius: radius),
+        arcRect,
         startAngle,
-        sweepTotal * progress,
+        sweep,
         false,
         fgPaint,
       );
+
+      if (progress > 0.03 && progress < 0.995) {
+        final endAngle = startAngle + sweep;
+        final tip = Offset(
+          center.dx + radius * math.cos(endAngle),
+          center.dy + radius * math.sin(endAngle),
+        );
+        canvas.drawCircle(
+          tip,
+          strokeWidth * 0.28,
+          Paint()..color = Colors.white.withValues(alpha: 0.9),
+        );
+      }
     }
   }
 
@@ -802,12 +973,6 @@ class GrindSideMenuDrawer extends StatelessWidget {
         onTap: () => selectAndRun(() => onNavigateTab(0)),
       ),
       (
-        label: 'Dashboard',
-        icon: Icons.grid_view_rounded,
-        active: currentTabIndex == 0,
-        onTap: () => selectAndRun(() => onNavigateTab(0)),
-      ),
-      (
         label: 'Workout Session',
         icon: Icons.bolt_rounded,
         active: currentTabIndex == 2,
@@ -916,20 +1081,28 @@ class GrindSideMenuDrawer extends StatelessWidget {
         child: Column(
           children: [
             Container(
-              padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 12, 12),
               decoration: BoxDecoration(
                 border: Border(bottom: BorderSide(color: border)),
               ),
               child: Row(
                 children: [
-                  GestureDetector(
-                    onTap: () => selectAndRun(() => onNavigateTab(0)),
-                    child: const GrindBrandLogo(height: 26, maxWidth: 110),
+                  Semantics(
+                    button: true,
+                    label: 'Go to Home dashboard',
+                    child: InkWell(
+                      onTap: () => selectAndRun(() => onNavigateTab(0)),
+                      borderRadius: BorderRadius.circular(10),
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+                        child: GrindBrandLogo(height: 26, maxWidth: 110),
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Align(
-                      alignment: Alignment.centerLeft,
+                      alignment: AlignmentDirectional.centerStart,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 8, vertical: 3),
@@ -977,9 +1150,11 @@ class GrindSideMenuDrawer extends StatelessWidget {
                     ),
                   ),
                   IconButton(
+                    tooltip: 'Close menu',
                     onPressed: () => Navigator.of(context).pop(),
                     icon: Icon(Icons.close_rounded, size: 20, color: muted),
                     style: IconButton.styleFrom(
+                      minimumSize: const Size(48, 48),
                       backgroundColor: cardBg,
                       side: BorderSide(color: border),
                     ),
@@ -994,11 +1169,17 @@ class GrindSideMenuDrawer extends StatelessWidget {
                   ...navItems.map((item) {
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 7),
-                      child: InkWell(
-                        onTap: item.onTap,
-                        borderRadius: BorderRadius.circular(14),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+                      child: Semantics(
+                        button: true,
+                        selected: item.active,
+                        label: item.label,
+                        child: InkWell(
+                          onTap: item.onTap,
+                          borderRadius: BorderRadius.circular(14),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
                           decoration: BoxDecoration(
                             color: item.active
                                 ? (isDark
@@ -1063,6 +1244,8 @@ class GrindSideMenuDrawer extends StatelessWidget {
                           ),
                         ),
                       ),
+                    ),
+                    ),
                     );
                   }),
                   const SizedBox(height: 8),
@@ -1306,24 +1489,33 @@ class _DrawerActionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
-        child: Row(
-          children: [
-            Icon(icon, size: 18, color: muted),
-            const SizedBox(width: 11),
-            Text(
-              label,
-              style: TextStyle(
-                color: textColor,
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-              ),
+    return Semantics(
+      button: true,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 11),
+            child: Row(
+              children: [
+                Icon(icon, size: 18, color: muted),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      color: textColor,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

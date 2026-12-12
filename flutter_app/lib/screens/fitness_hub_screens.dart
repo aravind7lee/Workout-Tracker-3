@@ -268,8 +268,22 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
     required int totalCheckIns,
     required bool checkedInToday,
   }) {
-    return Card(
-      margin: EdgeInsets.zero,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
+        gradient: isDark
+            ? const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF21070C), GrindColors.darkCard],
+              )
+            : null,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isDark ? GrindColors.red.withValues(alpha: 0.42) : GrindColors.lightBorder,
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -477,24 +491,41 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
       return (workoutCountsByDay[k] ?? 0) > 0 || checkInDates.contains(k);
     }).length;
 
-    return Card(
-      margin: EdgeInsets.zero,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
+        gradient: isDark
+            ? const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF0A1914), GrindColors.darkCard],
+              )
+            : null,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isDark ? GrindColors.emerald.withValues(alpha: 0.34) : GrindColors.lightBorder,
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  '30-DAY ACTIVITY HEATMAP',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 0.8,
+                const Expanded(
+                  child: Text(
+                    '30-DAY ACTIVITY HEATMAP',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.8,
+                    ),
                   ),
                 ),
+                const SizedBox(width: 8),
                 Text(
                   '$activeLast30 / 30 days active',
                   style: const TextStyle(
@@ -663,16 +694,19 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'STREAK MILESTONES LADDER',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 0.8,
+                const Expanded(
+                  child: Text(
+                    'STREAK MILESTONES LADDER',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.8,
+                    ),
                   ),
                 ),
+                const SizedBox(width: 8),
                 Text(
                   '$unlockedCount / ${_milestones.length} unlocked',
                   style: const TextStyle(
@@ -1100,8 +1134,28 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     final tierText = _tierLabel(a.tier);
     final ratio = a.ratio;
 
-    return Card(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
       margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
+        gradient: isDark && a.unlocked
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color.lerp(GrindColors.darkCardElevated, tierColor, 0.12)!,
+                  GrindColors.darkCard,
+                ],
+              )
+            : null,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: a.unlocked
+              ? tierColor.withValues(alpha: isDark ? 0.45 : 0.35)
+              : (isDark ? GrindColors.darkBorder : GrindColors.lightBorder),
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
@@ -1212,18 +1266,21 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
             ),
             const SizedBox(height: 12),
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Progress: ${_hubFormatInt(a.progress)} / ${_hubFormatInt(a.target)}',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
-                    color: a.unlocked
-                        ? GrindColors.emerald
-                        : _hubMutedColor(context),
+                Expanded(
+                  child: Text(
+                    'Progress: ${_hubFormatInt(a.progress)} / ${_hubFormatInt(a.target)}',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: a.unlocked
+                          ? GrindColors.emerald
+                          : _hubMutedColor(context),
+                    ),
                   ),
                 ),
+                const SizedBox(width: 8),
                 Text(
                   '${(ratio * 100).round()}%',
                   style: TextStyle(
@@ -1438,25 +1495,33 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'REPORT TIMEFRAME',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 0.8,
-                  ),
-                ),
-                if (report != null)
-                  Text(
-                    report.period,
-                    style: const TextStyle(
+                const Expanded(
+                  child: Text(
+                    'REPORT TIMEFRAME',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
                       fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: GrindColors.red,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.8,
                     ),
                   ),
+                ),
+                if (report != null) ...[
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      report.period,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: GrindColors.red,
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
             const SizedBox(height: 10),
@@ -1509,8 +1574,22 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
     BuildContext context,
     WeeklyProgressReportRecord report,
   ) {
-    return Card(
-      margin: EdgeInsets.zero,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
+        gradient: isDark
+            ? const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [GrindColors.darkCardElevated, GrindColors.darkCard],
+              )
+            : null,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isDark ? GrindColors.darkBorderBright : GrindColors.lightBorder,
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
@@ -1895,15 +1974,18 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            entry.key,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w800,
+                          Expanded(
+                            child: Text(
+                              entry.key,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ),
+                          const SizedBox(width: 8),
                           Text(
                             '${entry.value}%',
                             style: TextStyle(

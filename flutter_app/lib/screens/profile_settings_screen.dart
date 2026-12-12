@@ -407,11 +407,13 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                       children: [
                         Center(
                           child: Container(
-                            width: 40,
-                            height: 4,
+                            width: 42,
+                            height: 4.5,
                             decoration: BoxDecoration(
-                              color: Colors.grey.withValues(alpha: 0.4),
-                              borderRadius: BorderRadius.circular(99),
+                              color: Theme.of(ctx).brightness == Brightness.dark
+                                  ? GrindColors.darkBorderBright
+                                  : GrindColors.lightBorder,
+                              borderRadius: BorderRadius.circular(999),
                             ),
                           ),
                         ),
@@ -809,23 +811,39 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     final displayEmail = user?.email ?? 'offline@grindx.local';
     final isGuest = user?.isOfflineGuest ?? true;
 
-    return Card(
-      margin: EdgeInsets.zero,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => const MyProfileScreen()),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
+        gradient: isDark
+            ? const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF170B10), GrindColors.darkCard],
+              )
+            : null,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isDark ? GrindColors.darkBorderBright : GrindColors.lightBorder,
         ),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              GrindUserAvatar(
-                user: user,
-                radius: 28,
-                showOnlineDot: true,
-                isOnlineDot: state.isCloudUser && state.isOnline,
-              ),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const MyProfileScreen()),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                GrindUserAvatar(
+                  user: user,
+                  radius: 28,
+                  showOnlineDot: true,
+                  isOnlineDot: state.isCloudUser && state.isOnline,
+                ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -918,6 +936,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }
