@@ -38,8 +38,15 @@ class OnboardingScreen extends StatefulWidget {
 class _OnboardingScreenState extends State<OnboardingScreen> {
   static const int _totalSteps = 8;
 
-  static const List<({String id, String title, String subtitle, String delta, IconData icon, Color color})>
-      _goalOptions = [
+  static const List<
+      ({
+        String id,
+        String title,
+        String subtitle,
+        String delta,
+        IconData icon,
+        Color color
+      })> _goalOptions = [
     (
       id: 'deficit',
       title: 'Lose Weight',
@@ -82,7 +89,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     ),
   ];
 
-  static const List<({String id, String title, String subtitle, String mult})> _activityOptions = [
+  static const List<({String id, String title, String subtitle, String mult})>
+      _activityOptions = [
     (
       id: 'sedentary',
       title: 'Sedentary',
@@ -115,16 +123,22 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     ),
   ];
 
-  static const List<({String id, String title, String subtitle})> _experienceOptions = [
+  static const List<({String id, String title, String subtitle})>
+      _experienceOptions = [
     (id: 'beginner', title: 'Beginner', subtitle: 'Under 1 year'),
     (id: 'intermediate', title: 'Intermediate', subtitle: '1–3 years'),
     (id: 'advanced', title: 'Advanced', subtitle: '3+ years'),
   ];
 
-  static const List<({String id, String label, IconData icon})> _genderOptions = [
+  static const List<({String id, String label, IconData icon})> _genderOptions =
+      [
     (id: 'male', label: 'Male', icon: Icons.male_rounded),
     (id: 'female', label: 'Female', icon: Icons.female_rounded),
-    (id: 'other', label: 'Prefer Not to Say', icon: Icons.person_outline_rounded),
+    (
+      id: 'other',
+      label: 'Prefer Not to Say',
+      icon: Icons.person_outline_rounded
+    ),
   ];
 
   static const List<_SplitOption> _availableSplits = [
@@ -134,7 +148,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       frequency: 6,
       difficulty: 'Intermediate - Advanced',
       category: 'Hypertrophy & Strength',
-      description: 'Gold-standard 6-day split alternating push, pull, and leg days for maximum growth.',
+      description:
+          'Gold-standard 6-day split alternating push, pull, and leg days for maximum growth.',
       days: [
         'Push (Chest, Delts, Triceps)',
         'Pull (Back, Traps, Biceps)',
@@ -150,7 +165,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       frequency: 4,
       difficulty: 'All Levels',
       category: 'Balanced Hypertrophy',
-      description: 'Balance of frequency and recovery, hitting upper and lower body twice a week.',
+      description:
+          'Balance of frequency and recovery, hitting upper and lower body twice a week.',
       days: [
         'Upper Body A (Chest/Back/Arms)',
         'Lower Body A (Quads/Hamstrings)',
@@ -164,8 +180,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       frequency: 5,
       difficulty: 'Intermediate',
       category: 'Athletic Conditioning',
-      description: 'High frequency split combining heavy upper/lower work with an explosive day 5.',
-      days: ['Upper Body', 'Lower Body', 'Upper Body', 'Lower Body', 'Full Body & Core'],
+      description:
+          'High frequency split combining heavy upper/lower work with an explosive day 5.',
+      days: [
+        'Upper Body',
+        'Lower Body',
+        'Upper Body',
+        'Lower Body',
+        'Full Body & Core'
+      ],
     ),
     _SplitOption(
       id: 'arnold-6',
@@ -173,7 +196,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       frequency: 6,
       difficulty: 'Advanced',
       category: 'Classic Bodybuilding',
-      description: 'Antagonist pairing for chest & back, shoulders & arms, and legs.',
+      description:
+          'Antagonist pairing for chest & back, shoulders & arms, and legs.',
       days: [
         'Chest & Back',
         'Shoulders & Arms',
@@ -189,8 +213,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       frequency: 5,
       difficulty: 'Intermediate - Advanced',
       category: 'Maximum Isolation',
-      description: 'Dedicated high-volume focus on one major muscle group per training session.',
-      days: ['Chest Day', 'Back Day', 'Shoulder Day', 'Leg Day', 'Arm Day (Biceps/Triceps)'],
+      description:
+          'Dedicated high-volume focus on one major muscle group per training session.',
+      days: [
+        'Chest Day',
+        'Back Day',
+        'Shoulder Day',
+        'Leg Day',
+        'Arm Day (Biceps/Triceps)'
+      ],
     ),
     _SplitOption(
       id: 'full-body-3',
@@ -198,8 +229,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       frequency: 3,
       difficulty: 'Beginner - Intermediate',
       category: 'Time Efficient & Functional',
-      description: 'Compound movements 3 days a week with full rest days between sessions.',
-      days: ['Full Body Workout A', 'Full Body Workout B', 'Full Body Workout C'],
+      description:
+          'Compound movements 3 days a week with full rest days between sessions.',
+      days: [
+        'Full Body Workout A',
+        'Full Body Workout B',
+        'Full Body Workout C'
+      ],
     ),
     _SplitOption(
       id: 'ppl-recovery-7',
@@ -207,8 +243,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       frequency: 7,
       difficulty: 'Elite Athletes',
       category: 'High Volume',
-      description: 'Relentless 6-day lifting with an active recovery & mobility session on day 7.',
-      days: ['Push', 'Pull', 'Legs', 'Push', 'Pull', 'Legs', 'Active Recovery & Mobility'],
+      description:
+          'Relentless 6-day lifting with an active recovery & mobility session on day 7.',
+      days: [
+        'Push',
+        'Pull',
+        'Legs',
+        'Push',
+        'Pull',
+        'Legs',
+        'Active Recovery & Mobility'
+      ],
     ),
     _SplitOption(
       id: 'full-body-2',
@@ -216,7 +261,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       frequency: 2,
       difficulty: 'Beginner / Busy Schedule',
       category: 'Minimalist Strength',
-      description: 'Maintain strength and muscle efficiently on a compact weekly schedule.',
+      description:
+          'Maintain strength and muscle efficiently on a compact weekly schedule.',
       days: ['Full Body Heavy Compound', 'Full Body Hypertrophy'],
     ),
   ];
@@ -254,7 +300,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final state = context.read<AppState>();
     final user = state.currentUser;
     _units = state.settings.units == 'imperial' ? 'imperial' : 'metric';
-    _view = (!widget.forceWizard && user?.onboardingCompleted == true) ? 'summary' : 'wizard';
+    _view = (!widget.forceWizard && user?.onboardingCompleted == true)
+        ? 'summary'
+        : 'wizard';
     _hydrateFromUser(state);
   }
 
@@ -267,8 +315,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
     if (user != null) {
       if (validGoals.contains(user.goal)) _goal = user.goal;
-      if (validActivity.contains(user.activityLevel)) _activityLevel = user.activityLevel;
-      if (validExp.contains(user.experienceLevel)) _experienceLevel = user.experienceLevel;
+      if (validActivity.contains(user.activityLevel)) {
+        _activityLevel = user.activityLevel;
+      }
+      if (validExp.contains(user.experienceLevel)) {
+        _experienceLevel = user.experienceLevel;
+      }
       _trainingFrequency = user.trainingFrequency.clamp(1, 7);
       if (validGenders.contains(user.gender)) _gender = user.gender;
     }
@@ -277,7 +329,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final hCm = user?.heightCm ?? 175.0;
     final wKg = user?.currentWeightKg ??
         (state.bodyMetrics.isNotEmpty ? state.bodyMetrics.first.weight : 75.0);
-    _setMetricDisplayValues(heightCm: hCm, currentKg: wKg, targetKg: user?.targetWeightKg);
+    _setMetricDisplayValues(
+        heightCm: hCm, currentKg: wKg, targetKg: user?.targetWeightKg);
 
     if (user?.bodyFatPercentage != null) {
       _bodyFatCtrl.text = _fmtNum(user!.bodyFatPercentage!);
@@ -356,7 +409,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return _units == 'metric' ? val : val / 2.20462;
   }
 
-  int get _parsedAge => (int.tryParse(_ageCtrl.text.trim()) ?? 25).clamp(13, 100);
+  int get _parsedAge =>
+      (int.tryParse(_ageCtrl.text.trim()) ?? 25).clamp(13, 100);
   double get _parsedHeightCm => _heightCmValue.clamp(100.0, 250.0);
   double get _parsedWeightKg => _toKg(_weightCtrl.text).clamp(25.0, 350.0);
 
@@ -401,7 +455,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       final rawTarget = _targetWeightCtrl.text.trim();
       if (rawTarget.isNotEmpty) {
         final t = _toKg(rawTarget);
-        if (t < 25 || t > 350) return 'Enter a valid target weight or leave blank.';
+        if (t < 25 || t > 350) {
+          return 'Enter a valid target weight or leave blank.';
+        }
       }
       final rawBf = _bodyFatCtrl.text.trim();
       if (rawBf.isNotEmpty) {
@@ -440,7 +496,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     } else if (_step > 0) {
       setState(() => _step--);
     } else {
-      if (context.read<AppState>().currentUser?.onboardingCompleted == true && !widget.forceWizard) {
+      if (context.read<AppState>().currentUser?.onboardingCompleted == true &&
+          !widget.forceWizard) {
         setState(() => _view = 'summary');
       } else if (Navigator.of(context).canPop()) {
         Navigator.of(context).pop(false);
@@ -457,7 +514,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       _units = nextUnit;
       _validationError = '';
       if (currentH >= 100 && currentH <= 250 && currentW >= 25) {
-        _setMetricDisplayValues(heightCm: currentH, currentKg: currentW, targetKg: currentT);
+        _setMetricDisplayValues(
+            heightCm: currentH, currentKg: currentW, targetKg: currentT);
       } else {
         _heightCtrl.clear();
         _feetCtrl.clear();
@@ -521,7 +579,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Reset fitness setup?', style: TextStyle(fontWeight: FontWeight.w900)),
+        title: const Text('Reset fitness setup?',
+            style: TextStyle(fontWeight: FontWeight.w900)),
         content: const Text(
           'This clears your onboarding setup answers and restarts the 8-step setup. Your workout history and plans stay safe.',
         ),
@@ -532,7 +591,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            style: FilledButton.styleFrom(backgroundColor: GrindColors.red, foregroundColor: Colors.white),
+            style: FilledButton.styleFrom(
+                backgroundColor: GrindColors.red,
+                foregroundColor: Colors.white),
             child: const Text('Reset & Start Again'),
           ),
         ],
@@ -565,9 +626,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           builder: (ctx, setSheetState) {
             final filtered = filter == 'all'
                 ? _availableSplits
-                : _availableSplits.where((s) => '${s.frequency}' == filter).toList();
+                : _availableSplits
+                    .where((s) => '${s.frequency}' == filter)
+                    .toList();
             return ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.85),
+              constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(ctx).size.height * 0.85),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                 child: Column(
@@ -588,7 +652,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     const SizedBox(height: 12),
                     Row(
                       children: [
-                        const Icon(Icons.fitness_center_rounded, color: GrindColors.red),
+                        const Icon(Icons.fitness_center_rounded,
+                            color: GrindColors.red),
                         const SizedBox(width: 8),
                         const Expanded(
                           child: Column(
@@ -596,7 +661,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             children: [
                               Text(
                                 'Browse Workout Splits',
-                                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+                                style: TextStyle(
+                                    fontSize: 17, fontWeight: FontWeight.w900),
                               ),
                               Text(
                                 'Choose any split without exiting setup',
@@ -615,15 +681,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: Row(
-                        children: ['all', '2', '3', '4', '5', '6', '7'].map((f) {
+                        children:
+                            ['all', '2', '3', '4', '5', '6', '7'].map((f) {
                           final active = filter == f;
                           return Padding(
                             padding: const EdgeInsets.only(right: 6),
                             child: ChoiceChip(
-                              label: Text(f == 'all' ? 'All Splits' : '$f Days/Wk'),
+                              label: Text(
+                                  f == 'all' ? 'All Splits' : '$f Days/Wk'),
                               selected: active,
                               selectedColor: GrindColors.red,
-                              onSelected: (_) => setSheetState(() => filter = f),
+                              onSelected: (_) =>
+                                  setSheetState(() => filter = f),
                               labelStyle: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w800,
@@ -650,7 +719,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                   : Theme.of(ctx).cardTheme.color,
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(
-                                color: isSelected ? GrindColors.red : _border(ctx),
+                                color:
+                                    isSelected ? GrindColors.red : _border(ctx),
                                 width: isSelected ? 1.6 : 1,
                               ),
                             ),
@@ -673,12 +743,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                 const SizedBox(height: 8),
                                 Text(
                                   split.name,
-                                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+                                  style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w900),
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
                                   split.description,
-                                  style: TextStyle(fontSize: 12, color: _muted(ctx)),
+                                  style: TextStyle(
+                                      fontSize: 12, color: _muted(ctx)),
                                 ),
                                 const SizedBox(height: 10),
                                 Align(
@@ -692,16 +765,23 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                       Navigator.of(ctx).pop();
                                     },
                                     style: FilledButton.styleFrom(
-                                      backgroundColor: isSelected ? GrindColors.emerald : GrindColors.red,
+                                      backgroundColor: isSelected
+                                          ? GrindColors.emerald
+                                          : GrindColors.red,
                                       foregroundColor: Colors.white,
                                       shape: RoundedRectangleBorder(
                                         borderRadius: BorderRadius.circular(12),
                                       ),
                                     ),
-                                    icon: const Icon(Icons.check_rounded, size: 16),
+                                    icon: const Icon(Icons.check_rounded,
+                                        size: 16),
                                     label: Text(
-                                      isSelected ? 'Selected' : 'Select This Split',
-                                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                                      isSelected
+                                          ? 'Selected'
+                                          : 'Select This Split',
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 12),
                                     ),
                                   ),
                                 ),
@@ -721,12 +801,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
-  ({double bmi, String label, Color color}) _bmiInfo(double weightKg, double heightCm) {
+  ({double bmi, String label, Color color}) _bmiInfo(
+      double weightKg, double heightCm) {
     final meters = heightCm / 100.0;
     final bmi = meters <= 0 ? 0.0 : weightKg / (meters * meters);
-    if (bmi < 18.5) return (bmi: bmi, label: 'Underweight', color: GrindColors.blue);
-    if (bmi < 25.0) return (bmi: bmi, label: 'Healthy', color: GrindColors.emerald);
-    if (bmi < 30.0) return (bmi: bmi, label: 'Overweight', color: GrindColors.amber);
+    if (bmi < 18.5) {
+      return (bmi: bmi, label: 'Underweight', color: GrindColors.blue);
+    }
+    if (bmi < 25.0) {
+      return (bmi: bmi, label: 'Healthy', color: GrindColors.emerald);
+    }
+    if (bmi < 30.0) {
+      return (bmi: bmi, label: 'Overweight', color: GrindColors.amber);
+    }
     return (bmi: bmi, label: 'Obese', color: GrindColors.red);
   }
 
@@ -778,7 +865,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ('Current weight', '${_fmtNum(_parsedWeightKg)} kg'),
       (
         'Target weight',
-        _parsedTargetWeightKg != null ? '${_fmtNum(_parsedTargetWeightKg!)} kg' : 'Not set',
+        _parsedTargetWeightKg != null
+            ? '${_fmtNum(_parsedTargetWeightKg!)} kg'
+            : 'Not set',
       ),
       ('Primary goal', goalObj.title),
       ('Training schedule', '$_trainingFrequency days per week'),
@@ -794,11 +883,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             padding: const EdgeInsets.only(right: 12),
             child: Center(
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: GrindColors.emerald.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: GrindColors.emerald.withValues(alpha: 0.35)),
+                  border: Border.all(
+                      color: GrindColors.emerald.withValues(alpha: 0.35)),
                 ),
                 child: const Text(
                   'ACTIVE & SYNCED',
@@ -823,156 +914,170 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             30,
           ),
           children: [
-          Container(
-            decoration: BoxDecoration(
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? GrindColors.darkCard
-                  : GrindColors.lightCard,
-              gradient: Theme.of(context).brightness == Brightness.dark
-                  ? const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [Color(0xFF1F080E), GrindColors.darkCard],
-                    )
-                  : null,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
+            Container(
+              decoration: BoxDecoration(
                 color: Theme.of(context).brightness == Brightness.dark
-                    ? GrindColors.red.withValues(alpha: 0.42)
-                    : GrindColors.lightBorder,
+                    ? GrindColors.darkCard
+                    : GrindColors.lightCard,
+                gradient: Theme.of(context).brightness == Brightness.dark
+                    ? const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFF1F080E), GrindColors.darkCard],
+                      )
+                    : null,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? GrindColors.red.withValues(alpha: 0.42)
+                      : GrindColors.lightBorder,
+                ),
               ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Row(
-                    children: [
-                      Icon(Icons.auto_awesome_rounded, color: GrindColors.red, size: 18),
-                      SizedBox(width: 6),
-                      Text(
-                        'CURRENT RECOMMENDATION',
-                        style: TextStyle(
-                          color: GrindColors.red,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1.0,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.auto_awesome_rounded,
+                            color: GrindColors.red, size: 18),
+                        SizedBox(width: 6),
+                        Text(
+                          'CURRENT RECOMMENDATION',
+                          style: TextStyle(
+                            color: GrindColors.red,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 1.0,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    rec.name,
-                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '$_trainingFrequency training days / week • ${plan.targets.calories.round()} kcal target',
-                    style: TextStyle(fontSize: 13, color: muted, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: List.generate(rec.days.length, (i) {
-                      return Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).colorScheme.surface,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: border),
-                        ),
-                        child: Text(
-                          'Day ${i + 1}: ${rec.days[i]}',
-                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
-                        ),
-                      );
-                    }),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: metricsGrid.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              childAspectRatio: 2.15,
-            ),
-            itemBuilder: (_, idx) {
-              final item = metricsGrid[idx];
-              return Card(
-                margin: EdgeInsets.zero,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        item.$1.toUpperCase(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      rec.name,
+                      style: const TextStyle(
+                          fontSize: 22, fontWeight: FontWeight.w900),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '$_trainingFrequency training days / week • ${plan.targets.calories.round()} kcal target',
+                      style: TextStyle(
+                          fontSize: 13,
                           color: muted,
+                          fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: List.generate(rec.days.length, (i) {
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).colorScheme.surface,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: border),
+                          ),
+                          child: Text(
+                            'Day ${i + 1}: ${rec.days[i]}',
+                            style: const TextStyle(
+                                fontSize: 11.5, fontWeight: FontWeight.w700),
+                          ),
+                        );
+                      }),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: metricsGrid.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                childAspectRatio: 2.15,
+              ),
+              itemBuilder: (_, idx) {
+                final item = metricsGrid[idx];
+                return Card(
+                  margin: EdgeInsets.zero,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          item.$1.toUpperCase(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            color: muted,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        item.$2,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900),
-                      ),
-                    ],
+                        const SizedBox(height: 4),
+                        Text(
+                          item.$2,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 14.5, fontWeight: FontWeight.w900),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed:
+                        _resetting ? null : () => _confirmResetSetup(state),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14)),
+                    ),
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    label: const Text('Reset setup',
+                        style: TextStyle(fontWeight: FontWeight.w800)),
                   ),
                 ),
-              );
-            },
-          ),
-          const SizedBox(height: 18),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _resetting ? null : () => _confirmResetSetup(state),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(48),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: () => setState(() {
+                      _step = 0;
+                      _view = 'wizard';
+                    }),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: GrindColors.red,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size.fromHeight(48),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14)),
+                    ),
+                    icon: const Icon(Icons.edit_rounded, size: 17),
+                    label: const Text('Edit setup (8 steps)',
+                        style: TextStyle(fontWeight: FontWeight.w900)),
                   ),
-                  icon: const Icon(Icons.refresh_rounded, size: 18),
-                  label: const Text('Reset setup', style: TextStyle(fontWeight: FontWeight.w800)),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: () => setState(() {
-                    _step = 0;
-                    _view = 'wizard';
-                  }),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: GrindColors.red,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size.fromHeight(48),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  ),
-                  icon: const Icon(Icons.edit_rounded, size: 17),
-                  label: const Text('Edit setup (8 steps)', style: TextStyle(fontWeight: FontWeight.w900)),
-                ),
-              ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -989,250 +1094,254 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           maxWidth: 680,
           child: Column(
             children: [
-            // Top bar matching website Screenshot ("Setup Step [1 of 8]" + Back + Progress line)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      IconButton(
-                        onPressed: _saving ? null : _prevStep,
-                        style: IconButton.styleFrom(
-                          backgroundColor: surface,
-                          side: BorderSide(color: border),
-                        ),
-                        icon: Icon(
-                          _step == 0 ? Icons.arrow_back_rounded : Icons.chevron_left_rounded,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      const GrindBrandLogo(height: 22, maxWidth: 92),
-                      const SizedBox(width: 8),
-                      const Spacer(),
-                      Flexible(
-                        child: Text(
-                          'Setup Step',
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                            color: muted,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: GrindColors.red.withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: GrindColors.red.withValues(alpha: 0.4)),
-                        ),
-                        child: Text(
-                          '${_step + 1} of $_totalSteps',
-                          style: const TextStyle(
-                            color: GrindColors.red,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(99),
-                    child: LinearProgressIndicator(
-                      value: (_step + 1) / _totalSteps,
-                      minHeight: 5,
-                      backgroundColor: border,
-                      valueColor: const AlwaysStoppedAnimation<Color>(GrindColors.red),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            Expanded(
-              child: AnimatedSwitcher(
-                duration: GrindLayout.motionDuration(
-                  context,
-                  const Duration(milliseconds: 220),
-                ),
-                child: KeyedSubtree(
-                  key: ValueKey(_step),
-                  child: switch (_step) {
-                    0 => _buildStep1Welcome(state, muted, border),
-                    1 => _buildStep2Basics(muted, border),
-                    2 => _buildStep3BodyMetrics(muted, border),
-                    3 => _buildStep4Goal(muted, border),
-                    4 => _buildStep5FrequencyAndExperience(muted, border),
-                    5 => _buildStep6Activity(muted, border),
-                    6 => _buildStep7Analyzing(muted),
-                    _ => _buildStep8RecommendationReveal(muted, border),
-                  },
-                ),
-              ),
-            ),
-
-            if (_validationError.isNotEmpty)
+              // Top bar matching website Screenshot ("Setup Step [1 of 8]" + Back + Progress line)
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: GrindColors.red.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: GrindColors.red.withValues(alpha: 0.4)),
-                  ),
-                  child: Text(
-                    _validationError,
-                    style: const TextStyle(
-                      color: GrindColors.red,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-
-            // Footer controls matching Onboarding.jsx
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-              child: Column(
-                children: [
-                  if (_step == 0)
-                    const SizedBox.shrink()
-                  else if (_step < 6)
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+                child: Column(
+                  children: [
                     Row(
                       children: [
-                        OutlinedButton.icon(
+                        IconButton(
                           onPressed: _saving ? null : _prevStep,
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(116, 48),
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          style: IconButton.styleFrom(
+                            backgroundColor: surface,
+                            side: BorderSide(color: border),
                           ),
-                          icon: const Icon(Icons.chevron_left_rounded, size: 18),
-                          label: const Text(
-                            'Previous Step',
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontWeight: FontWeight.w800),
+                          icon: Icon(
+                            _step == 0
+                                ? Icons.arrow_back_rounded
+                                : Icons.chevron_left_rounded,
                           ),
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 20),
                         Expanded(
-                          child: FilledButton(
-                            onPressed: _saving ? null : _nextStep,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: GrindColors.red,
-                              foregroundColor: Colors.white,
-                              minimumSize: const Size.fromHeight(48),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                            ),
-                            child: const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
+                          child: Semantics(
+                            label: 'Step ${_step + 1} of $_totalSteps',
+                            child: Row(
                               children: [
-                                Flexible(
-                                  child: Text(
-                                    'Next Step',
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(fontWeight: FontWeight.w900),
+                                for (var index = 0;
+                                    index < _totalSteps;
+                                    index++)
+                                  Expanded(
+                                    child: Container(
+                                      height: 3,
+                                      margin: const EdgeInsets.only(right: 4),
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(2),
+                                        color: index <= _step
+                                            ? GrindColors.red
+                                            : border,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                                SizedBox(width: 6),
-                                Icon(Icons.chevron_right_rounded, size: 18),
                               ],
                             ),
                           ),
                         ),
+                        const SizedBox(width: 20),
                       ],
-                    )
-                  else if (_step == 6)
-                    SizedBox(
-                      width: double.infinity,
-                      height: 46,
-                      child: FilledButton.icon(
-                        onPressed: () {
-                          _cancelAnalysisTimers();
-                          setState(() => _step = 7);
-                        },
-                        style: FilledButton.styleFrom(
-                          backgroundColor: GrindColors.red,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                        ),
-                        icon: const Icon(Icons.chevron_right_rounded),
-                        label: const Text('View Recommendation', style: TextStyle(fontWeight: FontWeight.w900)),
+                    ),
+                  ],
+                ),
+              ),
+
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration: GrindLayout.motionDuration(
+                    context,
+                    const Duration(milliseconds: 220),
+                  ),
+                  child: KeyedSubtree(
+                    key: ValueKey(_step),
+                    child: switch (_step) {
+                      0 => _buildStep1Welcome(state),
+                      1 => _buildStep2Basics(muted, border),
+                      2 => _buildStep3BodyMetrics(muted, border),
+                      3 => _buildStep4Goal(muted, border),
+                      4 => _buildStep5FrequencyAndExperience(muted, border),
+                      5 => _buildStep6Activity(muted, border),
+                      6 => _buildStep7Analyzing(muted),
+                      _ => _buildStep8RecommendationReveal(muted, border),
+                    },
+                  ),
+                ),
+              ),
+
+              if (_validationError.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: GrindColors.red.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                          color: GrindColors.red.withValues(alpha: 0.4)),
+                    ),
+                    child: Text(
+                      _validationError,
+                      style: const TextStyle(
+                        color: GrindColors.red,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
                       ),
-                    )
-                  else
-                    Column(
-                      children: [
-                        SizedBox(
-                          width: double.infinity,
-                          height: 46,
-                          child: OutlinedButton.icon(
-                            onPressed: _saving ? null : _openSplitBrowserSheet,
+                    ),
+                  ),
+                ),
+
+              // Footer controls matching Onboarding.jsx
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                child: Column(
+                  children: [
+                    if (_step == 0)
+                      const SizedBox.shrink()
+                    else if (_step < 6)
+                      Row(
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: _saving ? null : _prevStep,
                             style: OutlinedButton.styleFrom(
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              minimumSize: const Size(116, 48),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 12),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14)),
                             ),
-                            icon: const Icon(Icons.fitness_center_rounded, color: GrindColors.red, size: 18),
-                            label: Text(
-                              _selectedSplitOverride != null
-                                  ? 'Choose Different Split'
-                                  : 'Browse Other Splits',
-                              style: const TextStyle(fontWeight: FontWeight.w800),
+                            icon: const Icon(Icons.chevron_left_rounded,
+                                size: 18),
+                            label: const Text(
+                              'Previous Step',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontWeight: FontWeight.w800),
                             ),
                           ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: _saving ? null : _nextStep,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: GrindColors.red,
+                                foregroundColor: Colors.white,
+                                minimumSize: const Size.fromHeight(48),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14)),
+                              ),
+                              child: const Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      'Continue',
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.w900),
+                                    ),
+                                  ),
+                                  SizedBox(width: 6),
+                                  Icon(Icons.chevron_right_rounded, size: 18),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    else if (_step == 6)
+                      SizedBox(
+                        width: double.infinity,
+                        height: 46,
+                        child: FilledButton.icon(
+                          onPressed: () {
+                            _cancelAnalysisTimers();
+                            setState(() => _step = 7);
+                          },
+                          style: FilledButton.styleFrom(
+                            backgroundColor: GrindColors.red,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14)),
+                          ),
+                          icon: const Icon(Icons.chevron_right_rounded),
+                          label: const Text('View Recommendation',
+                              style: TextStyle(fontWeight: FontWeight.w900)),
                         ),
-                        const SizedBox(height: 8),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 50,
-                          child: FilledButton.icon(
-                            onPressed: _saving ? null : _completeSetup,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: GrindColors.red,
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      )
+                    else
+                      Column(
+                        children: [
+                          SizedBox(
+                            width: double.infinity,
+                            height: 46,
+                            child: OutlinedButton.icon(
+                              onPressed:
+                                  _saving ? null : _openSplitBrowserSheet,
+                              style: OutlinedButton.styleFrom(
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14)),
+                              ),
+                              icon: const Icon(Icons.fitness_center_rounded,
+                                  color: GrindColors.red, size: 18),
+                              label: Text(
+                                _selectedSplitOverride != null
+                                    ? 'Choose Different Split'
+                                    : 'Browse Other Splits',
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w800),
+                              ),
                             ),
-                            icon: _saving
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                  )
-                                : const Icon(Icons.auto_awesome_rounded, size: 19),
-                            label: Text(
-                              _saving ? 'Saving Plan...' : 'Accept & Start',
-                              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
+                          ),
+                          const SizedBox(height: 8),
+                          SizedBox(
+                            width: double.infinity,
+                            height: 50,
+                            child: FilledButton.icon(
+                              onPressed: _saving ? null : _completeSetup,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: GrindColors.red,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14)),
+                              ),
+                              icon: _saving
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2, color: Colors.white),
+                                    )
+                                  : const Icon(Icons.auto_awesome_rounded,
+                                      size: 19),
+                              label: Text(
+                                _saving ? 'Saving Plan...' : 'Accept & Start',
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w900, fontSize: 15),
+                              ),
                             ),
+                          ),
+                        ],
+                      ),
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.lock_outline_rounded,
+                            size: 13, color: muted),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(
+                            'Your metrics stay private and are used only for your plan.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 11, color: muted),
                           ),
                         ),
                       ],
                     ),
-                  const SizedBox(height: 10),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.lock_outline_rounded, size: 13, color: muted),
-                      const SizedBox(width: 5),
-                      Flexible(
-                        child: Text(
-                          'Your metrics stay private and are used only for your plan.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 11, color: muted),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
           ),
         ),
       ),
@@ -1240,93 +1349,35 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   // Step 1 of 8: Welcome card matching screenshot
-  Widget _buildStep1Welcome(AppState state, Color muted, Color border) {
-    final fullName = (state.currentUser?.name ?? 'Athlete').trim();
-    final firstName = fullName.split(RegExp(r'\s+')).first.toUpperCase();
-
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-        child: Card(
-          margin: EdgeInsets.zero,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(22, 30, 22, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 78,
-                  height: 78,
-                  decoration: BoxDecoration(
-                    color: GrindColors.red,
-                    borderRadius: BorderRadius.circular(22),
-                    boxShadow: [
-                      BoxShadow(
-                        color: GrindColors.red.withValues(alpha: 0.35),
-                        blurRadius: 22,
-                      ),
-                    ],
-                  ),
-                  child: Transform.rotate(
-                    angle: -0.3,
-                    child: const Icon(Icons.fitness_center_rounded, color: Colors.white, size: 38),
-                  ),
-                ),
-                const SizedBox(height: 24),
-                const Text(
-                  'Y O U R   T R A I N I N G   S T A R T S   H E R E',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: GrindColors.red,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1.5,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'WELCOME, $firstName!',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 0.4,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  "Let's build your perfect plan, set your nutrition targets, and give every session a clear purpose.",
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 14, color: muted, height: 1.45),
-                ),
-                const SizedBox(height: 22),
-                Divider(height: 1, color: border),
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  height: 50,
-                  child: FilledButton(
-                    onPressed: _nextStep,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: GrindColors.red,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    ),
-                    child: const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text("Let's Go", style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
-                        SizedBox(width: 6),
-                        Icon(Icons.chevron_right_rounded, size: 20),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
+  Widget _buildStep1Welcome(AppState state) {
+    final name = (state.currentUser?.name ?? 'Athlete')
+        .trim()
+        .split(RegExp(r'\s+'))
+        .first;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
+      children: [
+        GrindTrainingHero(
+          asset: 'assets/images/strength-equipment.jpg',
+          minimumHeight: 330,
+          imageAlignment: Alignment.centerRight,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Build your training log',
+                  style: GrindText.heroDisplay(context, color: Colors.white)),
+              const SizedBox(height: 8),
+              Text(
+                'Set your goals, $name. Keep your routines, lifts and progress in one place.',
+                style: GrindText.body(context, color: const Color(0xFFE8DFDB)),
+              ),
+            ],
           ),
         ),
-      ),
+        const SizedBox(height: 14),
+        FilledButton(onPressed: _nextStep, child: const Text('Get started')),
+      ],
     );
   }
 
@@ -1337,12 +1388,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       children: [
         const Align(
           alignment: Alignment.centerLeft,
-          child: Icon(Icons.person_outline_rounded, color: GrindColors.red, size: 32),
+          child: Icon(Icons.person_outline_rounded,
+              color: GrindColors.red, size: 32),
         ),
         const SizedBox(height: 10),
-        const Text('First, the basics', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
+        const Text('First, the basics',
+            style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
         const SizedBox(height: 4),
-        Text('These details keep your calorie calculation accurate.', style: TextStyle(fontSize: 13.5, color: muted)),
+        Text('These details keep your calorie calculation accurate.',
+            style: TextStyle(fontSize: 13.5, color: muted)),
         const SizedBox(height: 18),
         ..._genderOptions.map((g) {
           final selected = _gender == g.id;
@@ -1350,7 +1404,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             margin: const EdgeInsets.only(bottom: 10),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
-              side: BorderSide(color: selected ? GrindColors.red : border, width: selected ? 1.8 : 1),
+              side: BorderSide(
+                  color: selected ? GrindColors.red : border,
+                  width: selected ? 1.8 : 1),
             ),
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
@@ -1365,22 +1421,29 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     Container(
                       padding: const EdgeInsets.all(9),
                       decoration: BoxDecoration(
-                        color: selected ? GrindColors.red : Theme.of(context).colorScheme.surface,
+                        color: selected
+                            ? GrindColors.red
+                            : Theme.of(context).colorScheme.surface,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Icon(g.icon, color: selected ? Colors.white : muted, size: 20),
+                      child: Icon(g.icon,
+                          color: selected ? Colors.white : muted, size: 20),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(g.label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-                          Text('Select', style: TextStyle(fontSize: 12, color: muted)),
+                          Text(g.label,
+                              style: const TextStyle(
+                                  fontSize: 15, fontWeight: FontWeight.w800)),
+                          Text('Select',
+                              style: TextStyle(fontSize: 12, color: muted)),
                         ],
                       ),
                     ),
-                    if (selected) const Icon(Icons.check_rounded, color: GrindColors.red),
+                    if (selected)
+                      const Icon(Icons.check_rounded, color: GrindColors.red),
                   ],
                 ),
               ),
@@ -1397,7 +1460,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             hintText: '13 - 100',
           ),
           onChanged: (_) {
-            if (_validationError.isNotEmpty) setState(() => _validationError = '');
+            if (_validationError.isNotEmpty) {
+              setState(() => _validationError = '');
+            }
           },
         ),
       ],
@@ -1415,7 +1480,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       children: [
         Row(
           children: [
-            const Icon(Icons.straighten_rounded, color: GrindColors.red, size: 30),
+            const Icon(Icons.straighten_rounded,
+                color: GrindColors.red, size: 30),
             const Spacer(),
             Container(
               padding: const EdgeInsets.all(3),
@@ -1431,7 +1497,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     onTap: () => _switchUnits(u),
                     borderRadius: BorderRadius.circular(8),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 6),
                       decoration: BoxDecoration(
                         color: active ? GrindColors.red : Colors.transparent,
                         borderRadius: BorderRadius.circular(8),
@@ -1452,15 +1519,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ],
         ),
         const SizedBox(height: 10),
-        const Text('Body metrics', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
+        const Text('Body metrics',
+            style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
         const SizedBox(height: 4),
-        Text('Stored in metric units so progress stays consistent everywhere.', style: TextStyle(fontSize: 13, color: muted)),
+        Text('Stored in metric units so progress stays consistent everywhere.',
+            style: TextStyle(fontSize: 13, color: muted)),
         const SizedBox(height: 16),
         if (_units == 'metric')
           TextField(
             controller: _heightCtrl,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(labelText: 'Height *', suffixText: 'cm'),
+            decoration:
+                const InputDecoration(labelText: 'Height *', suffixText: 'cm'),
             onChanged: (_) => setState(() {}),
           )
         else
@@ -1470,7 +1540,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 child: TextField(
                   controller: _feetCtrl,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Height *', suffixText: 'ft'),
+                  decoration: const InputDecoration(
+                      labelText: 'Height *', suffixText: 'ft'),
                   onChanged: (_) => setState(() {}),
                 ),
               ),
@@ -1479,7 +1550,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 child: TextField(
                   controller: _inchCtrl,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Inches', suffixText: 'in'),
+                  decoration: const InputDecoration(
+                      labelText: 'Inches', suffixText: 'in'),
                   onChanged: (_) => setState(() {}),
                 ),
               ),
@@ -1529,7 +1601,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 Expanded(
                   child: Text(
                     'Live BMI: ${bmiData.bmi.toStringAsFixed(1)} (${bmiData.label})',
-                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900),
+                    style: const TextStyle(
+                        fontSize: 13.5, fontWeight: FontWeight.w900),
                   ),
                 ),
               ],
@@ -1547,12 +1620,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       children: [
         const Align(
           alignment: Alignment.centerLeft,
-          child: Icon(Icons.local_fire_department_rounded, color: GrindColors.red, size: 32),
+          child: Icon(Icons.local_fire_department_rounded,
+              color: GrindColors.red, size: 32),
         ),
         const SizedBox(height: 10),
-        const Text("What's the mission?", style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
+        const Text("What's the mission?",
+            style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
         const SizedBox(height: 4),
-        Text('Pick your primary physique or strength focus.', style: TextStyle(fontSize: 13.5, color: muted)),
+        Text('Pick your primary physique or strength focus.',
+            style: TextStyle(fontSize: 13.5, color: muted)),
         const SizedBox(height: 16),
         ..._goalOptions.map((opt) {
           final selected = _goal == opt.id;
@@ -1560,7 +1636,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             margin: const EdgeInsets.only(bottom: 10),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
-              side: BorderSide(color: selected ? GrindColors.red : border, width: selected ? 1.8 : 1),
+              side: BorderSide(
+                  color: selected ? GrindColors.red : border,
+                  width: selected ? 1.8 : 1),
             ),
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
@@ -1575,27 +1653,37 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: selected ? GrindColors.red : Theme.of(context).colorScheme.surface,
+                        color: selected
+                            ? GrindColors.red
+                            : Theme.of(context).colorScheme.surface,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Icon(opt.icon, color: selected ? Colors.white : opt.color, size: 22),
+                      child: Icon(opt.icon,
+                          color: selected ? Colors.white : opt.color, size: 22),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(opt.title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-                          Text(opt.subtitle, style: TextStyle(fontSize: 12.5, color: muted)),
+                          Text(opt.title,
+                              style: const TextStyle(
+                                  fontSize: 15, fontWeight: FontWeight.w800)),
+                          Text(opt.subtitle,
+                              style: TextStyle(fontSize: 12.5, color: muted)),
                           const SizedBox(height: 4),
                           Text(
                             opt.delta,
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: opt.color),
+                            style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: opt.color),
                           ),
                         ],
                       ),
                     ),
-                    if (selected) const Icon(Icons.check_rounded, color: GrindColors.red),
+                    if (selected)
+                      const Icon(Icons.check_rounded, color: GrindColors.red),
                   ],
                 ),
               ),
@@ -1613,10 +1701,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       children: [
         const Align(
           alignment: Alignment.centerLeft,
-          child: Icon(Icons.fitness_center_rounded, color: GrindColors.red, size: 32),
+          child: Icon(Icons.fitness_center_rounded,
+              color: GrindColors.red, size: 32),
         ),
         const SizedBox(height: 10),
-        const Text('How often can you train?', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
+        const Text('How often can you train?',
+            style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
         const SizedBox(height: 14),
         Card(
           margin: EdgeInsets.zero,
@@ -1631,7 +1721,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     Flexible(
                       child: Text(
                         'Days per week',
-                        style: TextStyle(fontSize: 14, color: muted, fontWeight: FontWeight.w700),
+                        style: TextStyle(
+                            fontSize: 14,
+                            color: muted,
+                            fontWeight: FontWeight.w700),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -1658,14 +1751,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 ),
                 Text(
                   "We'll recommend ${_recommendedSplit.name}.",
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                  style: const TextStyle(
+                      fontSize: 13, fontWeight: FontWeight.w700),
                 ),
               ],
             ),
           ),
         ),
         const SizedBox(height: 18),
-        const Text('Training experience', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
+        const Text('Training experience',
+            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
         const SizedBox(height: 10),
         ..._experienceOptions.map((opt) {
           final selected = _experienceLevel == opt.id;
@@ -1673,25 +1768,32 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             margin: const EdgeInsets.only(bottom: 8),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
-              side: BorderSide(color: selected ? GrindColors.red : border, width: selected ? 1.8 : 1),
+              side: BorderSide(
+                  color: selected ? GrindColors.red : border,
+                  width: selected ? 1.8 : 1),
             ),
             child: InkWell(
               borderRadius: BorderRadius.circular(14),
               onTap: () => setState(() => _experienceLevel = opt.id),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 child: Row(
                   children: [
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(opt.title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-                          Text(opt.subtitle, style: TextStyle(fontSize: 12, color: muted)),
+                          Text(opt.title,
+                              style: const TextStyle(
+                                  fontSize: 15, fontWeight: FontWeight.w800)),
+                          Text(opt.subtitle,
+                              style: TextStyle(fontSize: 12, color: muted)),
                         ],
                       ),
                     ),
-                    if (selected) const Icon(Icons.check_rounded, color: GrindColors.red),
+                    if (selected)
+                      const Icon(Icons.check_rounded, color: GrindColors.red),
                   ],
                 ),
               ),
@@ -1712,9 +1814,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           child: Icon(Icons.bolt_rounded, color: GrindColors.red, size: 32),
         ),
         const SizedBox(height: 10),
-        const Text('Daily activity level', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
+        const Text('Daily activity level',
+            style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
         const SizedBox(height: 4),
-        Text('Count life outside planned workouts.', style: TextStyle(fontSize: 13.5, color: muted)),
+        Text('Count life outside planned workouts.',
+            style: TextStyle(fontSize: 13.5, color: muted)),
         const SizedBox(height: 16),
         ..._activityOptions.map((opt) {
           final selected = _activityLevel == opt.id;
@@ -1722,7 +1826,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             margin: const EdgeInsets.only(bottom: 10),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
-              side: BorderSide(color: selected ? GrindColors.red : border, width: selected ? 1.8 : 1),
+              side: BorderSide(
+                  color: selected ? GrindColors.red : border,
+                  width: selected ? 1.8 : 1),
             ),
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
@@ -1743,16 +1849,22 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             spacing: 8,
                             runSpacing: 4,
                             children: [
-                              Text(opt.title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-                              _SmallPill(label: opt.mult, color: GrindColors.blue),
+                              Text(opt.title,
+                                  style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w800)),
+                              _SmallPill(
+                                  label: opt.mult, color: GrindColors.blue),
                             ],
                           ),
                           const SizedBox(height: 3),
-                          Text(opt.subtitle, style: TextStyle(fontSize: 12.5, color: muted)),
+                          Text(opt.subtitle,
+                              style: TextStyle(fontSize: 12.5, color: muted)),
                         ],
                       ),
                     ),
-                    if (selected) const Icon(Icons.check_rounded, color: GrindColors.red),
+                    if (selected)
+                      const Icon(Icons.check_rounded, color: GrindColors.red),
                   ],
                 ),
               ),
@@ -1782,9 +1894,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               decoration: BoxDecoration(
                 color: GrindColors.red.withValues(alpha: 0.14),
                 shape: BoxShape.circle,
-                border: Border.all(color: GrindColors.red.withValues(alpha: 0.4)),
+                border:
+                    Border.all(color: GrindColors.red.withValues(alpha: 0.4)),
               ),
-              child: const Icon(Icons.psychology_rounded, color: GrindColors.red, size: 42),
+              child: const Icon(Icons.psychology_rounded,
+                  color: GrindColors.red, size: 42),
             ),
             const SizedBox(height: 22),
             const Text(
@@ -1802,7 +1916,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             const SizedBox(height: 14),
             Text(
               msgs[_analysisMsgIdx],
-              style: TextStyle(fontSize: 14, color: muted, fontWeight: FontWeight.w700),
+              style: TextStyle(
+                  fontSize: 14, color: muted, fontWeight: FontWeight.w700),
             ),
           ],
         ),
@@ -1831,18 +1946,24 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           child: Icon(
             Icons.auto_awesome_rounded,
             size: 38,
-            color: _selectedSplitOverride != null ? GrindColors.emerald : GrindColors.red,
+            color: _selectedSplitOverride != null
+                ? GrindColors.emerald
+                : GrindColors.red,
           ),
         ),
         const SizedBox(height: 8),
         Center(
           child: Text(
-            _selectedSplitOverride != null ? 'SELECTED TRAINING SPLIT' : 'YOUR RECOMMENDED SPLIT',
+            _selectedSplitOverride != null
+                ? 'SELECTED TRAINING SPLIT'
+                : 'YOUR RECOMMENDED SPLIT',
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w900,
               letterSpacing: 1.5,
-              color: _selectedSplitOverride != null ? GrindColors.emerald : GrindColors.red,
+              color: _selectedSplitOverride != null
+                  ? GrindColors.emerald
+                  : GrindColors.red,
             ),
           ),
         ),
@@ -1856,7 +1977,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         Text(
           '$_trainingFrequency focused training days per week',
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 13.5, color: muted, fontWeight: FontWeight.w700),
+          style: TextStyle(
+              fontSize: 13.5, color: muted, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 16),
         ...List.generate(split.days.length, (i) {
@@ -1890,7 +2012,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 Expanded(
                   child: Text(
                     split.days[i],
-                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                    style: const TextStyle(
+                        fontSize: 13.5, fontWeight: FontWeight.w800),
                   ),
                 ),
               ],
@@ -1913,13 +2036,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               Text(
                 '${t.calories.round()} kcal / day  •  TDEE ${plan.tdee}  •  BMR ${plan.bmr}',
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w900),
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w900),
               ),
               const SizedBox(height: 6),
               Text(
                 'Protein ${t.protein.round()}g  •  Carbs ${t.carbs.round()}g  •  Fat ${t.fat.round()}g',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white.withValues(alpha: 0.92), fontSize: 12.5, fontWeight: FontWeight.w700),
+                style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.92),
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700),
               ),
             ],
           ),
@@ -1956,7 +2085,8 @@ class _SmallPill extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w900),
+        style:
+            TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w900),
       ),
     );
   }

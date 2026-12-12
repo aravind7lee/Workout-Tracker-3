@@ -18,7 +18,9 @@ import 'profile_settings_screen.dart';
 import 'workouts_history_details_screen.dart';
 
 class MyProfileScreen extends StatefulWidget {
-  const MyProfileScreen({super.key});
+  const MyProfileScreen({super.key, this.onOpenMenu});
+
+  final VoidCallback? onOpenMenu;
 
   @override
   State<MyProfileScreen> createState() => _MyProfileScreenState();
@@ -171,9 +173,11 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                       color: GrindColors.red.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(Icons.photo_library_rounded, color: GrindColors.red),
+                    child: const Icon(Icons.photo_library_rounded,
+                        color: GrindColors.red),
                   ),
-                  title: const Text('Choose from Gallery', style: TextStyle(fontWeight: FontWeight.w800)),
+                  title: const Text('Choose from Gallery',
+                      style: TextStyle(fontWeight: FontWeight.w800)),
                   subtitle: const Text('Crop & upload to Cloudinary'),
                   onTap: () {
                     Navigator.of(ctx).pop();
@@ -187,9 +191,11 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                       color: GrindColors.blue.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(Icons.camera_alt_rounded, color: GrindColors.blue),
+                    child: const Icon(Icons.camera_alt_rounded,
+                        color: GrindColors.blue),
                   ),
-                  title: const Text('Take Photo with Camera', style: TextStyle(fontWeight: FontWeight.w800)),
+                  title: const Text('Take Photo with Camera',
+                      style: TextStyle(fontWeight: FontWeight.w800)),
                   subtitle: const Text('Capture, crop circle & sync'),
                   onTap: () {
                     Navigator.of(ctx).pop();
@@ -204,9 +210,11 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                         color: GrindColors.amber.withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Icon(Icons.delete_outline_rounded, color: GrindColors.amber),
+                      child: const Icon(Icons.delete_outline_rounded,
+                          color: GrindColors.amber),
                     ),
-                    title: const Text('Remove Photo', style: TextStyle(fontWeight: FontWeight.w800)),
+                    title: const Text('Remove Photo',
+                        style: TextStyle(fontWeight: FontWeight.w800)),
                     onTap: () async {
                       Navigator.of(ctx).pop();
                       await state.removeProfilePhoto();
@@ -248,7 +256,9 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
       final base = state.currentUser ?? UserProfile.offlineGuest();
       final updated = base.copyWith(
         name: _nameCtrl.text.trim(),
-        email: _emailCtrl.text.trim().isEmpty ? base.email : _emailCtrl.text.trim(),
+        email: _emailCtrl.text.trim().isEmpty
+            ? base.email
+            : _emailCtrl.text.trim(),
         phone: _phoneCtrl.text.trim(),
         location: _locationCtrl.text.trim(),
       );
@@ -334,12 +344,14 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                       ),
                       const Text(
                         'Log body metrics',
-                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+                        style: TextStyle(
+                            fontSize: 20, fontWeight: FontWeight.w900),
                       ),
                       const SizedBox(height: 14),
                       const Text(
                         'WEIGHT (KG)',
-                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+                        style: TextStyle(
+                            fontSize: 11, fontWeight: FontWeight.w800),
                       ),
                       const SizedBox(height: 8),
                       Row(
@@ -353,8 +365,11 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                             child: TextFormField(
                               controller: weightCtrl,
                               textAlign: TextAlign.center,
-                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                      decimal: true),
+                              style: const TextStyle(
+                                  fontSize: 22, fontWeight: FontWeight.w900),
                               validator: (v) {
                                 final n = double.tryParse((v ?? '').trim());
                                 if (n == null || n < 20 || n > 350) {
@@ -374,7 +389,8 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                       const SizedBox(height: 12),
                       TextFormField(
                         controller: bfCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
                         decoration: const InputDecoration(
                           labelText: 'Body fat % (optional)',
                           hintText: 'e.g. 15.5',
@@ -410,15 +426,20 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                           onPressed: saving
                               ? null
                               : () async {
-                                  if (!(formKey.currentState?.validate() ?? false)) return;
+                                  if (!(formKey.currentState?.validate() ??
+                                      false)) {
+                                    return;
+                                  }
                                   setSheetState(() => saving = true);
-                                  final w = double.parse(weightCtrl.text.trim());
+                                  final w =
+                                      double.parse(weightCtrl.text.trim());
                                   final bf = bfCtrl.text.trim().isEmpty
                                       ? null
                                       : double.parse(bfCtrl.text.trim());
                                   await state.logBodyMetric(
                                     BodyMetricRecord(
-                                      localId: 'bm-${DateTime.now().millisecondsSinceEpoch}',
+                                      localId:
+                                          'bm-${DateTime.now().millisecondsSinceEpoch}',
                                       weight: w,
                                       bodyFatPercentage: bf,
                                       notes: notesCtrl.text.trim(),
@@ -430,7 +451,8 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                                     await state.updateUserProfile(
                                       curUser.copyWith(
                                         currentWeightKg: w,
-                                        bodyFatPercentage: bf ?? curUser.bodyFatPercentage,
+                                        bodyFatPercentage:
+                                            bf ?? curUser.bodyFatPercentage,
                                       ),
                                     );
                                   }
@@ -442,9 +464,11 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                               ? const SizedBox(
                                   width: 18,
                                   height: 18,
-                                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2, color: Colors.white),
                                 )
-                              : const Icon(Icons.check_circle_outline_rounded, size: 18),
+                              : const Icon(Icons.check_circle_outline_rounded,
+                                  size: 18),
                           label: const Text(
                             'Save measurement',
                             style: TextStyle(fontWeight: FontWeight.w900),
@@ -474,7 +498,8 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
     final muted = _muted(context);
     final border = _border(context);
 
-    final latestMetric = state.bodyMetrics.isNotEmpty ? state.bodyMetrics.first : null;
+    final latestMetric =
+        state.bodyMetrics.isNotEmpty ? state.bodyMetrics.first : null;
     final weightForBmi = latestMetric?.weight ?? user?.currentWeightKg;
     final heightCm = user?.heightCm;
     final bmiVal = (weightForBmi != null && heightCm != null && heightCm > 0)
@@ -487,20 +512,29 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
 
     final memberSince = user?.createdAt != null
         ? '${user!.createdAt!.day.toString().padLeft(2, '0')}/${user.createdAt!.month.toString().padLeft(2, '0')}/${user.createdAt!.year}'
-        : (user?.isOfflineGuest == true ? 'Offline Device Profile' : 'Active Member');
+        : (user?.isOfflineGuest == true
+            ? 'Offline Device Profile'
+            : 'Active Member');
 
     final unlockedCount = state.achievements.where((a) => a.unlocked).length;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('MY PROFILE'),
+        title: const Text('Profile'),
         actions: [
+          if (widget.onOpenMenu != null)
+            IconButton(
+              onPressed: widget.onOpenMenu,
+              tooltip: 'More',
+              icon: const Icon(Icons.more_horiz_rounded),
+            ),
           IconButton(
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => AppSettingsScreen(
                   onOpenOnboarding: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(builder: (_) => const OnboardingScreen()),
+                    MaterialPageRoute<void>(
+                        builder: (_) => const OnboardingScreen()),
                   ),
                 ),
               ),
@@ -522,675 +556,665 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
               32,
             ),
             children: [
-            // Hero Status & Action Strip (matching Profile.jsx)
-            Card(
-              margin: EdgeInsets.zero,
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  children: [
-                    Row(
+              Row(
+                children: [
+                  Semantics(
+                    label: 'View profile photo',
+                    button: true,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(36),
+                      onTap: _uploadingPhoto
+                          ? null
+                          : () => _openFullScreenPhoto(context, state),
+                      child: GrindUserAvatar(user: user, radius: 33),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Flexible(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: (isOnline ? GrindColors.emerald : GrindColors.amber)
-                                  .withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: (isOnline ? GrindColors.emerald : GrindColors.amber)
-                                    .withValues(alpha: 0.45),
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  isOnline
-                                      ? Icons.local_fire_department_rounded
-                                      : Icons.wifi_off_rounded,
-                                  size: 14,
-                                  color: isOnline ? GrindColors.emerald : GrindColors.amber,
-                                ),
-                                const SizedBox(width: 5),
-                                Flexible(
-                                  child: Text(
-                                    isOnline ? 'LIVE SYNC' : 'OFFLINE MODE',
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w900,
-                                      color: isOnline ? GrindColors.emerald : GrindColors.amber,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Last sync: $syncLabel',
-                            textAlign: TextAlign.right,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 11.5, color: muted),
-                          ),
+                        Text(user?.name ?? 'Gym Athlete',
+                            style: GrindText.pageTitle(context)),
+                        const SizedBox(height: 3),
+                        Text(memberSince, style: GrindText.caption(context)),
+                        TextButton(
+                          onPressed: _uploadingPhoto
+                              ? null
+                              : () => _showPhotoActionSheet(state),
+                          child: Text(_uploadingPhoto
+                              ? 'Uploading photo…'
+                              : 'Change photo'),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: FilledButton.icon(
-                            onPressed: _refreshing ? null : () => _refreshProfile(state),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: GrindColors.redDark,
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                            ),
-                            icon: _refreshing
-                                ? const SizedBox(
-                                    width: 15,
-                                    height: 15,
-                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                  )
-                                : const Icon(Icons.refresh_rounded, size: 17),
-                            label: const Text('REFRESH', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () async {
-                              await state.logout();
-                              if (!context.mounted) return;
-                              Navigator.of(context).popUntil((route) => route.isFirst);
-                            },
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: GrindColors.red,
-                              side: BorderSide(color: GrindColors.red.withValues(alpha: 0.5)),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                            ),
-                            icon: const Icon(Icons.logout_rounded, size: 17),
-                            label: const Text('LOGOUT', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const PrivacyLegalScreen(),
-                              ),
-                            ),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: GrindColors.blue,
-                              side: BorderSide(
-                                color: GrindColors.blue.withValues(alpha: 0.45),
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                            ),
-                            icon: const Icon(Icons.privacy_tip_outlined, size: 16),
-                            label: const Text(
-                              'PRIVACY & LEGAL',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 11.5,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () async {
-                              final deleted =
-                                  await showDeleteAccountDialog(context, state);
-                              if (deleted && context.mounted) {
-                                Navigator.of(context)
-                                    .popUntil((route) => route.isFirst);
-                              }
-                            },
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: GrindColors.red,
-                              side: BorderSide(
-                                color: GrindColors.red.withValues(alpha: 0.55),
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                            ),
-                            icon: const Icon(
-                              Icons.delete_forever_rounded,
-                              size: 16,
-                            ),
-                            label: const Text(
-                              'DELETE ACCOUNT',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 11.5,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: 14),
-
-            // PROFILE PICTURE CARD (Cloudinary + WhatsApp Cropper)
-            Container(
-              decoration: BoxDecoration(
-                color: GrindColors.cardOf(context),
-                gradient: Theme.of(context).brightness == Brightness.dark
-                    ? const LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [Color(0xFF1A0A10), GrindColors.darkCard],
-                      )
-                    : null,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? GrindColors.red.withValues(alpha: 0.36)
-                      : GrindColors.lightBorder,
-                ),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: const BoxDecoration(
-                            color: GrindColors.red,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        const Icon(Icons.image_outlined, size: 18),
-                        const SizedBox(width: 6),
-                        const Expanded(
-                          child: Text(
-                            'PROFILE PICTURE',
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: GrindColors.red.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: GrindColors.red.withValues(alpha: 0.35)),
-                          ),
-                          child: const Text(
-                            'CLOUDINARY',
-                            style: TextStyle(
-                              color: GrindColors.red,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 18),
-                    GestureDetector(
-                      onTap: _uploadingPhoto ? null : () => _openFullScreenPhoto(context, state),
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          GrindUserAvatar(
-                            user: user,
-                            radius: 58,
-                            borderColor: GrindColors.red.withValues(alpha: 0.45),
-                            borderWidth: 3,
-                          ),
-                          if (_uploadingPhoto)
-                            Container(
-                              width: 116,
-                              height: 116,
-                              decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.65),
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  SizedBox(
-                                    width: 24,
-                                    height: 24,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.5,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                  SizedBox(height: 6),
-                                  Text(
-                                    'Uploading...',
-                                    style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
-                                  ),
-                                ],
-                              ),
-                            )
-                          else
-                            Positioned(
-                              bottom: 2,
-                              right: 2,
-                              child: GestureDetector(
-                                onTap: () => _showPhotoActionSheet(state),
-                                child: Container(
-                                  width: 34,
-                                  height: 34,
-                                  decoration: BoxDecoration(
-                                    color: GrindColors.red,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: GrindColors.cardOf(context),
-                                      width: 2.5,
-                                    ),
-                                  ),
-                                  child: const Icon(Icons.camera_alt_rounded, color: Colors.white, size: 17),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    FilledButton.icon(
-                      onPressed: _uploadingPhoto ? null : () => _showPhotoActionSheet(state),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: GrindColors.red,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                      icon: const Icon(Icons.camera_alt_outlined, size: 18),
-                      label: const Text('Change Photo', style: TextStyle(fontWeight: FontWeight.w800)),
-                    ),
-                    const SizedBox(height: 14),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.surface,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: border),
-                      ),
-                      child: const Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _DotStatusLine(text: 'Cross-device sync enabled', pulsing: true),
-                          SizedBox(height: 5),
-                          _DotStatusLine(text: 'Stored securely in cloud', pulsing: false),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
-
-            // PROFILE INFO CARD (View + Inline Edit)
-            Card(
-              margin: EdgeInsets.zero,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: const BoxDecoration(
-                            color: GrindColors.amber,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        const Icon(Icons.edit_note_rounded, size: 20),
-                        const SizedBox(width: 6),
-                        const Expanded(
-                          child: Text(
-                            'PROFILE INFO',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ),
-                        if (!_editingInfo)
-                          FilledButton.icon(
-                            onPressed: () {
-                              _syncControllersFromUser(user);
-                              setState(() => _editingInfo = true);
-                            },
-                            style: FilledButton.styleFrom(
-                              backgroundColor: GrindColors.redDark,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                            ),
-                            icon: const Icon(Icons.edit_rounded, size: 15),
-                            label: const Text('EDIT', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    if (_editingInfo)
-                      Form(
-                        key: _editFormKey,
-                        child: Column(
-                          children: [
-                            TextFormField(
-                              controller: _nameCtrl,
-                              decoration: const InputDecoration(labelText: 'Full Name'),
-                              validator: (v) =>
-                                  (v == null || v.trim().isEmpty) ? 'Full Name required' : null,
-                            ),
-                            const SizedBox(height: 12),
-                            TextFormField(
-                              controller: _emailCtrl,
-                              keyboardType: TextInputType.emailAddress,
-                              decoration: const InputDecoration(labelText: 'Email Address'),
-                              validator: (v) {
-                                final t = (v ?? '').trim();
-                                if (t.isEmpty || !t.contains('@')) return 'Valid email required';
-                                return null;
-                              },
-                            ),
-                            const SizedBox(height: 12),
-                            TextFormField(
-                              controller: _phoneCtrl,
-                              keyboardType: TextInputType.phone,
-                              decoration: const InputDecoration(labelText: 'Phone (optional)'),
-                            ),
-                            const SizedBox(height: 12),
-                            TextFormField(
-                              controller: _locationCtrl,
-                              decoration: const InputDecoration(labelText: 'Location / Home Gym (optional)'),
-                            ),
-                            const SizedBox(height: 16),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: OutlinedButton(
-                                    onPressed: _savingInfo
-                                        ? null
-                                        : () {
-                                            _syncControllersFromUser(user);
-                                            setState(() => _editingInfo = false);
-                                          },
-                                    child: const Text('CANCEL', style: TextStyle(fontWeight: FontWeight.w800)),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: FilledButton.icon(
-                                    onPressed: _savingInfo ? null : () => _saveProfileInfo(state),
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: GrindColors.emerald,
-                                      foregroundColor: Colors.white,
-                                    ),
-                                    icon: _savingInfo
-                                        ? const SizedBox(
-                                            width: 16,
-                                            height: 16,
-                                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                          )
-                                        : const Icon(Icons.save_rounded, size: 17),
-                                    label: const Text('SAVE', style: TextStyle(fontWeight: FontWeight.w800)),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      )
-                    else ...[
-                      _ProfileInfoField(label: 'Full Name', value: user?.name ?? 'Not set', muted: muted),
-                      _ProfileInfoField(label: 'Email Address', value: user?.email ?? 'Not set', muted: muted),
-                      if ((user?.phone ?? '').trim().isNotEmpty)
-                        _ProfileInfoField(label: 'Phone', value: user!.phone, muted: muted),
-                      if ((user?.location ?? '').trim().isNotEmpty)
-                        _ProfileInfoField(label: 'Location', value: user!.location, muted: muted),
-                      _ProfileInfoField(label: 'Member Since', value: memberSince, muted: muted),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  for (final metric in [
+                    ('Workouts', state.totalWorkouts),
+                    ('Records', state.personalRecords.length),
+                    ('Day streak', state.currentStreakDays),
+                  ]) ...[
+                    if (metric.$1 != 'Workouts') const SizedBox(width: 7),
+                    Expanded(
+                      child: GrindSurfaceCard(
+                        padding: const EdgeInsets.all(10),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              'Account Status',
-                              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: muted),
-                            ),
+                            Text(metric.$1, style: GrindText.caption(context)),
                             const SizedBox(height: 4),
-                            Row(
-                              children: [
-                                Container(
-                                  width: 8,
-                                  height: 8,
-                                  decoration: BoxDecoration(
-                                    color: isOnline ? GrindColors.red : GrindColors.amber,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                                const SizedBox(width: 7),
-                                Expanded(
-                                  child: Text(
-                                    isOnline ? 'Active • Real-time Sync' : 'Active • Offline SQLite Mode',
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: isOnline ? GrindColors.red : GrindColors.amber,
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 13.5,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
+                            Text('${metric.$2}',
+                                style: GrindText.metric(context, size: 19)),
                           ],
                         ),
                       ),
-                      Text(
-                        'Data Storage',
-                        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: muted),
-                      ),
-                      const SizedBox(height: 4),
-                      const Row(
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 16),
+              // PROFILE INFO CARD (View + Inline Edit)
+              Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
                         children: [
-                          Icon(Icons.storage_rounded, size: 15, color: GrindColors.blue),
-                          SizedBox(width: 5),
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: const BoxDecoration(
+                              color: GrindColors.amber,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          const Icon(Icons.edit_note_rounded, size: 20),
+                          const SizedBox(width: 6),
+                          const Expanded(
+                            child: Text(
+                              'PROFILE INFO',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                          ),
+                          if (!_editingInfo)
+                            FilledButton.icon(
+                              onPressed: () {
+                                _syncControllersFromUser(user);
+                                setState(() => _editingInfo = true);
+                              },
+                              style: FilledButton.styleFrom(
+                                backgroundColor: GrindColors.redDark,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 8),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(999)),
+                              ),
+                              icon: const Icon(Icons.edit_rounded, size: 15),
+                              label: const Text('EDIT',
+                                  style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800)),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      if (_editingInfo)
+                        Form(
+                          key: _editFormKey,
+                          child: Column(
+                            children: [
+                              TextFormField(
+                                controller: _nameCtrl,
+                                decoration: const InputDecoration(
+                                    labelText: 'Full Name'),
+                                validator: (v) =>
+                                    (v == null || v.trim().isEmpty)
+                                        ? 'Full Name required'
+                                        : null,
+                              ),
+                              const SizedBox(height: 12),
+                              TextFormField(
+                                controller: _emailCtrl,
+                                keyboardType: TextInputType.emailAddress,
+                                decoration: const InputDecoration(
+                                    labelText: 'Email Address'),
+                                validator: (v) {
+                                  final t = (v ?? '').trim();
+                                  if (t.isEmpty || !t.contains('@')) {
+                                    return 'Valid email required';
+                                  }
+                                  return null;
+                                },
+                              ),
+                              const SizedBox(height: 12),
+                              TextFormField(
+                                controller: _phoneCtrl,
+                                keyboardType: TextInputType.phone,
+                                decoration: const InputDecoration(
+                                    labelText: 'Phone (optional)'),
+                              ),
+                              const SizedBox(height: 12),
+                              TextFormField(
+                                controller: _locationCtrl,
+                                decoration: const InputDecoration(
+                                    labelText:
+                                        'Location / Home Gym (optional)'),
+                              ),
+                              const SizedBox(height: 16),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton(
+                                      onPressed: _savingInfo
+                                          ? null
+                                          : () {
+                                              _syncControllersFromUser(user);
+                                              setState(
+                                                  () => _editingInfo = false);
+                                            },
+                                      child: const Text('CANCEL',
+                                          style: TextStyle(
+                                              fontWeight: FontWeight.w800)),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: FilledButton.icon(
+                                      onPressed: _savingInfo
+                                          ? null
+                                          : () => _saveProfileInfo(state),
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: GrindColors.emerald,
+                                        foregroundColor: Colors.white,
+                                      ),
+                                      icon: _savingInfo
+                                          ? const SizedBox(
+                                              width: 16,
+                                              height: 16,
+                                              child: CircularProgressIndicator(
+                                                  strokeWidth: 2,
+                                                  color: Colors.white),
+                                            )
+                                          : const Icon(Icons.save_rounded,
+                                              size: 17),
+                                      label: const Text('SAVE',
+                                          style: TextStyle(
+                                              fontWeight: FontWeight.w800)),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        )
+                      else ...[
+                        _ProfileInfoField(
+                            label: 'Full Name',
+                            value: user?.name ?? 'Not set',
+                            muted: muted),
+                        _ProfileInfoField(
+                            label: 'Email Address',
+                            value: user?.email ?? 'Not set',
+                            muted: muted),
+                        if ((user?.phone ?? '').trim().isNotEmpty)
+                          _ProfileInfoField(
+                              label: 'Phone', value: user!.phone, muted: muted),
+                        if ((user?.location ?? '').trim().isNotEmpty)
+                          _ProfileInfoField(
+                              label: 'Location',
+                              value: user!.location,
+                              muted: muted),
+                        _ProfileInfoField(
+                            label: 'Member Since',
+                            value: memberSince,
+                            muted: muted),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Account Status',
+                                style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: muted),
+                              ),
+                              const SizedBox(height: 4),
+                              Row(
+                                children: [
+                                  Container(
+                                    width: 8,
+                                    height: 8,
+                                    decoration: BoxDecoration(
+                                      color: isOnline
+                                          ? GrindColors.red
+                                          : GrindColors.amber,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 7),
+                                  Expanded(
+                                    child: Text(
+                                      isOnline
+                                          ? 'Active • Real-time Sync'
+                                          : 'Active • Offline SQLite Mode',
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: isOnline
+                                            ? GrindColors.red
+                                            : GrindColors.amber,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 13.5,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        Text(
+                          'Data Storage',
+                          style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: muted),
+                        ),
+                        const SizedBox(height: 4),
+                        const Row(
+                          children: [
+                            Icon(Icons.storage_rounded,
+                                size: 15, color: GrindColors.blue),
+                            SizedBox(width: 5),
+                            Expanded(
+                              child: Text(
+                                'SQLite Offline DB • Cloud Database • Cloudinary • Cross-device',
+                                style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 11, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: (isOnline
+                                        ? GrindColors.emerald
+                                        : GrindColors.amber)
+                                    .withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: (isOnline
+                                          ? GrindColors.emerald
+                                          : GrindColors.amber)
+                                      .withValues(alpha: 0.45),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    isOnline
+                                        ? Icons.local_fire_department_rounded
+                                        : Icons.wifi_off_rounded,
+                                    size: 14,
+                                    color: isOnline
+                                        ? GrindColors.emerald
+                                        : GrindColors.amber,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Flexible(
+                                    child: Text(
+                                      isOnline ? 'LIVE SYNC' : 'OFFLINE MODE',
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w900,
+                                        color: isOnline
+                                            ? GrindColors.emerald
+                                            : GrindColors.amber,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              'SQLite Offline DB • Cloud Database • Cloudinary • Cross-device',
-                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                              'Last sync: $syncLabel',
+                              textAlign: TextAlign.right,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 11.5, color: muted),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: FilledButton.icon(
+                              onPressed: _refreshing
+                                  ? null
+                                  : () => _refreshProfile(state),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: GrindColors.redDark,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                              ),
+                              icon: _refreshing
+                                  ? const SizedBox(
+                                      width: 15,
+                                      height: 15,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2, color: Colors.white),
+                                    )
+                                  : const Icon(Icons.refresh_rounded, size: 17),
+                              label: const Text('REFRESH',
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 12.5)),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () async {
+                                await state.logout();
+                                if (!context.mounted) return;
+                                Navigator.of(context)
+                                    .popUntil((route) => route.isFirst);
+                              },
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: GrindColors.red,
+                                side: BorderSide(
+                                    color:
+                                        GrindColors.red.withValues(alpha: 0.5)),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                              ),
+                              icon: const Icon(Icons.logout_rounded, size: 17),
+                              label: const Text('LOGOUT',
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 12.5)),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const PrivacyLegalScreen(),
+                                ),
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: GrindColors.blue,
+                                side: BorderSide(
+                                  color:
+                                      GrindColors.blue.withValues(alpha: 0.45),
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                              ),
+                              icon: const Icon(Icons.privacy_tip_outlined,
+                                  size: 16),
+                              label: const Text(
+                                'PRIVACY & LEGAL',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 11.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () async {
+                                final deleted = await showDeleteAccountDialog(
+                                    context, state);
+                                if (deleted && context.mounted) {
+                                  Navigator.of(context)
+                                      .popUntil((route) => route.isFirst);
+                                }
+                              },
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: GrindColors.red,
+                                side: BorderSide(
+                                  color:
+                                      GrindColors.red.withValues(alpha: 0.55),
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                              ),
+                              icon: const Icon(
+                                Icons.delete_forever_rounded,
+                                size: 16,
+                              ),
+                              label: const Text(
+                                'DELETE ACCOUNT',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 11.5,
+                                ),
+                              ),
                             ),
                           ),
                         ],
                       ),
                     ],
-                  ],
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 14),
+              const SizedBox(height: 14),
 
-            // BODY METRICS CARD (matching Profile.jsx bottom card)
-            Card(
-              margin: EdgeInsets.zero,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 42,
-                          height: 42,
-                          decoration: BoxDecoration(
-                            color: GrindColors.red.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(12),
+              // BODY METRICS CARD (matching Profile.jsx bottom card)
+              Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: GrindColors.red.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(Icons.scale_rounded,
+                                color: GrindColors.red, size: 22),
                           ),
-                          child: const Icon(Icons.scale_rounded, color: GrindColors.red, size: 22),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Body metrics',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 1.0,
-                                  color: muted,
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Body metrics',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 1.0,
+                                    color: muted,
+                                  ),
                                 ),
-                              ),
-                              Text(
-                                latestMetric != null
-                                    ? '${_fmtNum(latestMetric.weight)} kg'
-                                    : "Log today's weight",
-                                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                [
+                                Text(
                                   latestMetric != null
-                                      ? '${latestMetric.date.day}/${latestMetric.date.month}/${latestMetric.date.year}'
-                                      : 'No entries yet',
-                                  if (bmiVal != null) 'BMI ${bmiVal.toStringAsFixed(1)}',
-                                ].join(' • '),
-                                style: TextStyle(fontSize: 12, color: muted),
-                              ),
-                            ],
+                                      ? '${_fmtNum(latestMetric.weight)} kg'
+                                      : "Log today's weight",
+                                  style: const TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w900),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  [
+                                    latestMetric != null
+                                        ? '${latestMetric.date.day}/${latestMetric.date.month}/${latestMetric.date.year}'
+                                        : 'No entries yet',
+                                    if (bmiVal != null)
+                                      'BMI ${bmiVal.toStringAsFixed(1)}',
+                                  ].join(' • '),
+                                  style: TextStyle(fontSize: 12, color: muted),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      FilledButton(
+                        onPressed: () => _openLogBodyMetricsSheet(state),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: GrindColors.red,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                        ),
+                        child: Text(
+                          latestMetric != null ? 'Add entry' : 'Log weight',
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // QUICK SHORTCUTS: 8-Step Setup, Achievements, History, Settings
+              Card(
+                margin: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.auto_awesome_rounded,
+                          color: GrindColors.red),
+                      title: const Text('Fitness Profile & 8-Step Setup',
+                          style: TextStyle(fontWeight: FontWeight.w800)),
+                      subtitle: Text(
+                        user?.onboardingCompleted == true
+                            ? '${user?.goal.toUpperCase()} • ${user?.trainingFrequency}d/wk split'
+                            : 'Complete your 8-step personalized fitness blueprint',
+                        style: TextStyle(fontSize: 12, color: muted),
+                      ),
+                      trailing: Icon(Icons.chevron_right_rounded, color: muted),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                            builder: (_) => const OnboardingScreen()),
+                      ),
+                    ),
+                    Divider(height: 1, color: border),
+                    ListTile(
+                      leading: const Icon(Icons.military_tech_rounded,
+                          color: GrindColors.amber),
+                      title: const Text('Achievements & Trophies',
+                          style: TextStyle(fontWeight: FontWeight.w800)),
+                      subtitle: Text(
+                        '$unlockedCount / ${state.achievements.length} badges unlocked',
+                        style: TextStyle(fontSize: 12, color: muted),
+                      ),
+                      trailing: Icon(Icons.chevron_right_rounded, color: muted),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                            builder: (_) => const AchievementsScreen()),
+                      ),
+                    ),
+                    Divider(height: 1, color: border),
+                    ListTile(
+                      leading: const Icon(Icons.history_rounded,
+                          color: GrindColors.blue),
+                      title: const Text('Workout History & Activity',
+                          style: TextStyle(fontWeight: FontWeight.w800)),
+                      subtitle: Text(
+                        '${state.workouts.length} workouts • ${state.meals.length} meals logged',
+                        style: TextStyle(fontSize: 12, color: muted),
+                      ),
+                      trailing: Icon(Icons.chevron_right_rounded, color: muted),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                            builder: (_) => const WorkoutsHistoryScreen()),
+                      ),
+                    ),
+                    Divider(height: 1, color: border),
+                    ListTile(
+                      leading: const Icon(Icons.settings_rounded,
+                          color: GrindColors.emerald),
+                      title: const Text('App Settings & Notifications',
+                          style: TextStyle(fontWeight: FontWeight.w800)),
+                      subtitle: Text(
+                        'Theme, units, rest timer, cloud sync & backup',
+                        style: TextStyle(fontSize: 12, color: muted),
+                      ),
+                      trailing: Icon(Icons.chevron_right_rounded, color: muted),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => AppSettingsScreen(
+                            onOpenOnboarding: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                  builder: (_) => const OnboardingScreen()),
+                            ),
                           ),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    FilledButton(
-                      onPressed: () => _openLogBodyMetricsSheet(state),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: GrindColors.red,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                      child: Text(
-                        latestMetric != null ? 'Add entry' : 'Log weight',
-                        style: const TextStyle(fontWeight: FontWeight.w800),
                       ),
                     ),
                   ],
                 ),
               ),
-            ),
-            const SizedBox(height: 14),
-
-            // QUICK SHORTCUTS: 8-Step Setup, Achievements, History, Settings
-            Card(
-              margin: EdgeInsets.zero,
-              child: Column(
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.auto_awesome_rounded, color: GrindColors.red),
-                    title: const Text('Fitness Profile & 8-Step Setup', style: TextStyle(fontWeight: FontWeight.w800)),
-                    subtitle: Text(
-                      user?.onboardingCompleted == true
-                          ? '${user?.goal.toUpperCase()} • ${user?.trainingFrequency}d/wk split'
-                          : 'Complete your 8-step personalized fitness blueprint',
-                      style: TextStyle(fontSize: 12, color: muted),
-                    ),
-                    trailing: Icon(Icons.chevron_right_rounded, color: muted),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(builder: (_) => const OnboardingScreen()),
-                    ),
-                  ),
-                  Divider(height: 1, color: border),
-                  ListTile(
-                    leading: const Icon(Icons.military_tech_rounded, color: GrindColors.amber),
-                    title: const Text('Achievements & Trophies', style: TextStyle(fontWeight: FontWeight.w800)),
-                    subtitle: Text(
-                      '$unlockedCount / ${state.achievements.length} badges unlocked',
-                      style: TextStyle(fontSize: 12, color: muted),
-                    ),
-                    trailing: Icon(Icons.chevron_right_rounded, color: muted),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(builder: (_) => const AchievementsScreen()),
-                    ),
-                  ),
-                  Divider(height: 1, color: border),
-                  ListTile(
-                    leading: const Icon(Icons.history_rounded, color: GrindColors.blue),
-                    title: const Text('Workout History & Activity', style: TextStyle(fontWeight: FontWeight.w800)),
-                    subtitle: Text(
-                      '${state.workouts.length} workouts • ${state.meals.length} meals logged',
-                      style: TextStyle(fontSize: 12, color: muted),
-                    ),
-                    trailing: Icon(Icons.chevron_right_rounded, color: muted),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(builder: (_) => const WorkoutsHistoryScreen()),
-                    ),
-                  ),
-                  Divider(height: 1, color: border),
-                  ListTile(
-                    leading: const Icon(Icons.settings_rounded, color: GrindColors.emerald),
-                    title: const Text('App Settings & Notifications', style: TextStyle(fontWeight: FontWeight.w800)),
-                    subtitle: Text(
-                      'Theme, units, rest timer, cloud sync & backup',
-                      style: TextStyle(fontSize: 12, color: muted),
-                    ),
-                    trailing: Icon(Icons.chevron_right_rounded, color: muted),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => AppSettingsScreen(
-                          onOpenOnboarding: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(builder: (_) => const OnboardingScreen()),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+            ],
           ),
         ),
       ),
@@ -1204,7 +1228,8 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
-      ..showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 2)));
+      ..showSnackBar(
+          SnackBar(content: Text(msg), duration: const Duration(seconds: 2)));
   }
 
   Color _muted(BuildContext ctx) => Theme.of(ctx).brightness == Brightness.dark
@@ -1214,41 +1239,6 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
   Color _border(BuildContext ctx) => Theme.of(ctx).brightness == Brightness.dark
       ? GrindColors.darkBorder
       : GrindColors.lightBorder;
-}
-
-class _DotStatusLine extends StatelessWidget {
-  final String text;
-  final bool pulsing;
-
-  const _DotStatusLine({required this.text, required this.pulsing});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Container(
-          width: 6,
-          height: 6,
-          decoration: BoxDecoration(
-            color: pulsing ? GrindColors.red : GrindColors.red.withValues(alpha: 0.75),
-            shape: BoxShape.circle,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            text,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: GrindColors.red,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 class _ProfileInfoField extends StatelessWidget {
@@ -1271,7 +1261,8 @@ class _ProfileInfoField extends StatelessWidget {
         children: [
           Text(
             label,
-            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: muted),
+            style: TextStyle(
+                fontSize: 11.5, fontWeight: FontWeight.w700, color: muted),
           ),
           const SizedBox(height: 3),
           Text(
@@ -1312,12 +1303,16 @@ class _FullScreenProfilePhotoPage extends StatelessWidget {
       appBar: AppBar(
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
-        title: Text(user.name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+        title: Text(user.name,
+            style: const TextStyle(
+                color: Colors.white, fontWeight: FontWeight.w800)),
         actions: [
           TextButton.icon(
             onPressed: onChangePhoto,
             icon: const Icon(Icons.edit_rounded, color: Colors.white, size: 18),
-            label: const Text('Change Photo', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+            label: const Text('Change Photo',
+                style: TextStyle(
+                    color: Colors.white, fontWeight: FontWeight.w800)),
           ),
         ],
       ),
@@ -1342,7 +1337,8 @@ class ProfilePhotoCropperScreen extends StatefulWidget {
   const ProfilePhotoCropperScreen({super.key, required this.imageBytes});
 
   @override
-  State<ProfilePhotoCropperScreen> createState() => _ProfilePhotoCropperScreenState();
+  State<ProfilePhotoCropperScreen> createState() =>
+      _ProfilePhotoCropperScreenState();
 }
 
 class _ProfilePhotoCropperScreenState extends State<ProfilePhotoCropperScreen> {
@@ -1385,7 +1381,8 @@ class _ProfilePhotoCropperScreenState extends State<ProfilePhotoCropperScreen> {
     final newH = src.width.toDouble();
     canvas.translate(newW / 2, newH / 2);
     canvas.rotate(math.pi / 2);
-    canvas.drawImage(src, Offset(-src.width / 2, -src.height / 2), Paint()..filterQuality = FilterQuality.high);
+    canvas.drawImage(src, Offset(-src.width / 2, -src.height / 2),
+        Paint()..filterQuality = FilterQuality.high);
     final picture = recorder.endRecording();
     final rotated = await picture.toImage(src.height, src.width);
     picture.dispose();
@@ -1473,7 +1470,8 @@ class _ProfilePhotoCropperScreenState extends State<ProfilePhotoCropperScreen> {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context).size;
-    _viewportSize = math.min(media.width - 32, media.height * 0.54).clamp(240.0, 380.0);
+    _viewportSize =
+        math.min(media.width - 32, media.height * 0.54).clamp(240.0, 380.0);
     final img = _workingImage;
 
     return Scaffold(
@@ -1499,13 +1497,15 @@ class _ProfilePhotoCropperScreenState extends State<ProfilePhotoCropperScreen> {
         ],
       ),
       body: img == null
-          ? const Center(child: CircularProgressIndicator(color: GrindColors.red))
+          ? const Center(
+              child: CircularProgressIndicator(color: GrindColors.red))
           : Column(
               children: [
                 const SizedBox(height: 8),
                 Text(
                   'Pinch or drag to fit inside the circle',
-                  style: TextStyle(color: GrindColors.darkMuted, fontSize: 12.5),
+                  style:
+                      TextStyle(color: GrindColors.darkMuted, fontSize: 12.5),
                 ),
                 Expanded(
                   child: Center(
@@ -1517,7 +1517,8 @@ class _ProfilePhotoCropperScreenState extends State<ProfilePhotoCropperScreen> {
                           _gestureStartZoom = _zoom;
                         },
                         onScaleUpdate: (details) {
-                          final nextZoom = (_gestureStartZoom * details.scale).clamp(1.0, 4.0);
+                          final nextZoom = (_gestureStartZoom * details.scale)
+                              .clamp(1.0, 4.0);
                           final nextOffset = _clampOffset(
                             _offset + details.focalPointDelta,
                             nextZoom,
@@ -1538,13 +1539,17 @@ class _ProfilePhotoCropperScreenState extends State<ProfilePhotoCropperScreen> {
                                 builder: (_) {
                                   final w = img.width.toDouble();
                                   final h = img.height.toDouble();
-                                  final baseScale = math.max(_viewportSize / w, _viewportSize / h);
+                                  final baseScale = math.max(
+                                      _viewportSize / w, _viewportSize / h);
                                   final totalScale = baseScale * _zoom;
                                   final dispW = w * totalScale;
                                   final dispH = h * totalScale;
-                                  final clamped = _clampOffset(_offset, _zoom, _viewportSize, img);
-                                  final left = (_viewportSize - dispW) / 2 + clamped.dx;
-                                  final top = (_viewportSize - dispH) / 2 + clamped.dy;
+                                  final clamped = _clampOffset(
+                                      _offset, _zoom, _viewportSize, img);
+                                  final left =
+                                      (_viewportSize - dispW) / 2 + clamped.dx;
+                                  final top =
+                                      (_viewportSize - dispH) / 2 + clamped.dy;
                                   return Stack(
                                     children: [
                                       Positioned(
@@ -1552,7 +1557,8 @@ class _ProfilePhotoCropperScreenState extends State<ProfilePhotoCropperScreen> {
                                         top: top,
                                         width: dispW,
                                         height: dispH,
-                                        child: RawImage(image: img, fit: BoxFit.fill),
+                                        child: RawImage(
+                                            image: img, fit: BoxFit.fill),
                                       ),
                                     ],
                                   );
@@ -1574,7 +1580,8 @@ class _ProfilePhotoCropperScreenState extends State<ProfilePhotoCropperScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 24),
                   child: Row(
                     children: [
-                      const Icon(Icons.zoom_out_rounded, color: Colors.white70, size: 19),
+                      const Icon(Icons.zoom_out_rounded,
+                          color: Colors.white70, size: 19),
                       Expanded(
                         child: Slider(
                           value: _zoom,
@@ -1585,19 +1592,24 @@ class _ProfilePhotoCropperScreenState extends State<ProfilePhotoCropperScreen> {
                           onChanged: (v) {
                             setState(() {
                               _zoom = v;
-                              _offset = _clampOffset(_offset, v, _viewportSize, img);
+                              _offset =
+                                  _clampOffset(_offset, v, _viewportSize, img);
                             });
                           },
                         ),
                       ),
-                      const Icon(Icons.zoom_in_rounded, color: Colors.white70, size: 19),
+                      const Icon(Icons.zoom_in_rounded,
+                          color: Colors.white70, size: 19),
                       const SizedBox(width: 8),
                       SizedBox(
                         width: 44,
                         child: Text(
                           '${(_zoom * 100).round()}%',
                           textAlign: TextAlign.right,
-                          style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700),
                         ),
                       ),
                     ],
@@ -1611,14 +1623,18 @@ class _ProfilePhotoCropperScreenState extends State<ProfilePhotoCropperScreen> {
                       children: [
                         Expanded(
                           child: OutlinedButton(
-                            onPressed: _exporting ? null : () => Navigator.of(context).pop(null),
+                            onPressed: _exporting
+                                ? null
+                                : () => Navigator.of(context).pop(null),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: Colors.white,
                               side: const BorderSide(color: Colors.white24),
                               minimumSize: const Size.fromHeight(48),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14)),
                             ),
-                            child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.w700)),
+                            child: const Text('Cancel',
+                                style: TextStyle(fontWeight: FontWeight.w700)),
                           ),
                         ),
                         const SizedBox(width: 14),
@@ -1629,18 +1645,21 @@ class _ProfilePhotoCropperScreenState extends State<ProfilePhotoCropperScreen> {
                               backgroundColor: GrindColors.emerald,
                               foregroundColor: Colors.white,
                               minimumSize: const Size.fromHeight(48),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14)),
                             ),
                             icon: _exporting
                                 ? const SizedBox(
                                     width: 18,
                                     height: 18,
-                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2, color: Colors.white),
                                   )
                                 : const Icon(Icons.check_rounded, size: 20),
                             label: Text(
                               _exporting ? 'Cropping...' : 'Done',
-                              style: const TextStyle(fontWeight: FontWeight.w900),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w900),
                             ),
                           ),
                         ),
@@ -1673,14 +1692,19 @@ class _CircularCropOverlayPainter extends CustomPainter {
 
     // Subtle 3x3 alignment grid inside circle
     canvas.save();
-    canvas.clipPath(Path()..addOval(Rect.fromCircle(center: center, radius: radius)));
+    canvas.clipPath(
+        Path()..addOval(Rect.fromCircle(center: center, radius: radius)));
     final gridPaint = Paint()
       ..color = Colors.white.withValues(alpha: 0.25)
       ..strokeWidth = 1;
-    canvas.drawLine(Offset(size.width / 3, 0), Offset(size.width / 3, size.height), gridPaint);
-    canvas.drawLine(Offset(2 * size.width / 3, 0), Offset(2 * size.width / 3, size.height), gridPaint);
-    canvas.drawLine(Offset(0, size.height / 3), Offset(size.width, size.height / 3), gridPaint);
-    canvas.drawLine(Offset(0, 2 * size.height / 3), Offset(size.width, 2 * size.height / 3), gridPaint);
+    canvas.drawLine(Offset(size.width / 3, 0),
+        Offset(size.width / 3, size.height), gridPaint);
+    canvas.drawLine(Offset(2 * size.width / 3, 0),
+        Offset(2 * size.width / 3, size.height), gridPaint);
+    canvas.drawLine(Offset(0, size.height / 3),
+        Offset(size.width, size.height / 3), gridPaint);
+    canvas.drawLine(Offset(0, 2 * size.height / 3),
+        Offset(size.width, 2 * size.height / 3), gridPaint);
     canvas.restore();
 
     // Crisp white circle outline

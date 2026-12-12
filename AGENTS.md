@@ -38,3 +38,9 @@ For a detailed breakdown of the existing architecture, database models, and API 
 - Verify that the cardio recorder stays idle until started. Exercise Start, Pause, Resume, Discard, and Finish with motion and location access granted and denied. Paused movement must add neither steps nor GPS distance. Reopening an interrupted recording must show it paused.
 - Check goal updates, exact active duration and route persistence, offline saving, and compatibility with prior records. Check narrow and large phones, tablet, dark and light mode, and large text.
 - Run Flutter analysis and tests. Report checks that require a physical device separately from automated results. When an APK-free delivery is requested, skip both the local APK build and the GitHub Actions APK workflow.
+
+## 8. Flutter design acceptance checks
+
+- Verify the route hierarchy and responsive layouts in both themes against the supplied references. Check home, routines and programs, workout setup and recording, exercise search and filters, progress, history list and calendar, profile, onboarding, authentication, and the supporting routes.
+- Exercise the real controls and inspect empty, offline, loading, retry, and completed states. Preserve users' saved workouts, routines, profiles, and preferences.
+- Report the screens and interactions that were verified. When an exact visual match is requested, document any missing design assets and any differences that could be measured from the supplied reference.

@@ -73,6 +73,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
   bool _autoRestOnSet = true;
 
   bool _saving = false;
+  bool _reviewingFinish = false;
 
   int get _elapsedSeconds => _workoutClock.elapsed.inSeconds;
 
@@ -239,6 +240,152 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
       _restEndsAtMs = null;
       _restRunning = false;
     });
+  }
+
+  void _adjustRest(int seconds) {
+    final remaining = (_restRemainingSeconds + seconds).clamp(0, 600);
+    setState(() {
+      _restRemainingSeconds = remaining;
+      if (remaining == 0) _restRunning = false;
+      _restEndsAtMs = _restRunning
+          ? DateTime.now().millisecondsSinceEpoch + remaining * 1000
+          : null;
+    });
+  }
+
+  Future<void> _reorderExercises() async {
+    final order = List<_ActiveExerciseEntry>.of(_activeExercises);
+    final accepted = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheet) => FractionallySizedBox(
+        heightFactor: 0.82,
+        child: StatefulBuilder(
+          builder: (context, update) => SafeArea(
+            top: false,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: Text('Reorder exercises',
+                      style: GrindText.pageTitle(context)),
+                ),
+                Expanded(
+                  child: ReorderableListView.builder(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    itemCount: order.length,
+                    onReorder: (source, destination) {
+                      if (source < destination) destination--;
+                      update(() =>
+                          order.insert(destination, order.removeAt(source)));
+                    },
+                    itemBuilder: (context, index) => ListTile(
+                      key: ValueKey(order[index].uid),
+                      leading:
+                          const Icon(Icons.fitness_center_rounded, size: 18),
+                      title: Text(order[index].exerciseName),
+                      subtitle: Text('${order[index].sets.length} sets'),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: FilledButton(
+                    onPressed: () => Navigator.pop(sheet, true),
+                    child: const Text('Done'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!mounted || accepted != true) return;
+    setState(() => _activeExercises
+      ..clear()
+      ..addAll(order));
+  }
+
+  Future<void> _openRestFocus() async {
+    final updates = Stream<void>.periodic(const Duration(milliseconds: 250));
+    await showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheet) => StreamBuilder<void>(
+        stream: updates,
+        builder: (context, _) {
+          final remaining = _restRemainingSeconds;
+          return SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('Rest',
+                      textAlign: TextAlign.center,
+                      style: GrindText.pageTitle(context)),
+                  const SizedBox(height: 12),
+                  Text(
+                    '$_completedSetCount of $_totalSetCount sets completed',
+                    textAlign: TextAlign.center,
+                    style: GrindText.caption(context),
+                  ),
+                  const SizedBox(height: 20),
+                  Center(
+                    child: GrindRadialGauge(
+                      size: 180,
+                      strokeWidth: 8,
+                      progress:
+                          (remaining / _restPresetSeconds).clamp(0.0, 1.0),
+                      accent: GrindColors.red,
+                      semanticsLabel: 'Rest remaining',
+                      semanticsValue: _formatClock(remaining),
+                      center: Text(_formatClock(remaining),
+                          style: GrindText.metric(context, size: 42)),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      OutlinedButton(
+                        onPressed: () => _adjustRest(-15),
+                        child: const Text('−15 sec'),
+                      ),
+                      FilledButton(
+                        onPressed: _elapsedRunning ? _toggleRestTimer : null,
+                        child: Text(_restRunning ? 'Pause' : 'Start rest'),
+                      ),
+                      OutlinedButton(
+                        onPressed: () => _adjustRest(15),
+                        child: const Text('+15 sec'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton.tonal(
+                    onPressed: () {
+                      _adjustRest(-remaining);
+                      Navigator.pop(sheet);
+                    },
+                    child: const Text('Skip rest'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   void _applyPlan(WorkoutPlanRecord plan, {bool notifyUser = true}) {
@@ -752,7 +899,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
   }
 
   Future<void> _finishAndSaveWorkout() async {
-    if (_saving || !_workoutStarted) return;
+    if (_saving || _reviewingFinish || !_workoutStarted) return;
 
     if (_activeExercises.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -776,6 +923,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
         return;
       }
 
+      _reviewingFinish = true;
       final choice = await showDialog<bool>(
         context: context,
         builder: (dialogCtx) => AlertDialog(
@@ -799,8 +947,45 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
           ],
         ),
       );
+      _reviewingFinish = false;
       if (choice != true || !mounted) return;
       markAllCompleted = true;
+    } else if (_completedSetCount < _totalSetCount) {
+      _reviewingFinish = true;
+      final finish = await showModalBottomSheet<bool>(
+        context: context,
+        showDragHandle: true,
+        useSafeArea: true,
+        builder: (sheet) => SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Finish workout?', style: GrindText.pageTitle(sheet)),
+                const SizedBox(height: 6),
+                Text(
+                  '$_completedSetCount of $_totalSetCount sets complete. Save the completed sets now or keep training.',
+                  style: GrindText.body(sheet),
+                ),
+                const SizedBox(height: 18),
+                FilledButton(
+                  onPressed: () => Navigator.pop(sheet, true),
+                  child: const Text('Finish workout'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(sheet, false),
+                  child: const Text('Keep training'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      _reviewingFinish = false;
+      if (finish != true || !mounted) return;
     }
 
     if (markAllCompleted) {
@@ -1030,12 +1215,12 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
                     ? null
                     : _startWorkout,
         icon: _saving
-            ? const SizedBox(
+            ? SizedBox(
                 width: 18,
                 height: 18,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: Colors.white,
+                  color: GrindColors.onActionOf(context),
                 ),
               )
             : Icon(_workoutStarted
@@ -1053,12 +1238,8 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
           ),
         ),
         style: FilledButton.styleFrom(
-          backgroundColor: GrindColors.red,
-          foregroundColor: Colors.white,
           minimumSize: const Size.fromHeight(48),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
+          shape: const StadiumBorder(),
         ),
       ),
     );
@@ -1130,6 +1311,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
             onSelectPreset: _selectRestPreset,
             onToggleRun: _toggleRestTimer,
             onReset: _resetRestTimer,
+            onOpenFocus: _openRestFocus,
           ),
         Expanded(
           child: GrindPageContainer(
@@ -1141,6 +1323,27 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
                 24,
               ),
               children: [
+                if (!_workoutStarted && _activeExercises.isEmpty) ...[
+                  GrindTrainingHero(
+                    asset: 'assets/images/strength-equipment.jpg',
+                    minimumHeight: 156,
+                    child: Text(
+                      'Build a workout',
+                      style:
+                          GrindText.heroDisplay(context, color: Colors.white),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                if (_activeExercises.length > 1)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: _saving ? null : _reorderExercises,
+                      icon: const Icon(Icons.swap_vert_rounded, size: 18),
+                      label: const Text('Reorder'),
+                    ),
+                  ),
                 _PlanPickerBanner(
                   loadedPlanName: _loadedPlanName,
                   planCount: state.plans.length,
@@ -1477,6 +1680,7 @@ class _RestTimerBanner extends StatelessWidget {
     required this.onSelectPreset,
     required this.onToggleRun,
     required this.onReset,
+    required this.onOpenFocus,
   });
 
   final int presetSeconds;
@@ -1488,6 +1692,7 @@ class _RestTimerBanner extends StatelessWidget {
   final ValueChanged<int> onSelectPreset;
   final VoidCallback onToggleRun;
   final VoidCallback onReset;
+  final VoidCallback onOpenFocus;
 
   @override
   Widget build(BuildContext context) {
@@ -1498,9 +1703,9 @@ class _RestTimerBanner extends StatelessWidget {
     final progress = presetSeconds > 0
         ? (remainingSeconds / presetSeconds).clamp(0.0, 1.0)
         : 0.0;
-    final timerColor = isRunning
-        ? GrindColors.amber
-        : (remainingSeconds == 0 ? GrindColors.emerald : GrindColors.blue);
+    final timerColor = remainingSeconds == 0
+        ? GrindColors.emeraldTextOf(context)
+        : GrindColors.redTextOf(context);
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
@@ -1546,13 +1751,16 @@ class _RestTimerBanner extends StatelessWidget {
                         ),
                       ],
                     ),
-                    Text(
-                      _formatClock(remainingSeconds),
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                        color: timerColor,
+                    TextButton(
+                      onPressed: onOpenFocus,
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        foregroundColor: timerColor,
+                      ),
+                      child: Text(
+                        _formatClock(remainingSeconds),
+                        style: GrindText.metric(context,
+                            size: 18, color: timerColor),
                       ),
                     ),
                     Semantics(
@@ -1815,7 +2023,7 @@ class _PlanPickerBanner extends StatelessWidget {
                     Icon(
                       Icons.replay_rounded,
                       size: 16,
-                      color: GrindColors.cyanTextOf(context),
+                      color: GrindColors.redTextOf(context),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -1880,7 +2088,7 @@ class _LiveTelemetryRow extends StatelessWidget {
       children: [
         Expanded(
           child: _MetricTile(
-            label: 'VOLUME',
+            label: 'Volume',
             value: '${_formatWeight(displayVol)} $unit',
             color: GrindColors.blue,
           ),
@@ -1888,7 +2096,7 @@ class _LiveTelemetryRow extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(
           child: _MetricTile(
-            label: 'CALORIES',
+            label: 'Calories',
             value: '~$calories kcal',
             color: GrindColors.amberTextOf(context),
           ),
@@ -1896,7 +2104,7 @@ class _LiveTelemetryRow extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(
           child: _MetricTile(
-            label: 'SETS DONE',
+            label: 'Sets',
             value: '$completedSets / $totalSets',
             color: GrindColors.emeraldTextOf(context),
           ),
@@ -3080,35 +3288,23 @@ class _WorkoutCompletionDialogState extends State<_WorkoutCompletionDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: GrindColors.emerald.withValues(alpha: 0.16),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.emoji_events_rounded,
-                color: emeraldText,
-                size: 40,
-              ),
-            ),
-            const SizedBox(height: 14),
-            const Text(
-              'WORKOUT CRUSHED!',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 0.6,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              widget.session.title,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: muted,
+            GrindTrainingHero(
+              asset: 'assets/images/strength-equipment.jpg',
+              minimumHeight: 132,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.check_circle_rounded,
+                      color: Colors.white, size: 24),
+                  const SizedBox(height: 6),
+                  Text('Workout complete',
+                      style: GrindText.pageTitle(context, color: Colors.white)),
+                  const SizedBox(height: 4),
+                  Text(widget.session.title,
+                      style: GrindText.caption(context,
+                          color: const Color(0xFFF1E9E5))),
+                ],
               ),
             ),
             const SizedBox(height: 16),

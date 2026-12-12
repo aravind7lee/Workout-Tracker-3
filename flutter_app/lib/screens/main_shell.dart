@@ -40,7 +40,7 @@ class _MainShellState extends State<MainShell> {
   @override
   void initState() {
     super.initState();
-    _currentIndex = widget.initialIndex.clamp(0, 4);
+    _currentIndex = widget.initialIndex.clamp(0, 7);
   }
 
   void _maybeAutoLaunchOnboarding(AppState state) {
@@ -120,7 +120,7 @@ class _MainShellState extends State<MainShell> {
   }
 
   void _navigateToTab(int tabIndex) {
-    final clamped = tabIndex.clamp(0, 4);
+    final clamped = tabIndex.clamp(0, 7);
     if (_currentIndex == clamped) return;
     setState(() => _currentIndex = clamped);
   }
@@ -136,11 +136,7 @@ class _MainShellState extends State<MainShell> {
     );
   }
 
-  void _openAnalytics() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const AnalyticsProfileScreen()),
-    );
-  }
+  void _openAnalytics() => _navigateToTab(5);
 
   void _openCardioSteps() {
     Navigator.of(context).push(
@@ -148,11 +144,7 @@ class _MainShellState extends State<MainShell> {
     );
   }
 
-  void _openMyProfile() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const MyProfileScreen()),
-    );
-  }
+  void _openMyProfile() => _navigateToTab(6);
 
   void _openStreakLogs() {
     Navigator.of(context).push(
@@ -247,29 +239,6 @@ class _MainShellState extends State<MainShell> {
     );
   }
 
-  ({Color color, String tooltip}) _connectionIndicator(AppState state) {
-    if (!state.isCloudUser || !state.isOnline) {
-      return (
-        color: GrindColors.amber,
-        tooltip: state.isCloudUser
-            ? 'Offline Mode — Changes queued locally (${state.pendingSyncCount} pending)'
-            : 'Offline Gym Guest Mode',
-      );
-    }
-    if (state.socketConnected) {
-      return (
-        color: GrindColors.emerald,
-        tooltip: 'Live Sync & Real-Time Socket Connected',
-      );
-    }
-    return (
-      color: GrindColors.blue,
-      tooltip: state.isSyncing
-          ? 'Syncing with Cloud...'
-          : 'Cloud Online (Socket Reconnecting)',
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
@@ -290,10 +259,8 @@ class _MainShellState extends State<MainShell> {
 
     final isDark = state.isDark;
     final borderColor = GrindColors.borderOf(context);
-    final indicator = _connectionIndicator(state);
-    final userName = state.currentUser?.name ?? 'Athlete';
     final isTabletRail = GrindLayout.isWideTablet(context);
-    final unreadChats = state.totalUnreadChatCount;
+    void openMenu() => _scaffoldKey.currentState?.openEndDrawer();
 
     final bodyStack = IndexedStack(
       index: _currentIndex,
@@ -308,22 +275,37 @@ class _MainShellState extends State<MainShell> {
         const WorkoutSessionScreen(),
         const NutritionScreen(),
         const ChatsCommunityScreen(),
+        const AnalyticsProfileScreen(),
+        MyProfileScreen(onOpenMenu: openMenu),
+        PlansSplitsScreen(
+          onOpenWorkout: () => _navigateToTab(2),
+          onOpenExercises: () => _navigateToTab(1),
+          onOpenMenu: openMenu,
+        ),
       ],
     );
 
-    Widget chatIcon({required bool selected}) {
-      final base = Icon(selected ? Icons.forum_rounded : Icons.forum_outlined);
-      if (unreadChats <= 0) return base;
-      return Badge(
-        backgroundColor: GrindColors.red,
-        label: Text(
-          unreadChats > 9 ? '9+' : '$unreadChats',
-          style: const TextStyle(
-              color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800),
-        ),
-        child: base,
-      );
-    }
+    const tabs = [0, 7, 5, 6];
+    const labels = ['Home', 'Workouts', 'Progress', 'Profile'];
+    const icons = [
+      Icons.home_outlined,
+      Icons.fitness_center_rounded,
+      Icons.bar_chart_rounded,
+      Icons.person_outline_rounded,
+    ];
+    const selectedIcons = [
+      Icons.home_rounded,
+      Icons.fitness_center_rounded,
+      Icons.bar_chart_rounded,
+      Icons.person_rounded,
+    ];
+    final tab = switch (_currentIndex) {
+      1 || 2 || 7 => 1,
+      5 => 2,
+      6 => 3,
+      _ => 0,
+    };
+    final hasOwnHeader = _currentIndex == 6 || _currentIndex == 7;
 
     return PopScope(
       canPop: _currentIndex == 0,
@@ -354,251 +336,59 @@ class _MainShellState extends State<MainShell> {
           onOpenSettings: _openSettings,
           onLogout: () => state.logout(),
         ),
-        appBar: AppBar(
-          titleSpacing: 14,
-          backgroundColor: isDark ? GrindColors.darkBg : GrindColors.lightSurface,
-          automaticallyImplyLeading: false,
-          title: Semantics(
-            button: true,
-            label: 'GRIND-X Home, ${indicator.tooltip}',
-            child: InkWell(
-              onTap: () => _navigateToTab(0),
-              borderRadius: BorderRadius.circular(10),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const GrindBrandLogo(height: 27, maxWidth: 112),
-                      const SizedBox(width: 8),
-                      Tooltip(
-                        message: indicator.tooltip,
-                        child: ExcludeSemantics(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: indicator.color.withValues(alpha: isDark ? 0.14 : 0.10),
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: indicator.color.withValues(alpha: 0.35),
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  width: 7,
-                                  height: 7,
-                                  decoration: BoxDecoration(
-                                    color: indicator.color,
-                                    shape: BoxShape.circle,
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: indicator.color.withValues(alpha: 0.65),
-                                        blurRadius: 6,
-                                        spreadRadius: 1,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                if (state.pendingSyncCount > 0) ...[
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    '${state.pendingSyncCount}',
-                                    style: TextStyle(
-                                      color: GrindColors.amberTextOf(context),
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+        appBar: hasOwnHeader
+            ? null
+            : AppBar(
+                automaticallyImplyLeading: false,
+                title: _currentIndex == 0
+                    ? const GrindBrandLogo(height: 24, maxWidth: 106)
+                    : null,
+                toolbarHeight: _currentIndex == 0 ? 56 : 48,
+                actions: [
+                  IconButton(
+                    onPressed: _openGlobalSearch,
+                    tooltip: 'Search',
+                    icon: const Icon(Icons.search_rounded),
                   ),
-                ),
-              ),
-            ),
-          ),
-          bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(1),
-            child: Divider(height: 1, thickness: 1, color: borderColor),
-          ),
-          actions: [
-            IconButton(
-              onPressed: _openGlobalSearch,
-              tooltip: 'Global Search',
-              icon: const Icon(Icons.search_rounded),
-            ),
-            IconButton(
-              onPressed: state.toggleTheme,
-              tooltip: isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode',
-              icon: Icon(
-                isDark ? Icons.light_mode_rounded : Icons.dark_mode_outlined,
-              ),
-            ),
-            PopupMenuButton<String>(
-              tooltip: 'Account Menu',
-              offset: const Offset(0, 48),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BorderSide(color: borderColor),
-              ),
-              onSelected: (value) {
-                switch (value) {
-                  case 'profile':
-                    _openMyProfile();
-                    break;
-                  case 'settings':
-                    _openSettings();
-                    break;
-                  case 'logout':
-                    state.logout();
-                    break;
-                }
-              },
-              itemBuilder: (_) => [
-                PopupMenuItem<String>(
-                  enabled: false,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'SIGNED IN AS',
-                        style: TextStyle(
-                          color: GrindColors.red,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1.0,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        userName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            fontSize: 14, fontWeight: FontWeight.w900),
-                      ),
-                    ],
+                  IconButton(
+                    onPressed: state.toggleTheme,
+                    tooltip:
+                        isDark ? 'Switch to light mode' : 'Switch to dark mode',
+                    icon: Icon(isDark
+                        ? Icons.light_mode_outlined
+                        : Icons.dark_mode_outlined),
                   ),
-                ),
-                const PopupMenuDivider(),
-                const PopupMenuItem<String>(
-                  value: 'profile',
-                  child: Row(
-                    children: [
-                      Icon(Icons.account_circle_outlined, size: 19),
-                      SizedBox(width: 10),
-                      Text('MY PROFILE',
-                          style: TextStyle(
-                              fontSize: 12, fontWeight: FontWeight.w800)),
-                    ],
-                  ),
-                ),
-                const PopupMenuItem<String>(
-                  value: 'settings',
-                  child: Row(
-                    children: [
-                      Icon(Icons.settings_outlined, size: 19),
-                      SizedBox(width: 10),
-                      Text('SETTINGS',
-                          style: TextStyle(
-                              fontSize: 12, fontWeight: FontWeight.w800)),
-                    ],
-                  ),
-                ),
-                const PopupMenuDivider(),
-                const PopupMenuItem<String>(
-                  value: 'logout',
-                  child: Row(
-                    children: [
-                      Icon(Icons.logout_rounded,
-                          size: 19, color: GrindColors.red),
-                      SizedBox(width: 10),
-                      Text(
-                        'LOGOUT',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: GrindColors.red,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-              child: Semantics(
-                button: true,
-                label: 'Account menu for $userName',
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                  child: Center(
-                    widthFactor: 1,
-                    heightFactor: 1,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                      child: GrindUserAvatar(
-                        user: state.currentUser,
-                        radius: 17,
-                        showOnlineDot: state.isCloudUser && state.isOnline,
-                        isOnlineDot: state.isOnline,
-                      ),
+                  IconButton(
+                    onPressed: openMenu,
+                    tooltip: 'More',
+                    icon: Badge(
+                      isLabelVisible: state.totalUnreadChatCount > 0 ||
+                          state.pendingSyncCount > 0,
+                      smallSize: 7,
+                      backgroundColor: GrindColors.red,
+                      child: const Icon(Icons.more_horiz_rounded),
                     ),
                   ),
-                ),
+                  const SizedBox(width: 4),
+                ],
               ),
-            ),
-            IconButton(
-              onPressed: () => _scaffoldKey.currentState?.openEndDrawer(),
-              tooltip: 'Open Menu Sidebar',
-              icon: const Icon(Icons.menu_rounded),
-            ),
-            const SizedBox(width: 4),
-          ],
-        ),
         body: isTabletRail
             ? Row(
                 children: [
                   NavigationRail(
-                    selectedIndex: _currentIndex,
-                    onDestinationSelected: _navigateToTab,
+                    selectedIndex: tab,
+                    onDestinationSelected: (index) =>
+                        _navigateToTab(tabs[index]),
                     backgroundColor: GrindColors.surfaceOf(context),
-                    indicatorColor: GrindColors.red.withValues(alpha: 0.16),
+                    indicatorColor: GrindColors.cardElevatedOf(context),
                     labelType: NavigationRailLabelType.all,
-                    selectedIconTheme:
-                        const IconThemeData(color: GrindColors.redBright),
                     destinations: [
-                      const NavigationRailDestination(
-                        icon: Icon(Icons.home_outlined),
-                        selectedIcon: Icon(Icons.home_rounded),
-                        label: Text('Home'),
-                      ),
-                      const NavigationRailDestination(
-                        icon: Icon(Icons.menu_book_outlined),
-                        selectedIcon: Icon(Icons.menu_book_rounded),
-                        label: Text('Library'),
-                      ),
-                      const NavigationRailDestination(
-                        icon: Icon(Icons.fitness_center_outlined),
-                        selectedIcon: Icon(Icons.fitness_center_rounded),
-                        label: Text('Workout'),
-                      ),
-                      const NavigationRailDestination(
-                        icon: Icon(Icons.restaurant_outlined),
-                        selectedIcon: Icon(Icons.restaurant_rounded),
-                        label: Text('Nutrition'),
-                      ),
-                      NavigationRailDestination(
-                        icon: chatIcon(selected: false),
-                        selectedIcon: chatIcon(selected: true),
-                        label: const Text('Chats'),
-                      ),
+                      for (var index = 0; index < labels.length; index++)
+                        NavigationRailDestination(
+                          icon: Icon(icons[index]),
+                          selectedIcon: Icon(selectedIcons[index]),
+                          label: Text(labels[index]),
+                        ),
                     ],
                   ),
                   VerticalDivider(width: 1, thickness: 1, color: borderColor),
@@ -608,43 +398,41 @@ class _MainShellState extends State<MainShell> {
             : bodyStack,
         bottomNavigationBar: isTabletRail
             ? null
-            : Container(
-                decoration: BoxDecoration(
-                  color: isDark ? GrindColors.darkBg : GrindColors.lightSurface,
-                  border: Border(top: BorderSide(color: borderColor, width: 1)),
-                ),
-                child: NavigationBar(
-                  backgroundColor: isDark ? GrindColors.darkBg : GrindColors.lightSurface,
-                  selectedIndex: _currentIndex,
-                  onDestinationSelected: _navigateToTab,
-                  labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-                  destinations: [
-                    const NavigationDestination(
-                      icon: Icon(Icons.home_outlined),
-                      selectedIcon: Icon(Icons.home_rounded),
-                      label: 'Home',
+            : SafeArea(
+                top: false,
+                minimum: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: GrindColors.surfaceOf(context),
+                    borderRadius: BorderRadius.circular(GrindRadii.pill),
+                    border: Border.all(color: borderColor),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black
+                            .withValues(alpha: isDark ? 0.32 : 0.10),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(GrindRadii.pill),
+                    child: NavigationBar(
+                      selectedIndex: tab,
+                      onDestinationSelected: (index) =>
+                          _navigateToTab(tabs[index]),
+                      labelBehavior:
+                          NavigationDestinationLabelBehavior.alwaysShow,
+                      destinations: [
+                        for (var index = 0; index < labels.length; index++)
+                          NavigationDestination(
+                            icon: Icon(icons[index]),
+                            selectedIcon: Icon(selectedIcons[index]),
+                            label: labels[index],
+                          ),
+                      ],
                     ),
-                    const NavigationDestination(
-                      icon: Icon(Icons.menu_book_outlined),
-                      selectedIcon: Icon(Icons.menu_book_rounded),
-                      label: 'Library',
-                    ),
-                    const NavigationDestination(
-                      icon: Icon(Icons.fitness_center_outlined),
-                      selectedIcon: Icon(Icons.fitness_center_rounded),
-                      label: 'Workout',
-                    ),
-                    const NavigationDestination(
-                      icon: Icon(Icons.restaurant_outlined),
-                      selectedIcon: Icon(Icons.restaurant_rounded),
-                      label: 'Nutrition',
-                    ),
-                    NavigationDestination(
-                      icon: chatIcon(selected: false),
-                      selectedIcon: chatIcon(selected: true),
-                      label: 'Chats',
-                    ),
-                  ],
+                  ),
                 ),
               ),
       ),

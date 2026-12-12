@@ -1530,6 +1530,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
                         child: FilledButton.icon(
                           style: FilledButton.styleFrom(
                             backgroundColor: GrindColors.red,
+                            foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14),
                             ),
@@ -1749,6 +1750,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
                         child: FilledButton(
                           style: FilledButton.styleFrom(
                             backgroundColor: GrindColors.red,
+                            foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14),
                             ),
@@ -2271,7 +2273,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
             const SizedBox(height: 18),
             _buildMealsHeader(
               context,
-              title: 'RECENT MEAL HISTORY',
+              title: 'Recent meals',
               count: recentMeals.length,
             ),
             const SizedBox(height: 8),
@@ -2291,7 +2293,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
             child: Row(
               children: [
                 const Text(
-                  'NUTRITION TRACKER',
+                  'Nutrition',
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w900,
@@ -2317,7 +2319,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('NUTRITION TRACKER'),
+        title: const Text('Nutrition'),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12),

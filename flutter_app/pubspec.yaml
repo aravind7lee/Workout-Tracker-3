@@ -40,3 +40,10 @@ flutter:
     - assets/data/foods.json
     - assets/data/splits.json
     - assets/images/logo.png
+    - assets/images/training-floor.jpg
+    - assets/images/strength-equipment.jpg
+    - assets/fonts/Inter-OFL.txt
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter.ttf

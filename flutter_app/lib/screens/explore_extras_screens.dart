@@ -227,7 +227,7 @@ class _LegendsScreenState extends State<LegendsScreen> {
             color: Theme.of(context).colorScheme.surface,
             alignment: Alignment.centerLeft,
             child: const Text(
-              'HALL OF LEGENDS',
+              'Hall of legends',
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w900,
@@ -241,7 +241,7 @@ class _LegendsScreenState extends State<LegendsScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('HALL OF LEGENDS')),
+      appBar: AppBar(title: const Text('Hall of legends')),
       body: GrindPageContainer(child: bodyContent),
     );
   }
@@ -514,6 +514,7 @@ class _LegendsScreenState extends State<LegendsScreen> {
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
                   backgroundColor: GrindColors.red,
+                  foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -1062,7 +1063,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
             color: Theme.of(context).colorScheme.surface,
             alignment: Alignment.centerLeft,
             child: const Text(
-              'GLOBAL SEARCH',
+              'Search',
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w900,
@@ -1076,7 +1077,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('GLOBAL SEARCH')),
+      appBar: AppBar(title: const Text('Search')),
       body: GrindPageContainer(child: bodyContent),
     );
   }
@@ -1509,6 +1510,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                             child: FilledButton.icon(
                               style: FilledButton.styleFrom(
                                 backgroundColor: GrindColors.red,
+                                foregroundColor: Colors.white,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
                                 ),
@@ -1637,6 +1639,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                   child: FilledButton.icon(
                     style: FilledButton.styleFrom(
                       backgroundColor: GrindColors.red,
+                      foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -1992,6 +1995,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                     child: FilledButton.icon(
                       style: FilledButton.styleFrom(
                         backgroundColor: GrindColors.red,
+                        foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
@@ -2119,6 +2123,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                         child: FilledButton.icon(
                           style: FilledButton.styleFrom(
                             backgroundColor: GrindColors.red,
+                            foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
@@ -2316,7 +2321,7 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
             color: Theme.of(context).colorScheme.surface,
             alignment: Alignment.centerLeft,
             child: const Text(
-              'CONTACT & SUPPORT',
+              'Help and support',
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w900,
@@ -2330,7 +2335,7 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('CONTACT & SUPPORT')),
+      appBar: AppBar(title: const Text('Help and support')),
       body: listContent,
     );
   }
@@ -2578,6 +2583,7 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
                 child: FilledButton.icon(
                   style: FilledButton.styleFrom(
                     backgroundColor: GrindColors.red,
+                    foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),

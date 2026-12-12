@@ -638,6 +638,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                           child: FilledButton.icon(
                             style: FilledButton.styleFrom(
                               backgroundColor: GrindColors.red,
+                              foregroundColor: Colors.white,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14),
                               ),
@@ -761,7 +762,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
             child: Row(
               children: [
                 const Text(
-                  'PROFILE & SETTINGS',
+                  'Settings',
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w900,
@@ -799,7 +800,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('PROFILE & SETTINGS'),
+        title: const Text('Settings'),
       ),
       body: bodyContent,
     );
@@ -1189,6 +1190,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 child: FilledButton.icon(
                   style: FilledButton.styleFrom(
                     backgroundColor: GrindColors.red,
+                    foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -1532,6 +1534,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
                   backgroundColor: GrindColors.red,
+                  foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -1651,6 +1654,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
                   backgroundColor: GrindColors.red,
+                  foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),

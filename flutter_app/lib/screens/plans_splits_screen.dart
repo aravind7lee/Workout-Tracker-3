@@ -10,16 +10,21 @@ import 'workout_session_screen.dart';
 class PlansSplitsScreen extends StatelessWidget {
   final int initialTab;
   final bool openCreateOnStart;
+  final VoidCallback? onOpenWorkout;
+  final VoidCallback? onOpenExercises;
+  final VoidCallback? onOpenMenu;
 
   const PlansSplitsScreen({
     super.key,
     this.initialTab = 0,
     this.openCreateOnStart = false,
+    this.onOpenWorkout,
+    this.onOpenExercises,
+    this.onOpenMenu,
   });
 
   @override
   Widget build(BuildContext context) {
-    final state = context.watch<AppState>();
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
 
@@ -28,7 +33,21 @@ class PlansSplitsScreen extends StatelessWidget {
       length: 3,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('PLANS & SPLITS'),
+          title: const Text('Workouts'),
+          actions: [
+            if (onOpenExercises != null)
+              IconButton(
+                onPressed: onOpenExercises,
+                tooltip: 'Exercises',
+                icon: const Icon(Icons.search_rounded),
+              ),
+            if (onOpenMenu != null)
+              IconButton(
+                onPressed: onOpenMenu,
+                tooltip: 'More',
+                icon: const Icon(Icons.more_horiz_rounded),
+              ),
+          ],
           bottom: TabBar(
             indicatorColor: GrindColors.red,
             indicatorWeight: 3,
@@ -41,16 +60,19 @@ class PlansSplitsScreen extends StatelessWidget {
               letterSpacing: 0.3,
             ),
             tabs: [
-              Tab(text: 'My Plans (${state.plans.length})'),
-              Tab(text: 'Pro Splits (${state.splitsCatalog.length})'),
-              Tab(text: 'Custom Splits (${state.customSplits.length})'),
+              Tab(text: 'Routines'),
+              Tab(text: 'Programs'),
+              Tab(text: 'Custom splits'),
             ],
           ),
         ),
         body: GrindPageContainer(
           child: TabBarView(
             children: [
-              _MyPlansTab(openCreateOnStart: openCreateOnStart),
+              _MyPlansTab(
+                openCreateOnStart: openCreateOnStart,
+                onOpenWorkout: onOpenWorkout,
+              ),
               const _ProSplitsTab(),
               const _CustomSplitsTab(),
             ],
@@ -63,8 +85,9 @@ class PlansSplitsScreen extends StatelessWidget {
 
 class _MyPlansTab extends StatefulWidget {
   final bool openCreateOnStart;
+  final VoidCallback? onOpenWorkout;
 
-  const _MyPlansTab({this.openCreateOnStart = false});
+  const _MyPlansTab({this.openCreateOnStart = false, this.onOpenWorkout});
 
   @override
   State<_MyPlansTab> createState() => _MyPlansTabState();
@@ -116,7 +139,8 @@ class _MyPlansTabState extends State<_MyPlansTab> {
     }
   }
 
-  Future<void> _duplicatePlan(BuildContext context, WorkoutPlanRecord plan) async {
+  Future<void> _duplicatePlan(
+      BuildContext context, WorkoutPlanRecord plan) async {
     await context.read<AppState>().duplicatePlan(plan);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -176,12 +200,38 @@ class _MyPlansTabState extends State<_MyPlansTab> {
 
     return Column(
       children: [
+        if (widget.onOpenWorkout != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: GrindSurfaceCard(
+              padding: EdgeInsets.zero,
+              backgroundColor: GrindColors.actionOf(context),
+              onTap: widget.onOpenWorkout,
+              child: ListTile(
+                textColor: GrindColors.onActionOf(context),
+                iconColor: GrindColors.onActionOf(context),
+                title: const Text('Start a workout'),
+                subtitle: Text(
+                  'Open session setup',
+                  style: TextStyle(
+                      color: GrindColors.onActionOf(context)
+                          .withValues(alpha: 0.78)),
+                ),
+                trailing: const CircleAvatar(
+                  backgroundColor: GrindColors.red,
+                  foregroundColor: Colors.white,
+                  child: Icon(Icons.play_arrow_rounded),
+                ),
+              ),
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
           child: LayoutBuilder(
             builder: (ctx, constraints) {
               final textScale = MediaQuery.textScalerOf(ctx).scale(14) / 14;
-              final stackHeader = constraints.maxWidth < 340 && textScale > 1.25;
+              final stackHeader =
+                  constraints.maxWidth < 340 && textScale > 1.25;
               final headerCopy = Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -267,7 +317,8 @@ class _MyPlansTabState extends State<_MyPlansTab> {
                           alignment: WrapAlignment.center,
                           children: [
                             FilledButton.icon(
-                              onPressed: () => _openCreateOrEditPlanSheet(context),
+                              onPressed: () =>
+                                  _openCreateOrEditPlanSheet(context),
                               icon: const Icon(Icons.add_rounded, size: 18),
                               label: const Text('Create Plan'),
                               style: FilledButton.styleFrom(
@@ -277,8 +328,10 @@ class _MyPlansTabState extends State<_MyPlansTab> {
                             ),
                             OutlinedButton.icon(
                               onPressed: () =>
-                                  DefaultTabController.maybeOf(context)?.animateTo(1),
-                              icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                                  DefaultTabController.maybeOf(context)
+                                      ?.animateTo(1),
+                              icon: const Icon(Icons.auto_awesome_rounded,
+                                  size: 18),
                               label: const Text('Browse Pro Splits'),
                             ),
                           ],
@@ -294,7 +347,8 @@ class _MyPlansTabState extends State<_MyPlansTab> {
                     final plan = state.plans[index];
                     return _PlanCard(
                       plan: plan,
-                      onEdit: () => _openCreateOrEditPlanSheet(context, existingPlan: plan),
+                      onEdit: () => _openCreateOrEditPlanSheet(context,
+                          existingPlan: plan),
                       onDuplicate: () => _duplicatePlan(context, plan),
                       onDelete: () => _confirmDeletePlan(context, plan),
                       onStart: () => _startWorkout(context, plan),
@@ -322,178 +376,107 @@ class _PlanCard extends StatelessWidget {
   final VoidCallback onDelete;
   final VoidCallback onStart;
 
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
-    final border = isDark ? GrindColors.darkBorder : GrindColors.lightBorder;
-    final previewBg = isDark ? GrindColors.darkSurface : GrindColors.lightBg;
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
-        gradient: isDark
-            ? const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [GrindColors.darkCardElevated, GrindColors.darkCard],
-              )
-            : null,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: isDark ? GrindColors.darkBorderBright : border,
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          _TagPill(
-                            label: plan.category,
-                            color: GrindColors.red,
-                          ),
-                          _TagPill(
-                            label:
-                                '${plan.exercises.length} exercise${plan.exercises.length == 1 ? '' : 's'}',
-                            color: GrindColors.blue,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        plan.name,
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      if (plan.description.trim().isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          plan.description,
-                          style: TextStyle(fontSize: 12.5, color: muted),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Delete plan',
-                  onPressed: onDelete,
-                  icon: Icon(
-                    Icons.delete_outline_rounded,
-                    color: muted,
-                    size: 21,
-                  ),
-                ),
-              ],
-            ),
-            if (plan.exercises.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: previewBg,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: border),
-                ),
-                child: Column(
+  Future<void> _openPreview(BuildContext context) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheet) => FractionallySizedBox(
+        heightFactor: 0.85,
+        child: SafeArea(
+          top: false,
+          child: Column(
+            children: [
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                   children: [
-                    for (var i = 0; i < plan.exercises.length; i++)
-                      Padding(
-                        padding: EdgeInsets.only(
-                          bottom: i == plan.exercises.length - 1 ? 0 : 6,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                plan.exercises[i].name,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '${plan.exercises[i].sets}×${plan.exercises[i].reps}'
-                              '${plan.exercises[i].weight > 0 ? ' • ${_formatWeight(plan.exercises[i].weight)} kg' : ''}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: muted,
-                              ),
-                            ),
-                          ],
-                        ),
+                    GrindTrainingHero(
+                      asset: 'assets/images/strength-equipment.jpg',
+                      minimumHeight: 152,
+                      child: Text(plan.name,
+                          style: GrindText.heroDisplay(sheet,
+                              color: Colors.white)),
+                    ),
+                    if (plan.description.trim().isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      Text(plan.description, style: GrindText.body(sheet)),
+                    ],
+                    const SizedBox(height: 16),
+                    const GrindSectionHeader(title: 'Exercises'),
+                    for (final exercise in plan.exercises)
+                      ListTile(
+                        contentPadding:
+                            const EdgeInsets.symmetric(horizontal: 4),
+                        leading:
+                            const Icon(Icons.fitness_center_rounded, size: 19),
+                        title: Text(exercise.name),
                       ),
                   ],
                 ),
               ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => Navigator.pop(sheet, 'start'),
+                        child: const Text('Start workout'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton(
+                      onPressed: () => Navigator.pop(sheet, 'edit'),
+                      child: const Text('Edit'),
+                    ),
+                  ],
+                ),
+              ),
             ],
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: onEdit,
-                    icon: const Icon(Icons.edit_rounded, size: 16),
-                    label: const Text('Edit'),
-                    style: OutlinedButton.styleFrom(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: onDuplicate,
-                    icon: const Icon(Icons.copy_rounded, size: 16),
-                    label: const Text('Duplicate'),
-                    style: OutlinedButton.styleFrom(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            FilledButton.icon(
-              onPressed: onStart,
-              icon: const Icon(Icons.play_arrow_rounded, size: 20),
-              label: const Text(
-                'Start Workout',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-              style: FilledButton.styleFrom(
-                backgroundColor: GrindColors.red,
-                foregroundColor: Colors.white,
-                minimumSize: const Size.fromHeight(44),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
+          ),
+        ),
+      ),
+    );
+    if (!context.mounted) return;
+    if (action == 'start') onStart();
+    if (action == 'edit') onEdit();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GrindSurfaceCard(
+      margin: const EdgeInsets.only(bottom: 7),
+      padding: EdgeInsets.zero,
+      onTap: () => _openPreview(context),
+      child: ListTile(
+        contentPadding: const EdgeInsets.only(left: 12, right: 4),
+        leading: ClipRRect(
+          borderRadius: BorderRadius.circular(9),
+          child: Image.asset(
+            'assets/images/strength-equipment.jpg',
+            width: 40,
+            height: 40,
+            fit: BoxFit.cover,
+            excludeFromSemantics: true,
+          ),
+        ),
+        title: Text(plan.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+        subtitle: Text('${plan.exercises.length} exercises · ${plan.category}'),
+        trailing: PopupMenuButton<String>(
+          tooltip: 'Options for ${plan.name}',
+          onSelected: (action) => switch (action) {
+            'start' => onStart(),
+            'edit' => onEdit(),
+            'duplicate' => onDuplicate(),
+            _ => onDelete(),
+          },
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'start', child: Text('Start workout')),
+            PopupMenuItem(value: 'edit', child: Text('Edit routine')),
+            PopupMenuItem(value: 'duplicate', child: Text('Duplicate')),
+            PopupMenuItem(value: 'delete', child: Text('Delete')),
           ],
         ),
       ),
@@ -620,7 +603,8 @@ class _CreatePlanSheetState extends State<_CreatePlanSheet> {
 
     final items = _draftExercises.map((d) {
       final sets = (int.tryParse(d.setsCtrl.text.trim()) ?? 3).clamp(1, 20);
-      final reps = d.repsCtrl.text.trim().isEmpty ? '10' : d.repsCtrl.text.trim();
+      final reps =
+          d.repsCtrl.text.trim().isEmpty ? '10' : d.repsCtrl.text.trim();
       final weight =
           (double.tryParse(d.weightCtrl.text.trim()) ?? 0).clamp(0.0, 999.0);
       return PlanExerciseItem(
@@ -635,7 +619,8 @@ class _CreatePlanSheetState extends State<_CreatePlanSheet> {
 
     final existing = widget.existingPlan;
     final plan = WorkoutPlanRecord(
-      localId: existing?.localId ?? 'plan-${DateTime.now().millisecondsSinceEpoch}',
+      localId:
+          existing?.localId ?? 'plan-${DateTime.now().millisecondsSinceEpoch}',
       remoteId: existing?.remoteId,
       name: name,
       description: _descController.text.trim(),
@@ -782,7 +767,8 @@ class _CreatePlanSheetState extends State<_CreatePlanSheet> {
                             const SizedBox(height: 10),
                             OutlinedButton.icon(
                               onPressed: _pickExercises,
-                              icon: const Icon(Icons.fitness_center_rounded, size: 17),
+                              icon: const Icon(Icons.fitness_center_rounded,
+                                  size: 17),
                               label: const Text('Select Exercises'),
                             ),
                           ],
@@ -921,7 +907,8 @@ class _DraftExerciseEditorTile extends StatelessWidget {
               Expanded(
                 child: TextField(
                   controller: item.weightCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
                   decoration: const InputDecoration(
                     labelText: 'Weight (kg)',
                     isDense: true,
@@ -1062,7 +1049,8 @@ class _MultiExercisePickerSheetState extends State<_MultiExercisePickerSheet> {
                               m,
                               style: TextStyle(
                                 fontSize: 12,
-                                fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                                fontWeight:
+                                    active ? FontWeight.w800 : FontWeight.w600,
                                 color: active ? Colors.white : null,
                               ),
                             ),
@@ -1122,8 +1110,8 @@ class _MultiExercisePickerSheetState extends State<_MultiExercisePickerSheet> {
                   child: FilledButton(
                     onPressed: _selected.isEmpty
                         ? null
-                        : () =>
-                            Navigator.of(context).pop(_selected.values.toList()),
+                        : () => Navigator.of(context)
+                            .pop(_selected.values.toList()),
                     style: FilledButton.styleFrom(
                       backgroundColor: GrindColors.red,
                       foregroundColor: Colors.white,
@@ -1275,7 +1263,9 @@ class _ProSplitsTabState extends State<_ProSplitsTab> {
                     return ChoiceChip(
                       avatar: f == 'Favorites'
                           ? Icon(
-                              active ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                              active
+                                  ? Icons.favorite_rounded
+                                  : Icons.favorite_border_rounded,
                               size: 16,
                               color: active ? Colors.white : GrindColors.red,
                             )
@@ -1284,7 +1274,8 @@ class _ProSplitsTabState extends State<_ProSplitsTab> {
                         label,
                         style: TextStyle(
                           fontSize: 12,
-                          fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                          fontWeight:
+                              active ? FontWeight.w800 : FontWeight.w600,
                           color: active ? Colors.white : null,
                         ),
                       ),
@@ -1321,7 +1312,8 @@ class _ProSplitsTabState extends State<_ProSplitsTab> {
                           _selectedFilter == 'Favorites'
                               ? 'No favorite splits yet'
                               : 'No splits in $_selectedFilter',
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                          style: const TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.w800),
                         ),
                         const SizedBox(height: 6),
                         Text(
@@ -1333,7 +1325,8 @@ class _ProSplitsTabState extends State<_ProSplitsTab> {
                         ),
                         const SizedBox(height: 12),
                         OutlinedButton(
-                          onPressed: () => setState(() => _selectedFilter = 'All'),
+                          onPressed: () =>
+                              setState(() => _selectedFilter = 'All'),
                           child: const Text('Show All Splits'),
                         ),
                       ],
@@ -1353,9 +1346,11 @@ class _ProSplitsTabState extends State<_ProSplitsTab> {
                       onToggleFavorite: splitId > 0
                           ? () => state.toggleFavoriteSplit(splitId)
                           : null,
-                      onSaveDay: (dayName, dayMuscles, lines) => _cloneDayToPlan(
+                      onSaveDay: (dayName, dayMuscles, lines) =>
+                          _cloneDayToPlan(
                         context,
-                        splitName: (split['name'] ?? 'Training Split').toString(),
+                        splitName:
+                            (split['name'] ?? 'Training Split').toString(),
                         dayName: dayName,
                         dayMuscles: dayMuscles,
                         lines: lines,
@@ -1461,7 +1456,9 @@ class _ProSplitCard extends StatelessWidget {
                     tooltip: isFavorite ? 'Remove favorite' : 'Favorite split',
                     onPressed: onToggleFavorite,
                     icon: Icon(
-                      isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                      isFavorite
+                          ? Icons.favorite_rounded
+                          : Icons.favorite_border_rounded,
                       color: isFavorite ? GrindColors.red : muted,
                     ),
                   ),
@@ -1676,7 +1673,8 @@ class _ProSplitCard extends StatelessWidget {
                         child: FilledButton.tonalIcon(
                           onPressed: () =>
                               onSaveDay(dayName, dayMuscles, lines),
-                          icon: const Icon(Icons.bookmark_add_rounded, size: 18),
+                          icon:
+                              const Icon(Icons.bookmark_add_rounded, size: 18),
                           label: const Text(
                             'Save Day to My Plans',
                             style: TextStyle(fontWeight: FontWeight.w800),
@@ -1776,7 +1774,8 @@ class _CustomSplitsTab extends StatelessWidget {
     CustomSplitRecord split,
     CustomSplitDaySchedule day,
   ) {
-    final focusSuffix = day.focusLabel.trim().isNotEmpty ? ' (${day.focusLabel.trim()})' : '';
+    final focusSuffix =
+        day.focusLabel.trim().isNotEmpty ? ' (${day.focusLabel.trim()})' : '';
     final dayPlan = WorkoutPlanRecord(
       localId: 'csplit-day-${split.localId}-${day.day.toLowerCase()}',
       name: '${split.name} — ${day.day}$focusSuffix',
@@ -1847,11 +1846,13 @@ class _CustomSplitsTab extends StatelessWidget {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.calendar_month_rounded, size: 48, color: muted),
+                        Icon(Icons.calendar_month_rounded,
+                            size: 48, color: muted),
                         const SizedBox(height: 12),
                         const Text(
                           'No custom weekly splits yet',
-                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                          style: TextStyle(
+                              fontSize: 17, fontWeight: FontWeight.w800),
                         ),
                         const SizedBox(height: 6),
                         Text(
@@ -1880,9 +1881,11 @@ class _CustomSplitsTab extends StatelessWidget {
                     final split = state.customSplits[index];
                     return _CustomSplitCard(
                       split: split,
-                      onEdit: () => _openSplitBuilder(context, existingSplit: split),
+                      onEdit: () =>
+                          _openSplitBuilder(context, existingSplit: split),
                       onDelete: () => _confirmDeleteSplit(context, split),
-                      onStartDay: (day) => _startDayWorkout(context, split, day),
+                      onStartDay: (day) =>
+                          _startDayWorkout(context, split, day),
                     );
                   },
                 ),
@@ -1930,7 +1933,8 @@ class _CustomSplitCard extends StatelessWidget {
                         spacing: 6,
                         runSpacing: 6,
                         children: [
-                          _TagPill(label: split.category, color: GrindColors.red),
+                          _TagPill(
+                              label: split.category, color: GrindColors.red),
                           _TagPill(
                             label: '${split.trainingDaysCount} Training Days',
                             color: GrindColors.emerald,
@@ -1944,7 +1948,8 @@ class _CustomSplitCard extends StatelessWidget {
                       const SizedBox(height: 8),
                       Text(
                         split.name,
-                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                        style: const TextStyle(
+                            fontSize: 18, fontWeight: FontWeight.w900),
                       ),
                       if (split.description.trim().isNotEmpty) ...[
                         const SizedBox(height: 4),
@@ -1964,7 +1969,8 @@ class _CustomSplitCard extends StatelessWidget {
                 IconButton(
                   tooltip: 'Delete Split',
                   onPressed: onDelete,
-                  icon: Icon(Icons.delete_outline_rounded, color: muted, size: 20),
+                  icon: Icon(Icons.delete_outline_rounded,
+                      color: muted, size: 20),
                 ),
               ],
             ),
@@ -1993,7 +1999,8 @@ class _CustomSplitCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 8),
                         if (day.isRestDay)
-                          const _TagPill(label: 'Rest Day', color: GrindColors.amber)
+                          const _TagPill(
+                              label: 'Rest Day', color: GrindColors.amber)
                         else if (day.focusLabel.trim().isNotEmpty)
                           Flexible(
                             child: Text(
@@ -2028,14 +2035,17 @@ class _CustomSplitCard extends StatelessWidget {
                                   Expanded(
                                     child: Text(
                                       e.name,
-                                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                                      style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600),
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
                                   Text(
                                     '${e.sets}×${e.reps}'
                                     '${e.weight > 0 ? ' • ${_formatWeight(e.weight)}kg' : ''}',
-                                    style: TextStyle(fontSize: 11.5, color: muted),
+                                    style:
+                                        TextStyle(fontSize: 11.5, color: muted),
                                   ),
                                 ],
                               ),
@@ -2050,7 +2060,8 @@ class _CustomSplitCard extends StatelessWidget {
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton.icon(
-                          onPressed: hasExercises ? () => onStartDay(day) : null,
+                          onPressed:
+                              hasExercises ? () => onStartDay(day) : null,
                           icon: const Icon(Icons.play_arrow_rounded, size: 18),
                           label: const Text(
                             'Start Day Workout',
@@ -2094,7 +2105,8 @@ class _CustomSplitBuilderSheet extends StatefulWidget {
   final CustomSplitRecord? existingSplit;
 
   @override
-  State<_CustomSplitBuilderSheet> createState() => _CustomSplitBuilderSheetState();
+  State<_CustomSplitBuilderSheet> createState() =>
+      _CustomSplitBuilderSheetState();
 }
 
 class _CustomSplitBuilderSheetState extends State<_CustomSplitBuilderSheet> {
@@ -2232,10 +2244,13 @@ class _CustomSplitBuilderSheetState extends State<_CustomSplitBuilderSheet> {
       final items = d.isRestDay
           ? const <PlanExerciseItem>[]
           : d.exercises.map((e) {
-              final sets = (int.tryParse(e.setsCtrl.text.trim()) ?? 3).clamp(1, 20);
-              final reps = e.repsCtrl.text.trim().isEmpty ? '10' : e.repsCtrl.text.trim();
-              final weight =
-                  (double.tryParse(e.weightCtrl.text.trim()) ?? 0).clamp(0.0, 999.0);
+              final sets =
+                  (int.tryParse(e.setsCtrl.text.trim()) ?? 3).clamp(1, 20);
+              final reps = e.repsCtrl.text.trim().isEmpty
+                  ? '10'
+                  : e.repsCtrl.text.trim();
+              final weight = (double.tryParse(e.weightCtrl.text.trim()) ?? 0)
+                  .clamp(0.0, 999.0);
               return PlanExerciseItem(
                 name: e.name,
                 sets: sets,
@@ -2339,7 +2354,8 @@ class _CustomSplitBuilderSheetState extends State<_CustomSplitBuilderSheet> {
                       initialValue: _category,
                       decoration: const InputDecoration(labelText: 'Category'),
                       items: _categories
-                          .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                          .map(
+                              (c) => DropdownMenuItem(value: c, child: Text(c)))
                           .toList(),
                       onChanged: (v) {
                         if (v != null) setState(() => _category = v);
@@ -2351,7 +2367,8 @@ class _CustomSplitBuilderSheetState extends State<_CustomSplitBuilderSheet> {
                       maxLines: 2,
                       decoration: const InputDecoration(
                         labelText: 'Description (optional)',
-                        hintText: 'Goals, volume notes, or progression rules...',
+                        hintText:
+                            'Goals, volume notes, or progression rules...',
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -2376,13 +2393,16 @@ class _CustomSplitBuilderSheetState extends State<_CustomSplitBuilderSheet> {
                           final selected = i == _selectedDayIndex;
                           final statusColor = d.isRestDay
                               ? GrindColors.amber
-                              : (d.exercises.isNotEmpty ? GrindColors.emerald : muted);
+                              : (d.exercises.isNotEmpty
+                                  ? GrindColors.emerald
+                                  : muted);
                           return InkWell(
                             borderRadius: BorderRadius.circular(12),
                             onTap: () => setState(() => _selectedDayIndex = i),
                             child: Container(
                               width: 68,
-                              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
+                              padding: const EdgeInsets.symmetric(
+                                  vertical: 6, horizontal: 6),
                               decoration: BoxDecoration(
                                 color: selected
                                     ? GrindColors.red.withValues(alpha: 0.16)
@@ -2406,7 +2426,9 @@ class _CustomSplitBuilderSheetState extends State<_CustomSplitBuilderSheet> {
                                   ),
                                   const SizedBox(height: 3),
                                   Text(
-                                    d.isRestDay ? 'Rest' : '${d.exercises.length} ex',
+                                    d.isRestDay
+                                        ? 'Rest'
+                                        : '${d.exercises.length} ex',
                                     style: TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.w700,
@@ -2464,7 +2486,8 @@ class _CustomSplitBuilderSheetState extends State<_CustomSplitBuilderSheet> {
                               width: double.infinity,
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
-                                color: GrindColors.amber.withValues(alpha: 0.12),
+                                color:
+                                    GrindColors.amber.withValues(alpha: 0.12),
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: const Text(
@@ -2482,7 +2505,8 @@ class _CustomSplitBuilderSheetState extends State<_CustomSplitBuilderSheet> {
                               controller: activeDay.focusCtrl,
                               decoration: const InputDecoration(
                                 labelText: 'Day Focus Label',
-                                hintText: 'e.g. Push — Chest, Shoulders, Triceps',
+                                hintText:
+                                    'e.g. Push — Chest, Shoulders, Triceps',
                                 isDense: true,
                               ),
                             ),
@@ -2499,13 +2523,15 @@ class _CustomSplitBuilderSheetState extends State<_CustomSplitBuilderSheet> {
                                 ),
                                 const Spacer(),
                                 FilledButton.tonalIcon(
-                                  onPressed: () => _pickExercisesForDay(_selectedDayIndex),
+                                  onPressed: () =>
+                                      _pickExercisesForDay(_selectedDayIndex),
                                   icon: const Icon(Icons.add_rounded, size: 17),
                                   label: const Text('Add Exercises'),
                                   style: FilledButton.styleFrom(
                                     backgroundColor:
                                         GrindColors.red.withValues(alpha: 0.16),
-                                    foregroundColor: GrindColors.redTextOf(context),
+                                    foregroundColor:
+                                        GrindColors.redTextOf(context),
                                     minimumSize: const Size(120, 48),
                                   ),
                                 ),
@@ -2527,7 +2553,8 @@ class _CustomSplitBuilderSheetState extends State<_CustomSplitBuilderSheet> {
                                   mutedColor: muted,
                                   onRemove: () {
                                     setState(() {
-                                      final removed = activeDay.exercises.removeAt(i);
+                                      final removed =
+                                          activeDay.exercises.removeAt(i);
                                       removed.dispose();
                                     });
                                   },
@@ -2687,7 +2714,8 @@ PlanExerciseItem _parseSampleLineToExercise({
     reps: parsed.reps,
     weight: 0,
     rest: 60,
-    muscle: matched?.muscleGroup ?? _inferMuscleFromName(rawName, fallbackMuscle),
+    muscle:
+        matched?.muscleGroup ?? _inferMuscleFromName(rawName, fallbackMuscle),
   );
 }
 
@@ -2699,7 +2727,8 @@ ExerciseItem? _matchCatalogExercise(
   for (final ex in catalog) {
     if (ex.name.toLowerCase() == target) return ex;
   }
-  final normalized = target.endsWith('s') ? target.substring(0, target.length - 1) : target;
+  final normalized =
+      target.endsWith('s') ? target.substring(0, target.length - 1) : target;
   for (final ex in catalog) {
     final exLower = ex.name.toLowerCase();
     if (exLower.contains(target) || exLower.contains(normalized)) {
@@ -2711,7 +2740,9 @@ ExerciseItem? _matchCatalogExercise(
 
 String _inferMuscleFromName(String name, String fallback) {
   final lower = name.toLowerCase();
-  if (lower.contains('bench') || lower.contains('chest') || lower.contains('fly')) {
+  if (lower.contains('bench') ||
+      lower.contains('chest') ||
+      lower.contains('fly')) {
     return 'Chest';
   }
   if (lower.contains('squat') ||

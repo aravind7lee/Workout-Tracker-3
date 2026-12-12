@@ -540,7 +540,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
       ),
       body: SafeArea(
         child: RefreshIndicator(
-          color: GrindColors.cyan,
+          color: GrindColors.red,
           onRefresh: () async {
             if (state.isCloudUser && state.isOnline) {
               await state.loadCardioSummary();

@@ -20,6 +20,9 @@ class _WorkoutsHistoryScreenState extends State<WorkoutsHistoryScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
   String _query = '';
   String _selectedCategory = 'All';
+  bool _calendarView = false;
+  DateTime _visibleMonth = DateUtils.dateOnly(DateTime.now());
+  DateTime _selectedDay = DateUtils.dateOnly(DateTime.now());
 
   @override
   void dispose() {
@@ -30,7 +33,12 @@ class _WorkoutsHistoryScreenState extends State<WorkoutsHistoryScreen> {
   List<String> _availableCategories(List<WorkoutSessionRecord> workouts) {
     final seen = <String>{'all'};
     final cats = <String>['All'];
-    for (final preset in const ['Strength', 'Hypertrophy', 'Powerlifting', 'Cardio']) {
+    for (final preset in const [
+      'Strength',
+      'Hypertrophy',
+      'Powerlifting',
+      'Cardio'
+    ]) {
       if (seen.add(preset.toLowerCase())) {
         cats.add(preset);
       }
@@ -44,7 +52,8 @@ class _WorkoutsHistoryScreenState extends State<WorkoutsHistoryScreen> {
     return cats;
   }
 
-  List<WorkoutSessionRecord> _filteredWorkouts(List<WorkoutSessionRecord> workouts) {
+  List<WorkoutSessionRecord> _filteredWorkouts(
+      List<WorkoutSessionRecord> workouts) {
     final q = _query.trim().toLowerCase();
     final sorted = List<WorkoutSessionRecord>.from(workouts)
       ..sort((a, b) => b.completedAt.compareTo(a.completedAt));
@@ -57,14 +66,16 @@ class _WorkoutsHistoryScreenState extends State<WorkoutsHistoryScreen> {
       if (q.isNotEmpty) {
         final exNames = w.exercises.map((e) => e.exerciseName).join(' ');
         final haystack =
-            '${w.title} ${w.category} ${w.muscle} ${w.notes} $exNames'.toLowerCase();
+            '${w.title} ${w.category} ${w.muscle} ${w.notes} $exNames'
+                .toLowerCase();
         if (!haystack.contains(q)) return false;
       }
       return true;
     }).toList();
   }
 
-  bool _hasPrInWorkout(WorkoutSessionRecord w, Map<String, PersonalRecord> prs) {
+  bool _hasPrInWorkout(
+      WorkoutSessionRecord w, Map<String, PersonalRecord> prs) {
     for (final ex in w.exercises) {
       final pr = prs[ex.exerciseName];
       if (pr == null || pr.maxWeight <= 0) continue;
@@ -85,6 +96,147 @@ class _WorkoutsHistoryScreenState extends State<WorkoutsHistoryScreen> {
     );
   }
 
+  Widget _buildCalendar(
+    BuildContext context,
+    List<WorkoutSessionRecord> workouts,
+    AppState state,
+  ) {
+    final month = DateTime(_visibleMonth.year, _visibleMonth.month);
+    final localizations = MaterialLocalizations.of(context);
+    final firstWeekday = localizations.firstDayOfWeekIndex;
+    final offset = (month.weekday % 7 - firstWeekday + 7) % 7;
+    final days = DateUtils.getDaysInMonth(month.year, month.month);
+    final counts = <DateTime, int>{};
+    for (final workout in workouts) {
+      final date = DateUtils.dateOnly(workout.completedAt.toLocal());
+      counts.update(date, (count) => count + 1, ifAbsent: () => 1);
+    }
+    final selected = workouts.where(
+      (workout) =>
+          DateUtils.isSameDay(workout.completedAt.toLocal(), _selectedDay),
+    );
+    void changeMonth(int delta) {
+      setState(() {
+        _visibleMonth = DateTime(month.year, month.month + delta);
+        _selectedDay = _visibleMonth;
+      });
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+      children: [
+        GrindSurfaceCard(
+          padding: const EdgeInsets.fromLTRB(10, 6, 10, 12),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  IconButton(
+                    onPressed: () => changeMonth(-1),
+                    tooltip: 'Previous month',
+                    icon: const Icon(Icons.chevron_left_rounded),
+                  ),
+                  Expanded(
+                    child: Text(
+                      localizations.formatMonthYear(month),
+                      textAlign: TextAlign.center,
+                      style: GrindText.sectionTitle(context),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => changeMonth(1),
+                    tooltip: 'Next month',
+                    icon: const Icon(Icons.chevron_right_rounded),
+                  ),
+                ],
+              ),
+              Row(
+                children: [
+                  for (var i = 0; i < 7; i++)
+                    Expanded(
+                      child: Center(
+                        child: Text(
+                          localizations.narrowWeekdays[(firstWeekday + i) % 7],
+                          style: GrindText.caption(context),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              GridView.builder(
+                padding: EdgeInsets.zero,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 7,
+                  mainAxisExtent: 44,
+                ),
+                itemCount: offset + days,
+                itemBuilder: (context, index) {
+                  if (index < offset) return const SizedBox.shrink();
+                  final date =
+                      DateTime(month.year, month.month, index - offset + 1);
+                  final count = counts[date] ?? 0;
+                  final active = date == _selectedDay;
+                  return Semantics(
+                    selected: active,
+                    button: true,
+                    label:
+                        '${localizations.formatFullDate(date)}, $count workouts',
+                    excludeSemantics: true,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(24),
+                      onTap: () => setState(() => _selectedDay = date),
+                      child: Center(
+                        child: Container(
+                          width: 32,
+                          height: 32,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: active
+                                ? GrindColors.actionOf(context)
+                                : count > 0
+                                    ? GrindColors.red.withValues(alpha: 0.15)
+                                    : null,
+                          ),
+                          child: Text(
+                            '${date.day}',
+                            style: GrindText.caption(
+                              context,
+                              color: active
+                                  ? GrindColors.onActionOf(context)
+                                  : count > 0
+                                      ? GrindColors.redTextOf(context)
+                                      : null,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        GrindSectionHeader(title: localizations.formatFullDate(_selectedDay)),
+        if (selected.isEmpty)
+          const GrindSurfaceCard(
+              child: Text('No workouts logged for this day.')),
+        for (final workout in selected)
+          _TimelineWorkoutCard(
+            workout: workout,
+            hasPr: _hasPrInWorkout(workout, state.personalRecords),
+            isCloudUser: state.isCloudUser,
+            onTap: () => _openDetails(workout),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
@@ -99,208 +251,233 @@ class _WorkoutsHistoryScreenState extends State<WorkoutsHistoryScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('WORKOUT HISTORY'),
+        title: const Text('History'),
       ),
       body: GrindPageContainer(
         child: Column(
           children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: TextField(
-              controller: _searchCtrl,
-              onChanged: (v) => setState(() => _query = v),
-              decoration: InputDecoration(
-                hintText: 'Search workout title, muscle, or exercise...',
-                prefixIcon: const Icon(Icons.search_rounded),
-                suffixIcon: _query.isNotEmpty
-                    ? IconButton(
-                        onPressed: () {
-                          _searchCtrl.clear();
-                          setState(() => _query = '');
-                        },
-                        icon: const Icon(Icons.close_rounded),
-                      )
-                    : null,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+              child: SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<bool>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('List')),
+                    ButtonSegment(value: true, label: Text('Calendar')),
+                  ],
+                  selected: {_calendarView},
+                  onSelectionChanged: (selection) =>
+                      setState(() => _calendarView = selection.single),
+                ),
               ),
             ),
-          ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                for (var idx = 0; idx < categories.length; idx++) ...[
-                  Builder(
-                    builder: (_) {
-                      final cat = categories[idx];
-                      final selected = cat == _selectedCategory;
-                      return ChoiceChip(
-                        label: Text(
-                          cat,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                            color: selected ? Colors.white : null,
-                          ),
-                        ),
-                        selected: selected,
-                        selectedColor: GrindColors.red,
-                        showCheckmark: false,
-                        onSelected: (_) => setState(() => _selectedCategory = cat),
-                      );
-                    },
-                  ),
-                  if (idx < categories.length - 1) const SizedBox(width: 8),
-                ],
-              ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: TextField(
+                controller: _searchCtrl,
+                onChanged: (v) => setState(() => _query = v),
+                decoration: InputDecoration(
+                  hintText: 'Search workout title, muscle, or exercise...',
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: _query.isNotEmpty
+                      ? IconButton(
+                          onPressed: () {
+                            _searchCtrl.clear();
+                            setState(() => _query = '');
+                          },
+                          icon: const Icon(Icons.close_rounded),
+                        )
+                      : null,
+                ),
+              ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-            child: Builder(
-              builder: (ctx) {
-                final isImperial = state.settings.units == 'imperial';
-                final unit = isImperial ? 'lb' : 'kg';
-                final displayVol = isImperial ? totalVol * 2.20462 : totalVol;
-                return Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).cardTheme.color,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: border),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: _MiniOverviewStat(
-                          label: 'SESSIONS',
-                          value: '${filtered.length}',
-                          color: GrindColors.redTextOf(context),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _MiniOverviewStat(
-                          label: 'VOLUME',
-                          value: '${_fmtWeight(displayVol)} $unit',
-                          color: GrindColors.blue,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _MiniOverviewStat(
-                          label: 'TIME',
-                          value: _fmtDuration(totalMins),
-                          color: GrindColors.emeraldTextOf(context),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          ),
-          Expanded(
-            child: filtered.isEmpty
-                ? Center(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.history_rounded, size: 48, color: muted),
-                          const SizedBox(height: 12),
-                          Text(
-                            state.workouts.isEmpty
-                                ? 'No workouts logged yet'
-                                : 'No workouts match your filter',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  for (var idx = 0; idx < categories.length; idx++) ...[
+                    Builder(
+                      builder: (_) {
+                        final cat = categories[idx];
+                        final selected = cat == _selectedCategory;
+                        return ChoiceChip(
+                          label: Text(
+                            cat,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight:
+                                  selected ? FontWeight.w800 : FontWeight.w600,
+                              color: selected ? Colors.white : null,
                             ),
                           ),
-                          const SizedBox(height: 6),
-                          Text(
-                            state.workouts.isEmpty
-                                ? 'Complete a session in Train or Quick Log an exercise to build your timeline.'
-                                : 'Try another search query or reset your category filter.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 13, color: muted),
-                          ),
-                          if (_query.isNotEmpty || _selectedCategory != 'All') ...[
-                            const SizedBox(height: 14),
-                            FilledButton(
-                              onPressed: () {
-                                _searchCtrl.clear();
-                                setState(() {
-                                  _query = '';
-                                  _selectedCategory = 'All';
-                                });
-                              },
-                              style: FilledButton.styleFrom(
-                                backgroundColor: GrindColors.red,
-                                foregroundColor: Colors.white,
-                              ),
-                              child: const Text('Clear Filters'),
-                            ),
-                          ],
-                        ],
-                      ),
+                          selected: selected,
+                          selectedColor: GrindColors.red,
+                          showCheckmark: false,
+                          onSelected: (_) =>
+                              setState(() => _selectedCategory = cat),
+                        );
+                      },
                     ),
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
-                    itemCount: filtered.length,
-                    itemBuilder: (context, index) {
-                      final w = filtered[index];
-                      final hasPr = _hasPrInWorkout(w, state.personalRecords);
-                      final showDateHeader = index == 0 ||
-                          !_isSameDay(
-                            filtered[index - 1].completedAt.toLocal(),
-                            w.completedAt.toLocal(),
-                          );
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (showDateHeader)
-                            Padding(
-                              padding: EdgeInsets.only(top: index == 0 ? 4 : 12, bottom: 8),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 8,
-                                    height: 8,
-                                    decoration: const BoxDecoration(
-                                      color: GrindColors.red,
-                                      shape: BoxShape.circle,
-                                    ),
+                    if (idx < categories.length - 1) const SizedBox(width: 8),
+                  ],
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+              child: Builder(
+                builder: (ctx) {
+                  final isImperial = state.settings.units == 'imperial';
+                  final unit = isImperial ? 'lb' : 'kg';
+                  final displayVol = isImperial ? totalVol * 2.20462 : totalVol;
+                  return Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).cardTheme.color,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: border),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _MiniOverviewStat(
+                            label: 'SESSIONS',
+                            value: '${filtered.length}',
+                            color: GrindColors.redTextOf(context),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _MiniOverviewStat(
+                            label: 'VOLUME',
+                            value: '${_fmtWeight(displayVol)} $unit',
+                            color: GrindColors.blue,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _MiniOverviewStat(
+                            label: 'TIME',
+                            value: _fmtDuration(totalMins),
+                            color: GrindColors.emeraldTextOf(context),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+            Expanded(
+              child: _calendarView
+                  ? _buildCalendar(context, filtered, state)
+                  : filtered.isEmpty
+                      ? Center(
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.all(24),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.history_rounded,
+                                    size: 48, color: muted),
+                                const SizedBox(height: 12),
+                                Text(
+                                  state.workouts.isEmpty
+                                      ? 'No workouts logged yet'
+                                      : 'No workouts match your filter',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w800,
                                   ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    _dayHeading(w.completedAt.toLocal()),
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: 0.6,
-                                      color: muted,
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  state.workouts.isEmpty
+                                      ? 'Complete a session in Train or Quick Log an exercise to build your timeline.'
+                                      : 'Try another search query or reset your category filter.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(fontSize: 13, color: muted),
+                                ),
+                                if (_query.isNotEmpty ||
+                                    _selectedCategory != 'All') ...[
+                                  const SizedBox(height: 14),
+                                  FilledButton(
+                                    onPressed: () {
+                                      _searchCtrl.clear();
+                                      setState(() {
+                                        _query = '';
+                                        _selectedCategory = 'All';
+                                      });
+                                    },
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: GrindColors.red,
+                                      foregroundColor: Colors.white,
                                     ),
+                                    child: const Text('Clear Filters'),
                                   ),
                                 ],
-                              ),
+                              ],
                             ),
-                          _TimelineWorkoutCard(
-                            workout: w,
-                            hasPr: hasPr,
-                            isCloudUser: state.isCloudUser,
-                            onTap: () => _openDetails(w),
                           ),
-                        ],
-                      );
-                    },
-                  ),
-          ),
-        ],
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+                          itemCount: filtered.length,
+                          itemBuilder: (context, index) {
+                            final w = filtered[index];
+                            final hasPr =
+                                _hasPrInWorkout(w, state.personalRecords);
+                            final showDateHeader = index == 0 ||
+                                !_isSameDay(
+                                  filtered[index - 1].completedAt.toLocal(),
+                                  w.completedAt.toLocal(),
+                                );
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (showDateHeader)
+                                  Padding(
+                                    padding: EdgeInsets.only(
+                                        top: index == 0 ? 4 : 12, bottom: 8),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          width: 8,
+                                          height: 8,
+                                          decoration: const BoxDecoration(
+                                            color: GrindColors.red,
+                                            shape: BoxShape.circle,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          _dayHeading(w.completedAt.toLocal()),
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: 0.6,
+                                            color: muted,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                _TimelineWorkoutCard(
+                                  workout: w,
+                                  hasPr: hasPr,
+                                  isCloudUser: state.isCloudUser,
+                                  onTap: () => _openDetails(w),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+            ),
+          ],
         ),
       ),
     );
@@ -325,12 +502,12 @@ class _TimelineWorkoutCard extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
     final border = isDark ? GrindColors.darkBorder : GrindColors.lightBorder;
-    final totalSets = workout.exercises.fold<int>(0, (s, e) => s + e.sets.length);
+    final totalSets =
+        workout.exercises.fold<int>(0, (s, e) => s + e.sets.length);
     final localDt = workout.completedAt.toLocal();
 
-    final syncLabel = !isCloudUser
-        ? 'Offline'
-        : (workout.synced ? 'Synced' : 'Queued');
+    final syncLabel =
+        !isCloudUser ? 'Offline' : (workout.synced ? 'Synced' : 'Queued');
     final syncColor = !isCloudUser
         ? muted
         : (workout.synced ? GrindColors.emerald : GrindColors.amber);
@@ -345,7 +522,8 @@ class _TimelineWorkoutCard extends StatelessWidget {
                 end: Alignment.bottomRight,
                 colors: [
                   hasPr
-                      ? Color.lerp(GrindColors.darkCardElevated, GrindColors.emerald, 0.12)!
+                      ? Color.lerp(GrindColors.darkCardElevated,
+                          GrindColors.emerald, 0.12)!
                       : GrindColors.darkCardElevated,
                   GrindColors.darkCard,
                 ],
@@ -364,120 +542,128 @@ class _TimelineWorkoutCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(18),
           onTap: onTap,
           child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 4,
-                          children: [
-                            _StatusPill(
-                              label: _capitalize(workout.category),
-                              color: GrindColors.red,
-                            ),
-                            _StatusPill(
-                              label: workout.muscle,
-                              color: GrindColors.blue,
-                            ),
-                            if (hasPr)
-                              const _StatusPill(
-                                label: 'PR',
-                                color: GrindColors.emerald,
-                                icon: Icons.emoji_events_rounded,
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              _StatusPill(
+                                label: _capitalize(workout.category),
+                                color: GrindColors.red,
                               ),
-                            _StatusPill(
-                              label: syncLabel,
-                              color: syncColor,
-                              icon: workout.synced && isCloudUser
-                                  ? Icons.cloud_done_rounded
-                                  : Icons.schedule_rounded,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          workout.title,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w900,
+                              _StatusPill(
+                                label: workout.muscle,
+                                color: GrindColors.blue,
+                              ),
+                              if (hasPr)
+                                const _StatusPill(
+                                  label: 'PR',
+                                  color: GrindColors.emerald,
+                                  icon: Icons.emoji_events_rounded,
+                                ),
+                              _StatusPill(
+                                label: syncLabel,
+                                color: syncColor,
+                                icon: workout.synced && isCloudUser
+                                    ? Icons.cloud_done_rounded
+                                    : Icons.schedule_rounded,
+                              ),
+                            ],
                           ),
+                          const SizedBox(height: 8),
+                          Text(
+                            workout.title,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          _fmtTime(localDt),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: muted,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Icon(
+                          workout.isPublic
+                              ? Icons.public_rounded
+                              : Icons.lock_outline_rounded,
+                          size: 16,
+                          color: workout.isPublic ? GrindColors.emerald : muted,
                         ),
                       ],
                     ),
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        _fmtTime(localDt),
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: muted,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Icon(
-                        workout.isPublic ? Icons.public_rounded : Icons.lock_outline_rounded,
-                        size: 16,
-                        color: workout.isPublic ? GrindColors.emerald : muted,
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 14,
-                runSpacing: 6,
-                children: [
-                  _InlineMetric(
-                    icon: Icons.fitness_center_rounded,
-                    text: '${_fmtWeight(workout.totalVolume)} kg',
-                    color: GrindColors.blue,
-                  ),
-                  _InlineMetric(
-                    icon: Icons.timer_outlined,
-                    text: '${workout.durationMinutes} min',
-                    color: GrindColors.emerald,
-                  ),
-                  _InlineMetric(
-                    icon: Icons.local_fire_department_rounded,
-                    text: '${workout.calories} kcal',
-                    color: GrindColors.amber,
-                  ),
-                  _InlineMetric(
-                    icon: Icons.repeat_rounded,
-                    text: '$totalSets sets',
-                    color: muted,
-                  ),
-                ],
-              ),
-              if (workout.exercises.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Divider(height: 1, color: border),
-                const SizedBox(height: 8),
-                Text(
-                  workout.exercises.take(3).map((e) => e.exerciseName).join(' • ') +
-                      (workout.exercises.length > 3
-                          ? ' +${workout.exercises.length - 3} more'
-                          : ''),
-                  style: TextStyle(fontSize: 12, color: muted, fontWeight: FontWeight.w600),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  ],
                 ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 14,
+                  runSpacing: 6,
+                  children: [
+                    _InlineMetric(
+                      icon: Icons.fitness_center_rounded,
+                      text: '${_fmtWeight(workout.totalVolume)} kg',
+                      color: GrindColors.blue,
+                    ),
+                    _InlineMetric(
+                      icon: Icons.timer_outlined,
+                      text: '${workout.durationMinutes} min',
+                      color: GrindColors.emerald,
+                    ),
+                    _InlineMetric(
+                      icon: Icons.local_fire_department_rounded,
+                      text: '${workout.calories} kcal',
+                      color: GrindColors.amber,
+                    ),
+                    _InlineMetric(
+                      icon: Icons.repeat_rounded,
+                      text: '$totalSets sets',
+                      color: muted,
+                    ),
+                  ],
+                ),
+                if (workout.exercises.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Divider(height: 1, color: border),
+                  const SizedBox(height: 8),
+                  Text(
+                    workout.exercises
+                            .take(3)
+                            .map((e) => e.exerciseName)
+                            .join(' • ') +
+                        (workout.exercises.length > 3
+                            ? ' +${workout.exercises.length - 3} more'
+                            : ''),
+                    style: TextStyle(
+                        fontSize: 12,
+                        color: muted,
+                        fontWeight: FontWeight.w600),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
         ),
       ),
     );
@@ -516,9 +702,13 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
     for (final ex in w.exercises) {
       final best = ex.sets.isEmpty
           ? null
-          : ex.sets.reduce((a, b) => (a.weight * a.reps) >= (b.weight * b.reps) ? a : b);
-      final bestStr = best == null ? '' : ' (Best: ${_fmtWeight(best.weight)} kg × ${best.reps})';
-      buf.writeln('• ${ex.exerciseName}: ${ex.sets.length} sets • Vol ${_fmtWeight(ex.volume)} kg$bestStr');
+          : ex.sets.reduce(
+              (a, b) => (a.weight * a.reps) >= (b.weight * b.reps) ? a : b);
+      final bestStr = best == null
+          ? ''
+          : ' (Best: ${_fmtWeight(best.weight)} kg × ${best.reps})';
+      buf.writeln(
+          '• ${ex.exerciseName}: ${ex.sets.length} sets • Vol ${_fmtWeight(ex.volume)} kg$bestStr');
     }
     return buf.toString().trim();
   }
@@ -532,7 +722,8 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
       context: context,
       builder: (dialogCtx) => StatefulBuilder(
         builder: (dialogCtx, setDialogState) => AlertDialog(
-          title: const Text('Edit Workout', style: TextStyle(fontWeight: FontWeight.w900)),
+          title: const Text('Edit Workout',
+              style: TextStyle(fontWeight: FontWeight.w900)),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -612,7 +803,8 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
       context: context,
       builder: (dialogCtx) => AlertDialog(
         title: const Text('Delete Workout?'),
-        content: Text('Permanently delete "${workout.title}" from your history?'),
+        content:
+            Text('Permanently delete "${workout.title}" from your history?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogCtx).pop(false),
@@ -660,8 +852,10 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) {
         final isDark = Theme.of(sheetCtx).brightness == Brightness.dark;
-        final surface = isDark ? GrindColors.darkSurface : GrindColors.lightSurface;
-        final border = isDark ? GrindColors.darkBorder : GrindColors.lightBorder;
+        final surface =
+            isDark ? GrindColors.darkSurface : GrindColors.lightSurface;
+        final border =
+            isDark ? GrindColors.darkBorder : GrindColors.lightBorder;
         final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
 
         return StatefulBuilder(
@@ -670,7 +864,8 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
               decoration: BoxDecoration(
                 color: surface,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(24)),
                 border: Border(top: BorderSide(color: border)),
               ),
               child: Column(
@@ -703,7 +898,8 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: isDark ? GrindColors.darkCard : GrindColors.lightBg,
+                      color:
+                          isDark ? GrindColors.darkCard : GrindColors.lightBg,
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(color: border),
                     ),
@@ -732,9 +928,11 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
                         label: Text(c),
                         selected: active,
                         selectedColor: GrindColors.red,
-                        labelStyle: TextStyle(color: active ? Colors.white : null),
+                        labelStyle:
+                            TextStyle(color: active ? Colors.white : null),
                         showCheckmark: false,
-                        onSelected: (_) => setSheetState(() => feedCategory = c),
+                        onSelected: (_) =>
+                            setSheetState(() => feedCategory = c),
                       );
                     }).toList(),
                   ),
@@ -746,7 +944,9 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
                       Navigator.of(sheetCtx).pop();
                       if (mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Shared to Community Feed ($feedCategory)!')),
+                          SnackBar(
+                              content: Text(
+                                  'Shared to Community Feed ($feedCategory)!')),
                         );
                       }
                     },
@@ -779,7 +979,8 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
                         label: Text('#$r'),
                         selected: active,
                         selectedColor: GrindColors.blue,
-                        labelStyle: TextStyle(color: active ? Colors.white : null),
+                        labelStyle:
+                            TextStyle(color: active ? Colors.white : null),
                         showCheckmark: false,
                         onSelected: (_) => setSheetState(() => chatRoom = r),
                       );
@@ -788,12 +989,14 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
                   const SizedBox(height: 8),
                   OutlinedButton.icon(
                     onPressed: () async {
-                      await state.sendChatMessage(chatRoom, summary, type: 'workout');
+                      await state.sendChatMessage(chatRoom, summary,
+                          type: 'workout');
                       if (!sheetCtx.mounted) return;
                       Navigator.of(sheetCtx).pop();
                       if (mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Shared to #$chatRoom Live Chat!')),
+                          SnackBar(
+                              content: Text('Shared to #$chatRoom Live Chat!')),
                         );
                       }
                     },
@@ -850,7 +1053,8 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
       );
     }
 
-    final totalSets = workout.exercises.fold<int>(0, (s, e) => s + e.sets.length);
+    final totalSets =
+        workout.exercises.fold<int>(0, (s, e) => s + e.sets.length);
     final dt = workout.completedAt.toLocal();
 
     return Scaffold(
@@ -870,7 +1074,8 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
           IconButton(
             tooltip: 'Delete Workout',
             onPressed: () => _confirmDelete(workout),
-            icon: const Icon(Icons.delete_outline_rounded, color: GrindColors.red),
+            icon: const Icon(Icons.delete_outline_rounded,
+                color: GrindColors.red),
           ),
         ],
       ),
@@ -883,173 +1088,187 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
             32,
           ),
           children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      _StatusPill(
-                        label: _capitalize(workout.category),
-                        color: GrindColors.red,
-                      ),
-                      _StatusPill(
-                        label: workout.muscle,
-                        color: GrindColors.blue,
-                      ),
-                      _StatusPill(
-                        label: workout.isPublic ? 'Public' : 'Private',
-                        color: workout.isPublic ? GrindColors.emerald : muted,
-                        icon: workout.isPublic ? Icons.public_rounded : Icons.lock_outline_rounded,
-                      ),
-                      _StatusPill(
-                        label: !state.isCloudUser
-                            ? 'Local'
-                            : (workout.synced ? 'Synced' : 'Queued'),
-                        color: !state.isCloudUser
-                            ? muted
-                            : (workout.synced ? GrindColors.emerald : GrindColors.amber),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    workout.title,
-                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _fullDate(dt),
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: muted),
-                  ),
-                  if (workout.notes.trim().isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: isDark ? GrindColors.darkSurface : GrindColors.lightBg,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: border),
-                      ),
-                      child: Text(
-                        workout.notes,
-                        style: const TextStyle(fontSize: 13.5, height: 1.35),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _DetailStatTile(
-                          label: 'DURATION',
-                          value: '${workout.durationMinutes}m',
-                          color: GrindColors.emerald,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _DetailStatTile(
-                          label: 'VOLUME',
-                          value: '${_fmtWeight(workout.totalVolume)} kg',
-                          color: GrindColors.blue,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _DetailStatTile(
-                          label: 'CALORIES',
-                          value: '${workout.calories}',
-                          color: GrindColors.amber,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _DetailStatTile(
-                          label: 'SETS',
-                          value: '$totalSets',
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        _StatusPill(
+                          label: _capitalize(workout.category),
                           color: GrindColors.red,
                         ),
+                        _StatusPill(
+                          label: workout.muscle,
+                          color: GrindColors.blue,
+                        ),
+                        _StatusPill(
+                          label: workout.isPublic ? 'Public' : 'Private',
+                          color: workout.isPublic ? GrindColors.emerald : muted,
+                          icon: workout.isPublic
+                              ? Icons.public_rounded
+                              : Icons.lock_outline_rounded,
+                        ),
+                        _StatusPill(
+                          label: !state.isCloudUser
+                              ? 'Local'
+                              : (workout.synced ? 'Synced' : 'Queued'),
+                          color: !state.isCloudUser
+                              ? muted
+                              : (workout.synced
+                                  ? GrindColors.emerald
+                                  : GrindColors.amber),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      workout.title,
+                      style: const TextStyle(
+                          fontSize: 22, fontWeight: FontWeight.w900),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _fullDate(dt),
+                      style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: muted),
+                    ),
+                    if (workout.notes.trim().isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? GrindColors.darkSurface
+                              : GrindColors.lightBg,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: border),
+                        ),
+                        child: Text(
+                          workout.notes,
+                          style: const TextStyle(fontSize: 13.5, height: 1.35),
+                        ),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () async {
-                            await state.toggleWorkoutVisibility(workout);
-                            if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    !workout.isPublic
-                                        ? 'Workout set to Public'
-                                        : 'Workout set to Private',
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _DetailStatTile(
+                            label: 'DURATION',
+                            value: '${workout.durationMinutes}m',
+                            color: GrindColors.emerald,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _DetailStatTile(
+                            label: 'VOLUME',
+                            value: '${_fmtWeight(workout.totalVolume)} kg',
+                            color: GrindColors.blue,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _DetailStatTile(
+                            label: 'CALORIES',
+                            value: '${workout.calories}',
+                            color: GrindColors.amber,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _DetailStatTile(
+                            label: 'SETS',
+                            value: '$totalSets',
+                            color: GrindColors.red,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () async {
+                              await state.toggleWorkoutVisibility(workout);
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      !workout.isPublic
+                                          ? 'Workout set to Public'
+                                          : 'Workout set to Private',
+                                    ),
                                   ),
-                                ),
-                              );
-                            }
-                          },
-                          icon: Icon(
-                            workout.isPublic ? Icons.lock_outline_rounded : Icons.public_rounded,
-                            size: 17,
-                          ),
-                          label: Text(workout.isPublic ? 'Make Private' : 'Make Public'),
-                          style: OutlinedButton.styleFrom(
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                                );
+                              }
+                            },
+                            icon: Icon(
+                              workout.isPublic
+                                  ? Icons.lock_outline_rounded
+                                  : Icons.public_rounded,
+                              size: 17,
+                            ),
+                            label: Text(workout.isPublic
+                                ? 'Make Private'
+                                : 'Make Public'),
+                            style: OutlinedButton.styleFrom(
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: () => _openShareSheet(workout),
-                          icon: const Icon(Icons.share_rounded, size: 17),
-                          label: const Text('Share'),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: GrindColors.red,
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: () => _openShareSheet(workout),
+                            icon: const Icon(Icons.share_rounded, size: 17),
+                            label: const Text('Share'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: GrindColors.red,
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            'EXERCISE BREAKDOWN (${workout.exercises.length})',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 0.7,
-              color: muted,
+            const SizedBox(height: 14),
+            Text(
+              'EXERCISE BREAKDOWN (${workout.exercises.length})',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 0.7,
+                color: muted,
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          ...workout.exercises.map((ex) {
-            final history = state.exerciseHistoryFor(ex.exerciseName);
-            return _ExerciseBreakdownCard(
-              exerciseLog: ex,
-              history: history,
-              personalRecord: state.personalRecords[ex.exerciseName],
-            );
-          }),
-        ],
+            const SizedBox(height: 8),
+            ...workout.exercises.map((ex) {
+              final history = state.exerciseHistoryFor(ex.exerciseName);
+              return _ExerciseBreakdownCard(
+                exerciseLog: ex,
+                history: history,
+                personalRecord: state.personalRecords[ex.exerciseName],
+              );
+            }),
+          ],
         ),
       ),
     );
@@ -1064,7 +1283,8 @@ class _ExerciseBreakdownCard extends StatelessWidget {
   });
 
   final WorkoutExerciseLog exerciseLog;
-  final List<({DateTime date, double bestWeight, double volume, int reps})> history;
+  final List<({DateTime date, double bestWeight, double volume, int reps})>
+      history;
   final PersonalRecord? personalRecord;
 
   @override
@@ -1083,7 +1303,8 @@ class _ExerciseBreakdownCard extends StatelessWidget {
 
     double? weightDelta;
     if (history.length >= 2) {
-      weightDelta = history.last.bestWeight - history[history.length - 2].bestWeight;
+      weightDelta =
+          history.last.bestWeight - history[history.length - 2].bestWeight;
     }
 
     return Card(
@@ -1101,19 +1322,24 @@ class _ExerciseBreakdownCard extends StatelessWidget {
                     children: [
                       Text(
                         exerciseLog.exerciseName,
-                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+                        style: const TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.w900),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         '${exerciseLog.muscle} • ${exerciseLog.sets.length} sets • Vol ${_fmtWeight(exerciseLog.volume)} kg',
-                        style: TextStyle(fontSize: 12, color: muted, fontWeight: FontWeight.w600),
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: muted,
+                            fontWeight: FontWeight.w600),
                       ),
                     ],
                   ),
                 ),
                 if (personalRecord != null)
                   _StatusPill(
-                    label: 'PR ${_fmtWeight(personalRecord!.maxWeight)}kg×${personalRecord!.maxReps}',
+                    label:
+                        'PR ${_fmtWeight(personalRecord!.maxWeight)}kg×${personalRecord!.maxReps}',
                     color: GrindColors.emerald,
                     icon: Icons.emoji_events_rounded,
                   ),
@@ -1129,7 +1355,8 @@ class _ExerciseBreakdownCard extends StatelessWidget {
               child: Column(
                 children: [
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     child: Row(
                       children: [
                         SizedBox(
@@ -1137,7 +1364,8 @@ class _ExerciseBreakdownCard extends StatelessWidget {
                           child: Text('SET', style: _tableHeaderStyle(muted)),
                         ),
                         Expanded(
-                          child: Text('WEIGHT', style: _tableHeaderStyle(muted)),
+                          child:
+                              Text('WEIGHT', style: _tableHeaderStyle(muted)),
                         ),
                         Expanded(
                           child: Text('REPS', style: _tableHeaderStyle(muted)),
@@ -1165,7 +1393,8 @@ class _ExerciseBreakdownCard extends StatelessWidget {
                         ? ' @${s.rpe == s.rpe!.roundToDouble() ? s.rpe!.round() : s.rpe}'
                         : '';
                     return Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(
                         border: i == exerciseLog.sets.length - 1
                             ? null
@@ -1182,20 +1411,24 @@ class _ExerciseBreakdownCard extends StatelessWidget {
                                 fontWeight: FontWeight.w800,
                                 color: s.setType == 'failure'
                                     ? GrindColors.purple
-                                    : (s.setType == 'warmup' ? GrindColors.amber : GrindColors.red),
+                                    : (s.setType == 'warmup'
+                                        ? GrindColors.amber
+                                        : GrindColors.red),
                               ),
                             ),
                           ),
                           Expanded(
                             child: Text(
                               '${_fmtWeight(s.weight)} kg$rpeSuffix',
-                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                              style: const TextStyle(
+                                  fontSize: 13, fontWeight: FontWeight.w700),
                             ),
                           ),
                           Expanded(
                             child: Text(
                               '${s.reps} reps',
-                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                              style: const TextStyle(
+                                  fontSize: 13, fontWeight: FontWeight.w700),
                             ),
                           ),
                           Expanded(
@@ -1219,15 +1452,18 @@ class _ExerciseBreakdownCard extends StatelessWidget {
             if (history.isNotEmpty) ...[
               const SizedBox(height: 10),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                 decoration: BoxDecoration(
                   color: GrindColors.blue.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: GrindColors.blue.withValues(alpha: 0.25)),
+                  border: Border.all(
+                      color: GrindColors.blue.withValues(alpha: 0.25)),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.trending_up_rounded, size: 16, color: GrindColors.blue),
+                    const Icon(Icons.trending_up_rounded,
+                        size: 16, color: GrindColors.blue),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Wrap(
@@ -1236,15 +1472,18 @@ class _ExerciseBreakdownCard extends StatelessWidget {
                         children: [
                           Text(
                             'Sessions: ${history.length}',
-                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                            style: const TextStyle(
+                                fontSize: 11.5, fontWeight: FontWeight.w700),
                           ),
                           Text(
                             'Best: ${_fmtWeight(bestWeightAllTime)} kg',
-                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                            style: const TextStyle(
+                                fontSize: 11.5, fontWeight: FontWeight.w700),
                           ),
                           Text(
                             'Peak Vol: ${_fmtWeight(peakVolume)} kg',
-                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                            style: const TextStyle(
+                                fontSize: 11.5, fontWeight: FontWeight.w700),
                           ),
                           if (weightDelta != null)
                             Text(
@@ -1252,7 +1491,9 @@ class _ExerciseBreakdownCard extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w800,
-                                color: weightDelta >= 0 ? GrindColors.emerald : GrindColors.amber,
+                                color: weightDelta >= 0
+                                    ? GrindColors.emerald
+                                    : GrindColors.amber,
                               ),
                             ),
                         ],
@@ -1296,12 +1537,14 @@ class _MiniOverviewStat extends StatelessWidget {
       children: [
         Text(
           label,
-          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: muted),
+          style: TextStyle(
+              fontSize: 10, fontWeight: FontWeight.w800, color: muted),
         ),
         const SizedBox(height: 2),
         Text(
           value,
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: color),
+          style: TextStyle(
+              fontSize: 15, fontWeight: FontWeight.w900, color: color),
         ),
       ],
     );
@@ -1334,13 +1577,15 @@ class _DetailStatTile extends StatelessWidget {
         children: [
           Text(
             value,
-            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: color),
+            style: TextStyle(
+                fontSize: 13.5, fontWeight: FontWeight.w900, color: color),
             overflow: TextOverflow.ellipsis,
           ),
           const SizedBox(height: 2),
           Text(
             label,
-            style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: muted),
+            style: TextStyle(
+                fontSize: 9.5, fontWeight: FontWeight.w800, color: muted),
             overflow: TextOverflow.ellipsis,
           ),
         ],
@@ -1378,7 +1623,8 @@ class _StatusPill extends StatelessWidget {
           ],
           Text(
             label,
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: color),
+            style: TextStyle(
+                fontSize: 11, fontWeight: FontWeight.w800, color: color),
           ),
         ],
       ),
@@ -1406,7 +1652,8 @@ class _InlineMetric extends StatelessWidget {
         const SizedBox(width: 4),
         Text(
           text,
-          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: color),
+          style: TextStyle(
+              fontSize: 12.5, fontWeight: FontWeight.w700, color: color),
         ),
       ],
     );

@@ -218,7 +218,7 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
     final selectedCheckIn = state.streakCheckInDates.contains(selectedKey);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('STREAK HISTORY')),
+      appBar: AppBar(title: const Text('Training streak')),
       body: GrindPageContainer(
         child: ListView(
           padding: EdgeInsets.fromLTRB(
@@ -404,6 +404,7 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
                 child: FilledButton.icon(
                   style: FilledButton.styleFrom(
                     backgroundColor: GrindColors.red,
+                    foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
                     ),
@@ -918,7 +919,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('ACHIEVEMENTS'),
+        title: const Text('Achievements'),
         actions: [
           if (_loading)
             const Padding(
@@ -1433,7 +1434,7 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('PROGRESS REPORT'),
+        title: const Text('Progress report'),
         actions: [
           if (_loading)
             const Padding(
@@ -2136,6 +2137,7 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
                   backgroundColor: GrindColors.red,
+                  foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),

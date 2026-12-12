@@ -24,6 +24,39 @@ import 'package:grindx_app/widgets/grindx_widgets.dart';
 import 'package:provider/provider.dart';
 
 void main() {
+  testWidgets('Light and dark theme transitions keep controls usable',
+      (tester) async {
+    final mode = ValueNotifier(ThemeMode.light);
+    addTearDown(mode.dispose);
+    await tester.pumpWidget(
+      ValueListenableBuilder<ThemeMode>(
+        valueListenable: mode,
+        builder: (context, selected, _) => MaterialApp(
+          theme: AppTheme.lightTheme,
+          darkTheme: AppTheme.darkTheme,
+          themeMode: selected,
+          home: Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () => mode.value = ThemeMode.dark,
+                child: const Text('Switch theme'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Switch theme'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+    await tester.pumpAndSettle();
+    expect(
+      Theme.of(tester.element(find.byType(TextButton))).brightness,
+      Brightness.dark,
+    );
+  });
+
   testWidgets('Cardio keeps recording actions reachable at large text',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 640));
@@ -144,7 +177,57 @@ void main() {
     expect(find.text('00:00'), findsOneWidget);
     expect(find.text('Finish & save workout'), findsOneWidget);
 
+    await tester.tap(find.widgetWithText(TextButton, '01:00'));
+    await tester.pumpAndSettle();
+    expect(find.text('Skip rest'), findsOneWidget);
+    await tester.tap(find.text('+15 sec'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('01:15'), findsWidgets);
+    await tester.tap(find.text('Skip rest'));
+    await tester.pumpAndSettle();
+    expect(find.text('Skip rest'), findsNothing);
+
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+      'Workout history opens the calendar and changes month in light mode',
+      (tester) async {
+    final state = AppState();
+    addTearDown(state.dispose);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>.value(
+        value: state,
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const WorkoutsHistoryScreen(),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Calendar'));
+    await tester.pumpAndSettle();
+    final now = DateTime.now();
+    final localizations = MaterialLocalizations.of(
+      tester.element(find.byType(WorkoutsHistoryScreen)),
+    );
+    expect(find.text(localizations.formatMonthYear(now)), findsOneWidget);
+    await tester.tap(find.byTooltip('Previous month'));
+    await tester.pumpAndSettle();
+    expect(
+        find.text(
+            localizations.formatMonthYear(DateTime(now.year, now.month - 1))),
+        findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('No workouts logged for this day.'),
+      160,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView).first,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(find.text('No workouts logged for this day.'), findsOneWidget);
   });
 
   group('ChatMessageRecord parsing & state', () {

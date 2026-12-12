@@ -14,7 +14,8 @@ class SplashScreen extends StatefulWidget {
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
+class _SplashScreenState extends State<SplashScreen>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late final Animation<double> _fadeAnimation;
   late final Animation<double> _scaleAnimation;
@@ -60,7 +61,8 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
       return;
     }
 
-    final Widget destination = appState.isLoggedIn ? const MainShell() : const AuthScreen();
+    final Widget destination =
+        appState.isLoggedIn ? const MainShell() : const AuthScreen();
     final transitionDuration = GrindLayout.motionDuration(
       context,
       const Duration(milliseconds: 260),
@@ -93,126 +95,63 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   @override
   Widget build(BuildContext context) {
     final appState = context.watch<AppState>();
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final textColor = isDark ? GrindColors.darkText : GrindColors.lightText;
-    final mutedColor = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
-    final borderColor = isDark ? GrindColors.darkBorder : GrindColors.lightBorder;
-    final cardColor = isDark ? GrindColors.darkCard : GrindColors.lightCard;
-
     if (appState.initialized && _controller.isCompleted && !_hasRouted) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _attemptRoute());
     }
-
     return Scaffold(
-      backgroundColor: isDark ? GrindColors.darkBg : GrindColors.lightBg,
-      body: Container(
-        decoration: isDark
-            ? const BoxDecoration(
-                gradient: RadialGradient(
-                  center: Alignment(0, -0.25),
-                  radius: 1.05,
-                  colors: [
-                    Color(0xFF1F060C),
-                    GrindColors.darkBg,
-                  ],
-                ),
-              )
-            : null,
+      backgroundColor: GrindColors.darkBg,
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: RadialGradient(
+            center: Alignment(0, 1.02),
+            radius: 0.94,
+            colors: [Color(0xFFD73523), Color(0xFF4E130D), Color(0xFF090807)],
+            stops: [0, 0.36, 0.85],
+          ),
+        ),
         child: SafeArea(
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 32),
-              child: FadeTransition(
-                opacity: _fadeAnimation,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    ScaleTransition(
-                      scale: _scaleAnimation,
-                      child: Container(
-                        width: 248,
-                        height: 114,
-                        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
-                        decoration: BoxDecoration(
-                          gradient: isDark
-                              ? const LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: [
-                                    GrindColors.darkHeroCrimson,
-                                    GrindColors.darkCard,
-                                  ],
-                                )
-                              : null,
-                          color: isDark ? null : cardColor,
-                          borderRadius: BorderRadius.circular(28),
-                          border: Border.all(
-                            color: GrindColors.red.withValues(alpha: isDark ? 0.50 : 0.25),
-                            width: 1.3,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: GrindColors.red.withValues(alpha: isDark ? 0.34 : 0.14),
-                              blurRadius: 42,
-                              spreadRadius: 2,
-                            ),
-                          ],
-                        ),
-                        child: Image.asset(
-                          'assets/images/logo.png',
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, __, ___) => const Icon(
-                            Icons.fitness_center_rounded,
-                            size: 54,
-                            color: GrindColors.red,
-                          ),
-                        ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Center(
+                child: FadeTransition(
+                  opacity: _fadeAnimation,
+                  child: ScaleTransition(
+                    scale: _scaleAnimation,
+                    child: Semantics(
+                      header: true,
+                      label: 'GrindX',
+                      child: Image.asset(
+                        'assets/images/logo.png',
+                        width: 174,
+                        excludeFromSemantics: true,
                       ),
                     ),
-                    const SizedBox(height: 28),
-                    Text(
-                      'GRIND-X WORKOUT TRACKER',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: textColor,
-                        fontSize: 21,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.6,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'PERFORMANCE STRENGTH • CARDIO • NUTRITION',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: mutedColor,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.4,
-                      ),
-                    ),
-                    const SizedBox(height: 36),
-                    SizedBox(
-                      width: 220,
-                      child: AnimatedBuilder(
-                        animation: _progressAnimation,
-                        builder: (context, _) {
-                          return ClipRRect(
-                            borderRadius: BorderRadius.circular(999),
-                            child: LinearProgressIndicator(
-                              value: _progressAnimation.value,
-                              minHeight: 5,
-                              backgroundColor: borderColor,
-                              valueColor: const AlwaysStoppedAnimation<Color>(GrindColors.red),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
-            ),
+              Positioned(
+                bottom: 26,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: SizedBox(
+                    width: 106,
+                    child: AnimatedBuilder(
+                      animation: _progressAnimation,
+                      builder: (_, __) => LinearProgressIndicator(
+                        semanticsLabel: 'Opening GrindX',
+                        value: _progressAnimation.value,
+                        minHeight: 3,
+                        borderRadius: BorderRadius.circular(4),
+                        color: Colors.white,
+                        backgroundColor: Colors.white24,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

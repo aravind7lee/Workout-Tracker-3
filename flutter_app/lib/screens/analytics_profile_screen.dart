@@ -24,7 +24,16 @@ class AnalyticsProfileScreen extends StatefulWidget {
 }
 
 class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
-  static const List<String> _weekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  int _volumeWeeks = 4;
+  static const List<String> _weekdayNames = [
+    'Mon',
+    'Tue',
+    'Wed',
+    'Thu',
+    'Fri',
+    'Sat',
+    'Sun'
+  ];
 
   Future<void> _openLogBodyMetricModal(AppState state) async {
     final latestWeight = state.bodyMetrics.isNotEmpty
@@ -71,19 +80,22 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                       const SizedBox(height: 12),
                       const Text(
                         'Log Body Metric',
-                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                        style: TextStyle(
+                            fontSize: 18, fontWeight: FontWeight.w900),
                       ),
                       const SizedBox(height: 12),
                       TextFormField(
                         controller: weightCtrl,
-                        keyboardType:
-                            const TextInputType.numberWithOptions(decimal: true),
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
                         decoration: const InputDecoration(
                           labelText: 'Body Weight (kg)',
                           hintText: 'e.g. 74.5',
                         ),
                         validator: (v) {
-                          if (v == null || v.trim().isEmpty) return 'Enter weight';
+                          if (v == null || v.trim().isEmpty) {
+                            return 'Enter weight';
+                          }
                           final w = double.tryParse(v.trim());
                           if (w == null || w < 20 || w > 350) {
                             return 'Enter valid weight (20-350 kg)';
@@ -94,8 +106,8 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                       const SizedBox(height: 10),
                       TextFormField(
                         controller: bfCtrl,
-                        keyboardType:
-                            const TextInputType.numberWithOptions(decimal: true),
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
                         decoration: const InputDecoration(
                           labelText: 'Body Fat % (optional)',
                           hintText: 'e.g. 15.2',
@@ -125,6 +137,7 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                         child: FilledButton(
                           style: FilledButton.styleFrom(
                             backgroundColor: GrindColors.red,
+                            foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14),
                             ),
@@ -132,22 +145,28 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                           onPressed: saving
                               ? null
                               : () async {
-                                  if (!(formKey.currentState?.validate() ?? false)) return;
+                                  if (!(formKey.currentState?.validate() ??
+                                      false)) {
+                                    return;
+                                  }
                                   setSheetState(() => saving = true);
                                   final now = DateTime.now();
                                   final bfText = bfCtrl.text.trim();
                                   final metric = BodyMetricRecord(
                                     localId: 'bm-${now.millisecondsSinceEpoch}',
-                                    weight: double.parse(weightCtrl.text.trim()),
-                                    bodyFatPercentage:
-                                        bfText.isEmpty ? null : double.parse(bfText),
+                                    weight:
+                                        double.parse(weightCtrl.text.trim()),
+                                    bodyFatPercentage: bfText.isEmpty
+                                        ? null
+                                        : double.parse(bfText),
                                     notes: notesCtrl.text.trim(),
                                     date: now,
                                   );
                                   await state.logBodyMetric(metric);
                                   if (!ctx.mounted) return;
                                   Navigator.of(ctx).pop();
-                                  _showSnack('Logged ${_formatNum(metric.weight)} kg');
+                                  _showSnack(
+                                      'Logged ${_formatNum(metric.weight)} kg');
                                 },
                           child: saving
                               ? const SizedBox(
@@ -261,8 +280,11 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
 
     final listContent = GrindPageContainer(
       child: ListView(
-        padding: EdgeInsets.fromLTRB(GrindLayout.gutter(context), 10, GrindLayout.gutter(context), 28),
+        padding: EdgeInsets.fromLTRB(
+            GrindLayout.gutter(context), 10, GrindLayout.gutter(context), 28),
         children: [
+          _buildVolumeProgress(context, state),
+          const SizedBox(height: 10),
           _buildOverviewStrip(context, state),
           const SizedBox(height: 14),
           _buildCardioSummaryCard(context, state),
@@ -295,7 +317,7 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
               children: [
                 const Expanded(
                   child: Text(
-                    'ANALYTICS & PROFILE',
+                    'Progress',
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w900,
@@ -323,7 +345,7 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('ANALYTICS & PROFILE'),
+        title: const Text('Progress'),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12),
@@ -339,6 +361,113 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
         ],
       ),
       body: listContent,
+    );
+  }
+
+  Widget _buildVolumeProgress(BuildContext context, AppState state) {
+    final now = DateTime.now();
+    final thisWeek = DateTime(now.year, now.month, now.day - now.weekday + 1);
+    final binSize = _volumeWeeks == 52
+        ? 4
+        : _volumeWeeks == 12
+            ? 2
+            : 1;
+    final binCount = _volumeWeeks ~/ binSize;
+    final firstWeek = DateTime(
+      thisWeek.year,
+      thisWeek.month,
+      thisWeek.day - (_volumeWeeks - 1) * 7,
+    );
+    final ends = [
+      for (var i = 1; i <= binCount; i++)
+        DateTime(
+            firstWeek.year, firstWeek.month, firstWeek.day + i * binSize * 7),
+    ];
+    final totals = List<double>.filled(binCount, 0);
+    final imperial = state.settings.units == 'imperial';
+    final unit = imperial ? 'lb' : 'kg';
+    for (final workout in state.workouts) {
+      final date = workout.completedAt.toLocal();
+      if (date.isBefore(firstWeek)) continue;
+      final index = ends.indexWhere(date.isBefore);
+      if (index >= 0) {
+        totals[index] += workout.totalVolume * (imperial ? 2.20462 : 1);
+      }
+    }
+    final volume = totals.fold<double>(0, (sum, entry) => sum + entry);
+    final maxBin =
+        totals.fold<double>(1, (max, entry) => entry > max ? entry : max);
+    final loc = MaterialLocalizations.of(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SegmentedButton<int>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: 4, label: Text('4 weeks')),
+            ButtonSegment(value: 12, label: Text('3 months')),
+            ButtonSegment(value: 52, label: Text('1 year')),
+          ],
+          selected: {_volumeWeeks},
+          onSelectionChanged: (value) =>
+              setState(() => _volumeWeeks = value.single),
+        ),
+        const SizedBox(height: 10),
+        GrindSurfaceCard(
+          backgroundColor: const Color(0xFF191514),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Volume lifted',
+                  style: GrindText.caption(context,
+                      color: const Color(0xFFE2D9D4))),
+              const SizedBox(height: 5),
+              Text('${loc.formatDecimal(volume.round())} $unit',
+                  style:
+                      GrindText.metric(context, size: 32, color: Colors.white)),
+              const SizedBox(height: 14),
+              for (var index = 0; index < totals.length; index++)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        flex: 3,
+                        child: Text(
+                          loc.formatShortDate(DateTime(
+                            ends[index].year,
+                            ends[index].month,
+                            ends[index].day - binSize * 7,
+                          )),
+                          style: GrindText.caption(
+                            context,
+                            color: const Color(0xFFE2D9D4),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        flex: 7,
+                        child: LinearProgressIndicator(
+                          value: (totals[index] / maxBin).clamp(0.0, 1.0),
+                          color: index == totals.length - 1
+                              ? GrindColors.red
+                              : const Color(0xFFB5A6A0),
+                          backgroundColor: const Color(0xFF342B28),
+                          minHeight: 6,
+                          borderRadius: BorderRadius.circular(5),
+                          semanticsLabel:
+                              'Period ${index + 1} volume: ${totals[index].round()} $unit',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -391,7 +520,9 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
   Widget _buildCardioSummaryCard(BuildContext context, AppState state) {
     final today = state.todayStepRecord;
     final cutoff = DateTime.now().subtract(const Duration(days: 7));
-    final weekCardio = state.cardioSessions.where((s) => s.completedAt.isAfter(cutoff)).toList();
+    final weekCardio = state.cardioSessions
+        .where((s) => s.completedAt.isAfter(cutoff))
+        .toList();
     final weekMins = weekCardio.fold<int>(0, (s, c) => s + c.durationMinutes);
     final isImperial = state.settings.units == 'imperial';
     final distanceKm = state.estimateDistanceKmForSteps(today.measuredSteps);
@@ -412,7 +543,8 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
             accent: GrindColors.cyan,
             center: Text(
               '${(state.dailyStepProgress * 100).round()}%',
-              style: GrindText.metric(context, size: 15, color: GrindColors.cyan),
+              style:
+                  GrindText.metric(context, size: 15, color: GrindColors.cyan),
             ),
           ),
           const SizedBox(width: 14),
@@ -420,11 +552,13 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('CARDIO & STEPS', style: GrindText.eyebrow(GrindColors.cyan)),
+                Text('CARDIO & STEPS',
+                    style: GrindText.eyebrow(GrindColors.cyan)),
                 const SizedBox(height: 4),
                 Text(
                   '${today.measuredSteps} / ${state.dailyStepGoal} steps today',
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                  style: const TextStyle(
+                      fontSize: 15, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 3),
                 Text(
@@ -485,13 +619,17 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
         ? Map<String, dynamic>.from(intel!['todayFocus'] as Map)
         : <String, dynamic>{};
     final focusTitle = (focus['title'] ?? 'Push / Strength Focus').toString();
-    final focusReason = (focus['reason'] ?? 'Recommended training focus from your workout history').toString();
+    final focusReason = (focus['reason'] ??
+            'Recommended training focus from your workout history')
+        .toString();
     final overloadList = (intel?['progressiveOverload'] as List? ?? const [])
         .map((e) => e.toString())
         .where((e) => e.trim().isNotEmpty)
         .take(3)
         .toList();
-    final recoveryTip = (intel?['recoveryTip'] ?? 'Maintain 7-8h sleep & progressive overload targets.').toString();
+    final recoveryTip = (intel?['recoveryTip'] ??
+            'Maintain 7-8h sleep & progressive overload targets.')
+        .toString();
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
@@ -506,7 +644,9 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
             : null,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: isDark ? GrindColors.red.withValues(alpha: 0.36) : GrindColors.lightBorder,
+          color: isDark
+              ? GrindColors.red.withValues(alpha: 0.36)
+              : GrindColors.lightBorder,
         ),
       ),
       child: Padding(
@@ -522,13 +662,17 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                     color: GrindColors.red.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.psychology_rounded, color: GrindColors.red, size: 18),
+                  child: const Icon(Icons.psychology_rounded,
+                      color: GrindColors.red, size: 18),
                 ),
                 const SizedBox(width: 10),
                 const Expanded(
                   child: Text(
                     'FITNESS INTELLIGENCE COACH',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 0.7),
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.7),
                   ),
                 ),
                 IconButton(
@@ -552,7 +696,8 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                 children: [
                   Text(
                     "Today's Focus: $focusTitle",
-                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w800, fontSize: 14),
                   ),
                   const SizedBox(height: 3),
                   Text(
@@ -580,12 +725,14 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.trending_up_rounded, size: 15, color: GrindColors.emerald),
+                      const Icon(Icons.trending_up_rounded,
+                          size: 15, color: GrindColors.emerald),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
                           tip,
-                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                          style: const TextStyle(
+                              fontSize: 12.5, fontWeight: FontWeight.w600),
                         ),
                       ),
                     ],
@@ -596,7 +743,10 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
             const SizedBox(height: 8),
             Text(
               recoveryTip,
-              style: TextStyle(fontSize: 12, color: _mutedColor(context), fontStyle: FontStyle.italic),
+              style: TextStyle(
+                  fontSize: 12,
+                  color: _mutedColor(context),
+                  fontStyle: FontStyle.italic),
             ),
           ],
         ),
@@ -662,10 +812,10 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
         icon: Icons.settings_rounded,
         color: GrindColors.blue,
         onTap: () => push(
-          AppSettingsScreen(
-            onOpenOnboarding: () => push(const OnboardingScreen()),
-          ),
-        ),
+              AppSettingsScreen(
+                onOpenOnboarding: () => push(const OnboardingScreen()),
+              ),
+            ),
       ),
       (
         title: 'Legends & Champs',
@@ -680,13 +830,15 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
         icon: Icons.search_rounded,
         color: GrindColors.emerald,
         onTap: () => push(
-          GlobalSearchScreen(
-            onSelectExercise: (ex) => push(ExerciseDetailScreen(exercise: ex)),
-            onSelectWorkout: (w) => push(WorkoutDetailsScreen(workoutLocalId: w.localId)),
-            onOpenPlans: () => push(const PlansSplitsScreen()),
-            onOpenLegends: () => push(const LegendsScreen()),
-          ),
-        ),
+              GlobalSearchScreen(
+                onSelectExercise: (ex) =>
+                    push(ExerciseDetailScreen(exercise: ex)),
+                onSelectWorkout: (w) =>
+                    push(WorkoutDetailsScreen(workoutLocalId: w.localId)),
+                onOpenPlans: () => push(const PlansSplitsScreen()),
+                onOpenLegends: () => push(const LegendsScreen()),
+              ),
+            ),
       ),
       (
         title: 'Support & Offline Guide',
@@ -706,12 +858,16 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
           children: [
             const Text(
               'FITNESS HUB & TOOLS',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 0.8),
+              style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 0.8),
             ),
             const SizedBox(height: 10),
             for (var i = 0; i < tiles.length; i++) ...[
               ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 onTap: tiles[i].onTap,
                 leading: Container(
                   width: 38,
@@ -724,15 +880,18 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                 ),
                 title: Text(
                   tiles[i].title,
-                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 13.5),
                 ),
                 subtitle: Text(
                   tiles[i].subtitle,
                   style: TextStyle(fontSize: 11.5, color: _mutedColor(context)),
                 ),
-                trailing: Icon(Icons.chevron_right_rounded, color: _mutedColor(context)),
+                trailing: Icon(Icons.chevron_right_rounded,
+                    color: _mutedColor(context)),
               ),
-              if (i != tiles.length - 1) Divider(height: 1, color: _borderColor(context)),
+              if (i != tiles.length - 1)
+                Divider(height: 1, color: _borderColor(context)),
             ],
           ],
         ),
@@ -776,7 +935,8 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
             : null,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: isDark ? GrindColors.darkBorderBright : GrindColors.lightBorder,
+          color:
+              isDark ? GrindColors.darkBorderBright : GrindColors.lightBorder,
         ),
       ),
       child: Padding(
@@ -891,8 +1051,11 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                               _weekdayNames[day.weekday - 1],
                               style: TextStyle(
                                 fontSize: 11,
-                                fontWeight: isToday ? FontWeight.w900 : FontWeight.w600,
-                                color: isToday ? GrindColors.red : _mutedColor(context),
+                                fontWeight:
+                                    isToday ? FontWeight.w900 : FontWeight.w600,
+                                color: isToday
+                                    ? GrindColors.red
+                                    : _mutedColor(context),
                               ),
                             ),
                           );
@@ -917,7 +1080,8 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                           backDrawRodData: BackgroundBarChartRodData(
                             show: true,
                             toY: maxY,
-                            color: _borderColor(context).withValues(alpha: 0.35),
+                            color:
+                                _borderColor(context).withValues(alpha: 0.35),
                           ),
                         ),
                       ],
@@ -950,7 +1114,8 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
 
     const weeks = 16;
     final currentWeekStart = today.subtract(Duration(days: today.weekday - 1));
-    final gridStart = currentWeekStart.subtract(const Duration(days: (weeks - 1) * 7));
+    final gridStart =
+        currentWeekStart.subtract(const Duration(days: (weeks - 1) * 7));
     int activeDaysCount = 0;
     for (var i = 0; i < weeks * 7; i++) {
       final dt = gridStart.add(Duration(days: i));
@@ -972,7 +1137,9 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
             : null,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: isDark ? GrindColors.emerald.withValues(alpha: 0.30) : GrindColors.lightBorder,
+          color: isDark
+              ? GrindColors.emerald.withValues(alpha: 0.30)
+              : GrindColors.lightBorder,
         ),
       ),
       child: Padding(
@@ -982,19 +1149,26 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
           children: [
             Row(
               children: [
-                const Icon(Icons.grid_view_rounded, size: 17, color: GrindColors.emerald),
+                const Icon(Icons.grid_view_rounded,
+                    size: 17, color: GrindColors.emerald),
                 const SizedBox(width: 7),
                 const Expanded(
                   child: Text(
                     '16-WEEK ACTIVITY HEATMAP',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 0.8),
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.8),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 const SizedBox(width: 8),
                 Text(
                   '$activeDaysCount active days',
-                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: _mutedColor(context)),
+                  style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: _mutedColor(context)),
                 ),
               ],
             ),
@@ -1007,27 +1181,34 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                     padding: EdgeInsets.only(right: wIdx == weeks - 1 ? 0 : 4),
                     child: Column(
                       children: List.generate(7, (dayIdx) {
-                        final dt = gridStart.add(Duration(days: (wIdx * 7) + dayIdx));
+                        final dt =
+                            gridStart.add(Duration(days: (wIdx * 7) + dayIdx));
                         final future = dt.isAfter(today);
                         final level = future ? 0 : (countsByDay[dt] ?? 0);
                         final Color cellColor;
                         if (future) {
                           cellColor = Colors.transparent;
                         } else if (level <= 0) {
-                          cellColor = _borderColor(context).withValues(alpha: 0.45);
+                          cellColor =
+                              _borderColor(context).withValues(alpha: 0.45);
                         } else if (level == 1) {
-                          cellColor = GrindColors.emerald.withValues(alpha: 0.35);
+                          cellColor =
+                              GrindColors.emerald.withValues(alpha: 0.35);
                         } else if (level == 2) {
-                          cellColor = GrindColors.emerald.withValues(alpha: 0.65);
+                          cellColor =
+                              GrindColors.emerald.withValues(alpha: 0.65);
                         } else {
                           cellColor = GrindColors.emerald;
                         }
                         return Tooltip(
-                          message: future ? '' : '${dt.day}/${dt.month}: ${level > 0 ? "Active" : "Rest"}',
+                          message: future
+                              ? ''
+                              : '${dt.day}/${dt.month}: ${level > 0 ? "Active" : "Rest"}',
                           child: Container(
                             width: 14,
                             height: 14,
-                            margin: EdgeInsets.only(bottom: dayIdx == 6 ? 0 : 4),
+                            margin:
+                                EdgeInsets.only(bottom: dayIdx == 6 ? 0 : 4),
                             decoration: BoxDecoration(
                               color: cellColor,
                               borderRadius: BorderRadius.circular(3.5),
@@ -1049,7 +1230,8 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
   Widget _buildBodyWeightTrendCard(BuildContext context, AppState state) {
     final sorted = List<BodyMetricRecord>.from(state.bodyMetrics)
       ..sort((a, b) => a.date.compareTo(b.date));
-    final pts = sorted.length > 20 ? sorted.sublist(sorted.length - 20) : sorted;
+    final pts =
+        sorted.length > 20 ? sorted.sublist(sorted.length - 20) : sorted;
 
     final latest = pts.isNotEmpty ? pts.last : null;
     final previous = pts.length >= 2 ? pts[pts.length - 2] : null;
@@ -1136,7 +1318,9 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
                     backgroundColor: GrindColors.red,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -1154,7 +1338,8 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
             if (pts.isEmpty)
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
+                padding:
+                    const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
                 decoration: BoxDecoration(
                   color: Theme.of(context).colorScheme.surface,
                   borderRadius: BorderRadius.circular(14),
@@ -1170,13 +1355,15 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                     const SizedBox(height: 8),
                     const Text(
                       'No body weight logs yet',
-                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                      style:
+                          TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       'Tap "Log Metric" to plot your weight and body fat trend.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 12, color: _mutedColor(context)),
+                      style:
+                          TextStyle(fontSize: 12, color: _mutedColor(context)),
                     ),
                   ],
                 ),
@@ -1199,7 +1386,8 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
                     decoration: BoxDecoration(
                       color: Theme.of(context).colorScheme.surface,
                       borderRadius: BorderRadius.circular(12),
@@ -1233,7 +1421,8 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                         ),
                         Text(
                           '${d.day}/${d.month}/${d.year}',
-                          style: TextStyle(fontSize: 11, color: _mutedColor(context)),
+                          style: TextStyle(
+                              fontSize: 11, color: _mutedColor(context)),
                         ),
                         if (!m.synced) ...[
                           const SizedBox(width: 6),
@@ -1255,7 +1444,8 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
     );
   }
 
-  Widget _buildWeightLineChart(BuildContext context, List<BodyMetricRecord> pts) {
+  Widget _buildWeightLineChart(
+      BuildContext context, List<BodyMetricRecord> pts) {
     final weights = pts.map((e) => e.weight).toList();
     final minW = weights.reduce(math.min);
     final maxW = weights.reduce(math.max);
@@ -1271,7 +1461,8 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
 
     final minX = pts.length == 1 ? -0.5 : 0.0;
     final maxX = pts.length == 1 ? 0.5 : (pts.length - 1).toDouble();
-    final xInterval = pts.length <= 5 ? 1.0 : ((pts.length - 1) / 4).ceilToDouble();
+    final xInterval =
+        pts.length <= 5 ? 1.0 : ((pts.length - 1) / 4).ceilToDouble();
 
     return SizedBox(
       height: 195,
@@ -1313,8 +1504,10 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
           ),
           titlesData: FlTitlesData(
             show: true,
-            topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-            rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+            topTitles:
+                const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+            rightTitles:
+                const AxisTitles(sideTitles: SideTitles(showTitles: false)),
             leftTitles: AxisTitles(
               sideTitles: SideTitles(
                 showTitles: true,
@@ -1477,8 +1670,9 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                 final name = groups[i].$1;
                 final color = groups[i].$2;
                 final count = counts[name] ?? 0;
-                final ratio =
-                    maxGroupSets > 0 ? (count / maxGroupSets).clamp(0.0, 1.0) : 0.0;
+                final ratio = maxGroupSets > 0
+                    ? (count / maxGroupSets).clamp(0.0, 1.0)
+                    : 0.0;
                 return Padding(
                   padding: EdgeInsets.only(
                     bottom: i == groups.length - 1 ? 0 : 10,
@@ -1578,7 +1772,9 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
             : null,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: isDark ? GrindColors.amber.withValues(alpha: 0.34) : GrindColors.lightBorder,
+          color: isDark
+              ? GrindColors.amber.withValues(alpha: 0.34)
+              : GrindColors.lightBorder,
         ),
       ),
       child: Padding(
@@ -1634,7 +1830,8 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                 return Padding(
                   padding: EdgeInsets.only(bottom: i == prs.length - 1 ? 0 : 8),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
                     decoration: BoxDecoration(
                       color: isTop
                           ? GrindColors.amber.withValues(alpha: 0.12)
@@ -1650,14 +1847,16 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                       children: [
                         CircleAvatar(
                           radius: 15,
-                          backgroundColor: (isTop ? GrindColors.amber : GrindColors.red)
-                              .withValues(alpha: 0.18),
+                          backgroundColor:
+                              (isTop ? GrindColors.amber : GrindColors.red)
+                                  .withValues(alpha: 0.18),
                           child: Text(
                             '#${i + 1}',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w900,
-                              color: isTop ? GrindColors.amber : GrindColors.red,
+                              color:
+                                  isTop ? GrindColors.amber : GrindColors.red,
                             ),
                           ),
                         ),
@@ -1768,11 +1967,13 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                 const Spacer(),
                 TextButton(
                   onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(builder: (_) => const MyProfileScreen()),
+                    MaterialPageRoute<void>(
+                        builder: (_) => const MyProfileScreen()),
                   ),
                   child: const Text(
                     'Open My Profile',
-                    style: TextStyle(fontWeight: FontWeight.w800, color: GrindColors.red),
+                    style: TextStyle(
+                        fontWeight: FontWeight.w800, color: GrindColors.red),
                   ),
                 ),
               ],
@@ -1802,7 +2003,8 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                       const SizedBox(height: 2),
                       Text(
                         displayEmail,
-                        style: TextStyle(fontSize: 12, color: _mutedColor(context)),
+                        style: TextStyle(
+                            fontSize: 12, color: _mutedColor(context)),
                         overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 6),
@@ -1812,11 +2014,15 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                           vertical: 3,
                         ),
                         decoration: BoxDecoration(
-                          color: (isGuest ? GrindColors.amber : GrindColors.emerald)
+                          color: (isGuest
+                                  ? GrindColors.amber
+                                  : GrindColors.emerald)
                               .withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(99),
                           border: Border.all(
-                            color: (isGuest ? GrindColors.amber : GrindColors.emerald)
+                            color: (isGuest
+                                    ? GrindColors.amber
+                                    : GrindColors.emerald)
                                 .withValues(alpha: 0.45),
                           ),
                         ),
@@ -1827,7 +2033,9 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                           style: TextStyle(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w800,
-                            color: isGuest ? GrindColors.amber : GrindColors.emerald,
+                            color: isGuest
+                                ? GrindColors.amber
+                                : GrindColors.emerald,
                           ),
                         ),
                       ),
@@ -1842,7 +2050,9 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
               contentPadding: EdgeInsets.zero,
               activeTrackColor: GrindColors.red,
               secondary: Icon(
-                state.isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
+                state.isDark
+                    ? Icons.dark_mode_rounded
+                    : Icons.light_mode_rounded,
                 color: GrindColors.red,
               ),
               title: const Text(
@@ -1863,6 +2073,7 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
                   backgroundColor: GrindColors.red,
+                  foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -1915,7 +2126,8 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   foregroundColor: GrindColors.red,
-                  side: BorderSide(color: GrindColors.red.withValues(alpha: 0.45)),
+                  side: BorderSide(
+                      color: GrindColors.red.withValues(alpha: 0.45)),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),

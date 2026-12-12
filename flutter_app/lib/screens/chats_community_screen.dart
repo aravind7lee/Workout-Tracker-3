@@ -403,6 +403,7 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                               FilledButton(
                                 style: FilledButton.styleFrom(
                                   backgroundColor: GrindColors.red,
+                                  foregroundColor: Colors.white,
                                   minimumSize: const Size(52, 48),
                                 ),
                                 onPressed: submitting ? null : submitComment,
@@ -460,7 +461,7 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
           icon: const Icon(Icons.forum_rounded, size: 18),
           text: unreadTotal > 0 ? 'Channels ($unreadTotal)' : 'Channels',
         ),
-        const Tab(icon: Icon(Icons.dynamic_feed_rounded, size: 18), text: 'Community Feed'),
+        const Tab(icon: Icon(Icons.dynamic_feed_rounded, size: 18), text: 'Feed'),
       ],
     );
 
@@ -482,7 +483,7 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
               children: [
                 Expanded(
                   child: Text(
-                    'SOCIAL & CHANNELS',
+                    'Community',
                     style: GrindText.sectionTitle(context),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -503,7 +504,7 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('CHATS & COMMUNITY'),
+        title: const Text('Community'),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 14),
@@ -519,7 +520,7 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
   Widget _buildConnectionPill(AppState state) {
     if (!state.isCloudUser) {
       return const GrindStatusBadge(
-        label: 'Guest Mode (Read Only)',
+        label: 'Guest · Read only',
         icon: Icons.person_off_rounded,
         color: GrindColors.amber,
         compact: true,
@@ -1619,6 +1620,7 @@ class _ChatConversationBodyState extends State<_ChatConversationBody> {
                     FilledButton(
                       style: FilledButton.styleFrom(
                         backgroundColor: GrindColors.red,
+                        foregroundColor: Colors.white,
                         minimumSize: const Size(50, 48),
                       ),
                       onPressed: state.isCloudUser && !_isSending ? () => _send(state) : null,
