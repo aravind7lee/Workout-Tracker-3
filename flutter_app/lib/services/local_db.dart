@@ -728,7 +728,7 @@ class LocalDb {
   }
 
   // ---- CARDIO & STEP TRACKING ----
-  Future<List<DailyStepRecord>> getDailySteps({int limit = 30}) async {
+  Future<List<DailyStepRecord>> getDailySteps({int? limit = 30}) async {
     final d = await db;
     final rows =
         await d.query('daily_steps', orderBy: 'date_key DESC', limit: limit);
@@ -770,7 +770,8 @@ class LocalDb {
     );
   }
 
-  Future<List<CardioSessionRecord>> getCardioSessions({int limit = 100}) async {
+  Future<List<CardioSessionRecord>> getCardioSessions(
+      {int? limit = 100}) async {
     final d = await db;
     final rows = await d.query('cardio_sessions',
         orderBy: 'completed_at DESC', limit: limit);

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -98,6 +99,33 @@ class _TrainingState extends AppState {
   @override
   Future<void> logWorkout(WorkoutSessionRecord session) async =>
       savedWorkout = session;
+
+  @override
+  Future<({List<CardioSessionRecord> sessions, List<DailyStepRecord> steps})>
+      loadCardioBackup() async => (
+            sessions: [
+              CardioSessionRecord(
+                localId: 'saved-run',
+                activityType: 'Running',
+                title: 'Morning run',
+                durationMinutes: 2,
+                recordedSeconds: 73,
+                distanceSource: 'gps_measured',
+                routePoints: const [
+                  CardioRoutePoint(lat: 13.08, lng: 80.27),
+                  CardioRoutePoint(lat: 13.09, lng: 80.28, startsSegment: true),
+                ],
+                completedAt: DateTime(2020, 1, 1),
+              ),
+            ],
+            steps: [
+              DailyStepRecord(
+                dateKey: '2020-01-01',
+                measuredSteps: 730,
+                updatedAt: DateTime(2020, 1, 1),
+              ),
+            ],
+          );
 
   @override
   Future<List<TrainingNotificationRecord>> loadTrainingNotifications() =>
@@ -566,12 +594,23 @@ void main() {
       await tester.pumpWidget(_app(state, theme, const DataExportScreen()));
       await tester.tap(find.text('Copy JSON'));
       await tester.pumpAndSettle();
-      expect(clipboard, contains('"workouts": []'));
+      final backup = jsonDecode(clipboard!) as Map<String, dynamic>;
+      expect(backup['workouts'], isEmpty);
+      final run = CardioSessionRecord.fromJson(
+          (backup['cardioSessions'] as List).single as Map<String, dynamic>);
+      final day = DailyStepRecord.fromJson(
+          (backup['dailySteps'] as List).single as Map<String, dynamic>);
+      expect(run.durationSeconds, 73);
+      expect(run.routePoints.last.startsSegment, isTrue);
+      expect(run.synced, isFalse);
+      expect(day.measuredSteps, 730);
       await tester.tap(find.text('CSV'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Copy CSV'));
       await tester.pumpAndSettle();
       expect(clipboard, startsWith('collection,index,json'));
+      expect(clipboard, contains('"cardioSessions",0,'));
+      expect(clipboard, contains('"dailySteps",0,'));
       expect(tester.takeException(), isNull);
     });
   }

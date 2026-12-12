@@ -8,54 +8,65 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
 
-Map<String, Object?> localBackup(AppState state) => {
-      'exportedAt': DateTime.now().toIso8601String(),
-      'app': 'GRIND-X',
-      'user': state.currentUser?.toJson(),
-      'settings': state.settings.toJson(),
-      'workouts': [
-        for (final w in state.workouts)
-          {
-            'localId': w.localId,
-            if (w.remoteId != null) 'remoteId': w.remoteId,
-            'synced': w.synced,
-            ...w.toApiPayload(),
-            if (w.rating != null) 'rating': w.rating,
-          },
-      ],
-      'plans': [
-        for (final plan in state.plans)
-          {
-            'localId': plan.localId,
-            if (plan.remoteId != null) 'remoteId': plan.remoteId,
-            'updatedAt': plan.updatedAt.toIso8601String(),
-            'synced': plan.synced,
-            ...plan.toApiPayload(),
-          },
-      ],
-      'customExercises':
-          state.customExercises.map((item) => item.toJson()).toList(),
-      'customSplits': state.customSplits.map((s) => s.toJson()).toList(),
-      'meals': [
-        for (final meal in state.meals)
-          {
-            'localId': meal.localId,
-            if (meal.remoteId != null) 'remoteId': meal.remoteId,
-            'synced': meal.synced,
-            ...meal.toApiPayload(),
-          },
-      ],
-      'bodyMetrics': [
-        for (final metric in state.bodyMetrics)
-          {
-            'localId': metric.localId,
-            if (metric.remoteId != null) 'remoteId': metric.remoteId,
-            'synced': metric.synced,
-            ...metric.toApiPayload(),
-          },
-      ],
-      'nutritionTargets': state.nutritionTargets.toJson(),
-    };
+Future<Map<String, Object?>> localBackup(AppState state) async {
+  final cardio = await state.loadCardioBackup();
+  return {
+    'exportedAt': DateTime.now().toIso8601String(),
+    'app': 'GRIND-X',
+    'user': state.currentUser?.toJson(),
+    'settings': state.settings.toJson(),
+    'workouts': [
+      for (final w in state.workouts)
+        {
+          'localId': w.localId,
+          if (w.remoteId != null) 'remoteId': w.remoteId,
+          'synced': w.synced,
+          ...w.toApiPayload(),
+          if (w.rating != null) 'rating': w.rating,
+        },
+    ],
+    'plans': [
+      for (final plan in state.plans)
+        {
+          'localId': plan.localId,
+          if (plan.remoteId != null) 'remoteId': plan.remoteId,
+          'updatedAt': plan.updatedAt.toIso8601String(),
+          'synced': plan.synced,
+          ...plan.toApiPayload(),
+        },
+    ],
+    'customExercises':
+        state.customExercises.map((item) => item.toJson()).toList(),
+    'customSplits': state.customSplits.map((s) => s.toJson()).toList(),
+    'meals': [
+      for (final meal in state.meals)
+        {
+          'localId': meal.localId,
+          if (meal.remoteId != null) 'remoteId': meal.remoteId,
+          'synced': meal.synced,
+          ...meal.toApiPayload(),
+        },
+    ],
+    'bodyMetrics': [
+      for (final metric in state.bodyMetrics)
+        {
+          'localId': metric.localId,
+          if (metric.remoteId != null) 'remoteId': metric.remoteId,
+          'synced': metric.synced,
+          ...metric.toApiPayload(),
+        },
+    ],
+    'nutritionTargets': state.nutritionTargets.toJson(),
+    'dailyStepGoal': state.dailyStepGoal,
+    'dailySteps': [
+      for (final day in cardio.steps) {...day.toJson(), 'synced': day.synced},
+    ],
+    'cardioSessions': [
+      for (final session in cardio.sessions)
+        {...session.toJson(), 'synced': session.synced},
+    ],
+  };
+}
 
 String localBackupCsv(Map<String, Object?> backup) {
   String field(String value) => '"${value.replaceAll('"', '""')}"';
@@ -87,8 +98,9 @@ class _DataExportScreenState extends State<DataExportScreen> {
     setState(() => _copying = true);
     String message;
     try {
-      final data = localBackup(context.read<AppState>());
       final json = _format == _ExportFormat.json;
+      final data = await localBackup(context.read<AppState>());
+      if (!mounted) return;
       final text = json
           ? const JsonEncoder.withIndent('  ').convert(data)
           : localBackupCsv(data);
@@ -144,7 +156,8 @@ class _DataExportScreenState extends State<DataExportScreen> {
                 '${state.workouts.length} workouts / ${state.plans.length} routines / ${state.bodyMetrics.length} weigh-ins',
                 style: GrindText.mono(context)),
             const SizedBox(height: 8),
-            Text('Your backup includes profile details and training notes.',
+            Text(
+                'Your backup includes profile details, training notes, and recorded GPS routes.',
                 style: GrindText.body(context)),
             const SizedBox(height: 16),
             FilledButton.icon(

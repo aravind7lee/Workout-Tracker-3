@@ -2504,6 +2504,20 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<({List<CardioSessionRecord> sessions, List<DailyStepRecord> steps})>
+      loadCardioBackup() async {
+    final ownerId = _currentUser?.id;
+    await _dailyStepWrites;
+    final (sessions, steps) = await (
+      _db.getCardioSessions(limit: null),
+      _db.getDailySteps(limit: null),
+    ).wait;
+    if (_currentUser?.id != ownerId) {
+      throw StateError('The active user changed during export.');
+    }
+    return (sessions: sessions, steps: steps);
+  }
+
   Future<void> deleteCardioSession(CardioSessionRecord session) async {
     await _db.deleteCardioSession(session.localId);
     _cardioSessions = await _db.getCardioSessions(limit: 100);
