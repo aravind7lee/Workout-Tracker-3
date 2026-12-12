@@ -5,6 +5,7 @@ import '../models/app_models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
+import 'program_schedule_screen.dart';
 import 'workout_session_screen.dart';
 
 class PlansSplitsScreen extends StatelessWidget {
@@ -319,8 +320,7 @@ class _MyPlansTabState extends State<_MyPlansTab> {
                                   _openCreateOrEditPlanSheet(context),
                               icon: const Icon(Icons.add_rounded, size: 18),
                               label: const Text('Create Plan'),
-                              style: FilledButton.styleFrom(
-                              ),
+                              style: FilledButton.styleFrom(),
                             ),
                             OutlinedButton.icon(
                               onPressed: () =>
@@ -1477,10 +1477,58 @@ class _ProSplitCard extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    ),
+                  ),
                 ),
               ),
             ],
+            if (sampleWorkoutsMap.isNotEmpty)
+              OutlinedButton.icon(
+                icon: const Icon(Icons.calendar_view_week_rounded),
+                label: const Text('View program weeks'),
+                onPressed: () {
+                  final templates = sampleWorkoutsMap.entries
+                      .where((entry) => entry.value is List)
+                      .toList();
+                  final count = (int.tryParse(
+                              RegExp(r'^\d+').stringMatch(frequency) ?? '') ??
+                          templates.length)
+                      .clamp(1, 7);
+                  Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => ProgramScheduleScreen(
+                      title: name,
+                      program: true,
+                      sessions: [
+                        for (var index = 0;
+                            templates.isNotEmpty && index < count;
+                            index++)
+                          (
+                            weekday: 1 + (index * 7 ~/ count),
+                            name: templates[index % templates.length].key,
+                            detail: musclesMap[
+                                        templates[index % templates.length].key]
+                                    ?.toString() ??
+                                '',
+                            exercises: (templates[index % templates.length]
+                                    .value as List)
+                                .map((line) => line.toString())
+                                .toList(),
+                            onOpen: () {
+                              final template =
+                                  templates[index % templates.length];
+                              onSaveDay(
+                                  template.key,
+                                  musclesMap[template.key]?.toString() ?? '',
+                                  (template.value as List)
+                                      .map((line) => line.toString())
+                                      .toList());
+                            },
+                            actionLabel: 'Save to routines',
+                          ),
+                      ],
+                    ),
+                  ));
+                },
+              ),
             if (musclesMap.isNotEmpty) ...[
               const SizedBox(height: 14),
               Text(
@@ -1558,7 +1606,7 @@ class _ProSplitCard extends StatelessWidget {
                                 style: const TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w700,
-                                  ),
+                                ),
                               ),
                             ),
                           ],
@@ -1843,8 +1891,7 @@ class _CustomSplitsTab extends StatelessWidget {
                           onPressed: () => _openSplitBuilder(context),
                           icon: const Icon(Icons.add_rounded, size: 18),
                           label: const Text('Build 7-Day Split'),
-                          style: FilledButton.styleFrom(
-                          ),
+                          style: FilledButton.styleFrom(),
                         ),
                       ],
                     ),
@@ -1950,6 +1997,36 @@ class _CustomSplitCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 12),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.calendar_view_week_rounded),
+              label: const Text('Week calendar'),
+              onPressed: () =>
+                  Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => ProgramScheduleScreen(
+                  title: split.name,
+                  sessions: [
+                    for (final day in split.schedule)
+                      (
+                        weekday: _CustomSplitBuilderSheetState._weekdays
+                                .indexOf(day.day) +
+                            1,
+                        name: day.isRestDay ? 'Rest day' : day.day,
+                        detail: day.focusLabel,
+                        exercises: day.isRestDay
+                            ? []
+                            : [
+                                for (final exercise in day.exercises)
+                                  exercise.name,
+                              ],
+                        onOpen: day.isRestDay || day.exercises.isEmpty
+                            ? null
+                            : () => onStartDay(day),
+                        actionLabel: 'Open workout',
+                      ),
+                  ],
+                ),
+              )),
+            ),
             ...split.schedule.map((day) {
               final hasExercises = !day.isRestDay && day.exercises.isNotEmpty;
               return Container(
@@ -1982,7 +2059,7 @@ class _CustomSplitCard extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
-                                ),
+                              ),
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -2465,7 +2542,7 @@ class _CustomSplitBuilderSheetState extends State<_CustomSplitBuilderSheet> {
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w700,
-                                  ),
+                                ),
                               ),
                             ),
                           ] else ...[

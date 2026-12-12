@@ -16,6 +16,7 @@ import 'plans_splits_screen.dart';
 import 'profile_settings_screen.dart';
 import 'progress_tools_screens.dart';
 import 'body_weight_screen.dart';
+import 'coach_readiness_screen.dart';
 import 'training_insights_screen.dart';
 import 'workouts_history_details_screen.dart';
 
@@ -630,6 +631,13 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
         icon: Icons.assessment_rounded,
         color: GrindColors.blue,
         onTap: () => push(const ProgressReportScreen()),
+      ),
+      (
+        title: 'Coach Readiness',
+        subtitle: 'Training load, rest and suggestions',
+        icon: Icons.insights_rounded,
+        color: GrindColors.red,
+        onTap: () => push(const CoachReadinessScreen()),
       ),
       (
         title: 'Muscle focus',

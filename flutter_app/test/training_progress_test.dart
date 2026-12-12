@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:grindx_app/models/app_models.dart';
 import 'package:grindx_app/screens/body_weight_screen.dart';
+import 'package:grindx_app/screens/coach_readiness_screen.dart';
+import 'package:grindx_app/screens/program_schedule_screen.dart';
 import 'package:grindx_app/screens/training_insights_screen.dart';
 import 'package:grindx_app/state/app_state.dart';
 import 'package:grindx_app/theme/app_theme.dart';
@@ -46,6 +48,76 @@ void main() {
     (AppTheme.darkTheme, 390.0),
     (AppTheme.darkTheme, 800.0),
   ]) {
+    for (final suggestions in [false, true]) {
+      testWidgets('Coach suggestions=$suggestions at $width', (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = Size(width, 844);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        for (final hasWorkout in [false, true]) {
+          final state = _ProgressState(hasWorkout);
+          addTearDown(state.dispose);
+          await tester.pumpWidget(ChangeNotifierProvider<AppState>.value(
+            value: state,
+            child: MaterialApp(
+                theme: theme,
+                home: CoachReadinessScreen(suggestionsOnly: suggestions)),
+          ));
+          expect(
+              find.text(!hasWorkout
+                  ? 'No recent training logged'
+                  : suggestions
+                      ? 'Follow your usual plan'
+                      : '97'),
+              findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+      });
+    }
+
+    for (final program in [false, true]) {
+      testWidgets('Week view program=$program at $width', (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = Size(width, 844);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        var opened = false;
+        await tester.pumpWidget(MaterialApp(
+          theme: theme,
+          home: ProgramScheduleScreen(
+              title: 'Strength',
+              program: program,
+              sessions: [
+                (
+                  weekday: DateTime.now().weekday,
+                  name: 'Bench',
+                  detail: '',
+                  exercises: ['Bench press'],
+                  actionLabel: 'Open workout',
+                  onOpen: () => opened = true
+                ),
+              ]),
+        ));
+        expect(find.text('Bench press'), findsOneWidget);
+        await tester.tap(find.byTooltip('Next week'));
+        await tester.pump();
+        if (program) expect(find.text('Week 2'), findsOneWidget);
+        final open = find.text('Open workout');
+        await tester.ensureVisible(open);
+        await tester.tap(open);
+        expect(opened, isTrue);
+        final l10n = MaterialLocalizations.of(
+            tester.element(find.byType(ProgramScheduleScreen)));
+        final now = DateTime.now();
+        final next = DateTime(
+            now.year, now.month, now.day - now.weekday + 8 + (now.weekday % 7));
+        await tester.tap(find.byTooltip(l10n.formatFullDate(next)));
+        await tester.pump();
+        expect(find.text('No workout scheduled'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     for (final map in [true, false]) {
       testWidgets('Volume map=$map at $width', (tester) async {
         tester.view.devicePixelRatio = 1;

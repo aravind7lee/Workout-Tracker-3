@@ -1,0 +1,161 @@
+import 'package:flutter/material.dart';
+
+import '../theme/app_theme.dart';
+import '../widgets/grindx_widgets.dart';
+
+typedef ScheduledTraining = ({
+  int weekday,
+  String name,
+  String detail,
+  List<String> exercises,
+  VoidCallback? onOpen,
+  String actionLabel,
+});
+
+class ProgramScheduleScreen extends StatefulWidget {
+  const ProgramScheduleScreen({
+    super.key,
+    required this.title,
+    required this.sessions,
+    this.program = false,
+  });
+
+  final String title;
+  final List<ScheduledTraining> sessions;
+  final bool program;
+
+  @override
+  State<ProgramScheduleScreen> createState() => _ProgramScheduleScreenState();
+}
+
+class _ProgramScheduleScreenState extends State<ProgramScheduleScreen> {
+  int _week = 0;
+  int _day = DateTime.now().weekday;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = MaterialLocalizations.of(context);
+    final now = DateTime.now();
+    final monday =
+        DateTime(now.year, now.month, now.day - now.weekday + 1 + _week * 7);
+    DateTime date(int index) =>
+        DateTime(monday.year, monday.month, monday.day + index - 1);
+    final days = widget.sessions.where((session) => session.weekday == _day);
+    return Scaffold(
+      appBar: AppBar(
+          title: Text(widget.program ? 'Program weeks' : 'Week calendar')),
+      body: GrindPageContainer(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+          children: [
+            Text(widget.title, style: GrindText.pageTitle(context)),
+            const SizedBox(height: 8),
+            if (widget.program)
+              Text('The training schedule repeats each week.',
+                  style: GrindText.caption(context)),
+            const SizedBox(height: 8),
+            GrindSurfaceCard(
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      IconButton(
+                        tooltip: 'Previous week',
+                        onPressed: widget.program && _week == 0
+                            ? null
+                            : () => setState(() => _week--),
+                        icon: const Icon(Icons.chevron_left),
+                      ),
+                      Expanded(
+                        child: Text(
+                          widget.program
+                              ? 'Week ${_week + 1}'
+                              : l10n.formatShortDate(monday),
+                          style: GrindText.mono(context),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Next week',
+                        onPressed: () => setState(() => _week++),
+                        icon: const Icon(Icons.chevron_right),
+                      ),
+                    ],
+                  ),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    children: [
+                      for (var day = 1; day <= 7; day++)
+                        Semantics(
+                          label: l10n.formatFullDate(date(day)),
+                          selected: day == _day,
+                          child: SizedBox(
+                            width: 48,
+                            height: 52,
+                            child: IconButton(
+                              tooltip: l10n.formatFullDate(date(day)),
+                              isSelected: day == _day,
+                              style: IconButton.styleFrom(
+                                backgroundColor: day == _day
+                                    ? GrindColors.red
+                                    : GrindColors.cardElevatedOf(context),
+                                foregroundColor:
+                                    day == _day ? Colors.white : null,
+                              ),
+                              onPressed: () => setState(() => _day = day),
+                              icon: Text('${date(day).day}'),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text(l10n.formatFullDate(date(_day)),
+                style: GrindText.body(context)),
+            const SizedBox(height: 12),
+            if (days.isEmpty)
+              const GrindEmptyState(
+                icon: Icons.event_available_rounded,
+                title: 'No workout scheduled',
+                subtitle: 'Choose another day to see its training plan.',
+              ),
+            for (final session in days)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: GrindSurfaceCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(session.name, style: GrindText.pageTitle(context)),
+                      if (session.detail.isNotEmpty)
+                        Text(session.detail, style: GrindText.caption(context)),
+                      for (final exercise in session.exercises)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: Text(exercise, style: GrindText.body(context)),
+                        ),
+                      if (session.onOpen != null) ...[
+                        const SizedBox(height: 16),
+                        FilledButton(
+                          onPressed: session.onOpen,
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                            shape: const StadiumBorder(),
+                          ),
+                          child: Text(session.actionLabel),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
