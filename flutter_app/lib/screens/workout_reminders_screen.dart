@@ -7,7 +7,9 @@ import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
 
 class WorkoutRemindersScreen extends StatefulWidget {
-  const WorkoutRemindersScreen({super.key});
+  const WorkoutRemindersScreen({super.key, this.fromOnboarding = false});
+
+  final bool fromOnboarding;
 
   @override
   State<WorkoutRemindersScreen> createState() => _WorkoutRemindersScreenState();
@@ -36,7 +38,7 @@ class _WorkoutRemindersScreenState extends State<WorkoutRemindersScreen> {
       if (!mounted) return;
       setState(() {
         _saved = schedule;
-        _enabled = schedule.enabled;
+        _enabled = schedule.enabled || widget.fromOnboarding;
         _days = {...schedule.weekdays};
         _time = TimeOfDay(hour: schedule.hour, minute: schedule.minute);
         _loading = false;
@@ -67,6 +69,10 @@ class _WorkoutRemindersScreenState extends State<WorkoutRemindersScreen> {
     try {
       await context.read<AppState>().saveWorkoutReminderSchedule(next);
       if (!mounted) return;
+      if (widget.fromOnboarding) {
+        Navigator.of(context).pop(true);
+        return;
+      }
       _saved = next;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Reminder schedule saved.')),

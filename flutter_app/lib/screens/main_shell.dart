@@ -58,7 +58,9 @@ class _MainShellState extends State<MainShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => const OnboardingScreen()),
+        MaterialPageRoute<void>(
+          builder: (_) => const OnboardingScreen(offerReminders: true),
+        ),
       );
     });
   }

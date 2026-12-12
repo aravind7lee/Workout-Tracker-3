@@ -10,6 +10,7 @@ import 'package:grindx_app/screens/custom_exercise_screen.dart';
 import 'package:grindx_app/screens/data_export_screen.dart';
 import 'package:grindx_app/screens/plan_week_calendar_screen.dart';
 import 'package:grindx_app/screens/strength_trend_screen.dart';
+import 'package:grindx_app/screens/reminder_setup_screen.dart';
 import 'package:grindx_app/screens/training_settings_screens.dart';
 import 'package:grindx_app/screens/warmup_screen.dart';
 import 'package:grindx_app/screens/workout_feedback_screen.dart';
@@ -374,6 +375,41 @@ void main() {
       expect(state.createdExercise?.name, 'Incline cable press');
       expect(state.createdExercise?.muscleKey, 'chest');
       expect(state.createdExercise?.equipment, 'Cable');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('First-run reminders require a saved schedule at $width',
+        (tester) async {
+      viewport(tester);
+      final state = _TrainingState();
+      addTearDown(state.dispose);
+      await tester.pumpWidget(_app(state, theme, Builder(builder: (context) {
+        return Scaffold(
+            body: TextButton(
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => const ReminderSetupScreen(),
+          )),
+          child: const Text('Open setup'),
+        ));
+      })));
+      await tester.tap(find.text('Open setup'));
+      await tester.pumpAndSettle();
+      expect(find.text('Make time to train'), findsOneWidget);
+      await tester.tap(find.text('Not now'));
+      await tester.pumpAndSettle();
+      expect(state.savedReminder, isNull);
+
+      await tester.tap(find.text('Open setup'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Choose a schedule'));
+      await tester.pumpAndSettle();
+      expect(state.savedReminder, isNull);
+      final save = find.text('Save reminder schedule');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(state.savedReminder?.enabled, isTrue);
+      expect(find.text('Open setup'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

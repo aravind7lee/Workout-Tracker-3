@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
+import 'reminder_setup_screen.dart';
 
 class _SplitOption {
   final String id;
@@ -29,7 +30,13 @@ class _SplitOption {
 class OnboardingScreen extends StatefulWidget {
   final bool forceWizard;
 
-  const OnboardingScreen({super.key, this.forceWizard = false});
+  final bool offerReminders;
+
+  const OnboardingScreen({
+    super.key,
+    this.forceWizard = false,
+    this.offerReminders = false,
+  });
 
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
@@ -563,6 +570,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
           ),
         );
+      if (widget.offerReminders) {
+        await Navigator.of(context).push<void>(MaterialPageRoute(
+          builder: (_) => const ReminderSetupScreen(),
+        ));
+        if (!mounted) return;
+      }
       if (Navigator.of(context).canPop()) {
         Navigator.of(context).pop(true);
       }
