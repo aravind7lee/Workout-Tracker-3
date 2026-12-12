@@ -463,37 +463,33 @@ class _WorkoutsHistoryScreenState extends State<WorkoutsHistoryScreen> {
                             final w = filtered[index];
                             final hasPr =
                                 _hasPrInWorkout(w, state.personalRecords);
-                            final showDateHeader = index == 0 ||
-                                !_isSameDay(
-                                  filtered[index - 1].completedAt.toLocal(),
-                                  w.completedAt.toLocal(),
-                                );
+                            final prevDt = index == 0
+                                ? null
+                                : filtered[index - 1].completedAt.toLocal();
+                            final dt = w.completedAt.toLocal();
+                            final showDateHeader = prevDt == null ||
+                                prevDt.year != dt.year ||
+                                prevDt.month != dt.month;
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 if (showDateHeader)
                                   Padding(
                                     padding: EdgeInsets.only(
-                                        top: index == 0 ? 4 : 12, bottom: 8),
+                                        top: index == 0 ? 4 : 14, bottom: 8),
                                     child: Row(
                                       children: [
-                                        Container(
-                                          width: 8,
-                                          height: 8,
-                                          decoration: const BoxDecoration(
-                                            color: GrindColors.red,
-                                            shape: BoxShape.circle,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
                                         Text(
-                                          _dayHeading(w.completedAt.toLocal()),
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w900,
-                                            letterSpacing: 0.6,
-                                            color: muted,
-                                          ),
+                                          _monthName(w.completedAt.toLocal()),
+                                          style: GrindText.body(context)
+                                              .copyWith(
+                                                  fontWeight: FontWeight.w800),
+                                        ),
+                                        const Spacer(),
+                                        Text(
+                                          '${_monthCount(filtered, w.completedAt.toLocal())} workouts',
+                                          style: GrindText.caption(context,
+                                              color: muted),
                                         ),
                                       ],
                                     ),
@@ -529,158 +525,103 @@ class _TimelineWorkoutCard extends StatelessWidget {
   final bool isCloudUser;
   final VoidCallback onTap;
 
+  static const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
-    final border = isDark ? GrindColors.darkBorder : GrindColors.lightBorder;
+    final muted = GrindColors.mutedOf(context);
+    final imperial = context.read<AppState>().settings.units == 'imperial';
+    final unit = imperial ? 'lb' : 'kg';
+    final vol = imperial ? workout.totalVolume * 2.20462 : workout.totalVolume;
+    final volLabel = vol >= 1000
+        ? '${(vol / 1000).toStringAsFixed(1)}k $unit'
+        : '${_fmtWeight(vol)} $unit';
     final totalSets =
         workout.exercises.fold<int>(0, (s, e) => s + e.sets.length);
     final localDt = workout.completedAt.toLocal();
+    final queued = isCloudUser && !workout.synced;
 
-    final syncLabel =
-        !isCloudUser ? 'Offline' : (workout.synced ? 'Synced' : 'Queued');
-    final syncColor = !isCloudUser
-        ? muted
-        : (workout.synced ? GrindColors.emerald : GrindColors.amber);
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: hasPr
-              ? GrindColors.emerald.withValues(alpha: 0.45)
-              : (isDark ? GrindColors.darkBorderBright : border),
-        ),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(18),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 4,
-                            children: [
-                              _StatusPill(
-                                label: _capitalize(workout.category),
-                                color: GrindColors.red,
-                              ),
-                              _StatusPill(
-                                label: workout.muscle,
-                                color: GrindColors.blue,
-                              ),
-                              if (hasPr)
-                                const _StatusPill(
-                                  label: 'PR',
-                                  color: GrindColors.emerald,
-                                  icon: Icons.emoji_events_rounded,
-                                ),
-                              _StatusPill(
-                                label: syncLabel,
-                                color: syncColor,
-                                icon: workout.synced && isCloudUser
-                                    ? Icons.cloud_done_rounded
-                                    : Icons.schedule_rounded,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            workout.title,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                        ],
-                      ),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Semantics(
+        button: true,
+        label:
+            '${workout.title}, ${_weekdays[localDt.weekday - 1]} ${localDt.day}, ${workout.durationMinutes} minutes, $volLabel, $totalSets sets${hasPr ? ', personal record' : ''}${queued ? ', waiting to sync' : ''}',
+        excludeSemantics: true,
+        child: Material(
+          color: GrindColors.cardOf(context),
+          borderRadius: BorderRadius.circular(GrindRadii.card + 2),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(GrindRadii.card + 2),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Row(
+                children: [
+                  Container(
+                    width: 48,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      color: GrindColors.bgOf(context),
+                      borderRadius: BorderRadius.circular(GrindRadii.md),
                     ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Text(
-                          _fmtTime(localDt),
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: muted,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Icon(
-                          workout.isPublic
-                              ? Icons.public_rounded
-                              : Icons.lock_outline_rounded,
-                          size: 16,
-                          color: workout.isPublic ? GrindColors.emerald : muted,
-                        ),
+                        Text('${localDt.day}',
+                            style: GrindText.metric(context, size: 18)),
+                        Text(_weekdays[localDt.weekday - 1],
+                            style:
+                                GrindText.caption(context, color: muted)),
                       ],
                     ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 14,
-                  runSpacing: 6,
-                  children: [
-                    _InlineMetric(
-                      icon: Icons.fitness_center_rounded,
-                      text: '${_fmtWeight(workout.totalVolume)} kg',
-                      color: GrindColors.blue,
-                    ),
-                    _InlineMetric(
-                      icon: Icons.timer_outlined,
-                      text: '${workout.durationMinutes} min',
-                      color: GrindColors.emerald,
-                    ),
-                    _InlineMetric(
-                      icon: Icons.local_fire_department_rounded,
-                      text: '${workout.calories} kcal',
-                      color: GrindColors.amber,
-                    ),
-                    _InlineMetric(
-                      icon: Icons.repeat_rounded,
-                      text: '$totalSets sets',
-                      color: muted,
-                    ),
-                  ],
-                ),
-                if (workout.exercises.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  Divider(height: 1, color: border),
-                  const SizedBox(height: 8),
-                  Text(
-                    workout.exercises
-                            .take(3)
-                            .map((e) => e.exerciseName)
-                            .join(' • ') +
-                        (workout.exercises.length > 3
-                            ? ' +${workout.exercises.length - 3} more'
-                            : ''),
-                    style: TextStyle(
-                        fontSize: 12,
-                        color: muted,
-                        fontWeight: FontWeight.w600),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                   ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          workout.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GrindText.body(context)
+                              .copyWith(fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '${workout.durationMinutes} min | $volLabel | $totalSets sets',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GrindText.mono(context, size: 11, color: muted),
+                        ),
+                        if (queued)
+                          Text('QUEUED FOR SYNC',
+                              style: GrindText.mono(context,
+                                  size: 9.5,
+                                  color: GrindColors.redTextOf(context))),
+                      ],
+                    ),
+                  ),
+                  if (hasPr)
+                    Container(
+                      margin: const EdgeInsets.only(right: 6),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: GrindColors.red.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text('PR',
+                          style: GrindText.mono(context,
+                              size: 10.5,
+                              color: GrindColors.redTextOf(context),
+                              weight: FontWeight.w800)),
+                    )
+                  else
+                    Icon(Icons.chevron_right_rounded, color: muted),
                 ],
-              ],
+              ),
             ),
           ),
         ),
@@ -1661,34 +1602,6 @@ class _StatusPill extends StatelessWidget {
   }
 }
 
-class _InlineMetric extends StatelessWidget {
-  const _InlineMetric({
-    required this.icon,
-    required this.text,
-    required this.color,
-  });
-
-  final IconData icon;
-  final String text;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 14, color: GrindColors.mutedOf(context)),
-        const SizedBox(width: 4),
-        Text(
-          text,
-          style: GrindText.mono(context,
-              size: 11.5, color: GrindColors.mutedOf(context)),
-        ),
-      ],
-    );
-  }
-}
-
 const List<String> _months = [
   'Jan',
   'Feb',
@@ -1704,17 +1617,19 @@ const List<String> _months = [
   'Dec',
 ];
 
-bool _isSameDay(DateTime a, DateTime b) =>
-    a.year == b.year && a.month == b.month && a.day == b.day;
-
-String _dayHeading(DateTime dt) {
+String _monthName(DateTime d) {
+  const names = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'
+  ];
   final now = DateTime.now();
-  final today = DateTime(now.year, now.month, now.day);
-  final target = DateTime(dt.year, dt.month, dt.day);
-  if (target == today) return 'TODAY';
-  if (target == today.subtract(const Duration(days: 1))) return 'YESTERDAY';
-  return '${_months[dt.month - 1].toUpperCase()} ${dt.day}, ${dt.year}';
+  return d.year == now.year ? names[d.month - 1] : '${names[d.month - 1]} ${d.year}';
 }
+
+int _monthCount(List<WorkoutSessionRecord> list, DateTime d) => list.where((w) {
+      final l = w.completedAt.toLocal();
+      return l.year == d.year && l.month == d.month;
+    }).length;
 
 String _fullDate(DateTime dt) =>
     '${_months[dt.month - 1]} ${dt.day}, ${dt.year} • ${_fmtTime(dt)}';

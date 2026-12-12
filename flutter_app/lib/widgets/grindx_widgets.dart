@@ -1696,6 +1696,7 @@ class GrindTickRing extends StatelessWidget {
     this.activeColor = GrindColors.red,
     this.inactiveColor = const Color(0x40FFFFFF),
     this.ticks = 72,
+    this.discColor,
   });
 
   final double progress;
@@ -1704,6 +1705,9 @@ class GrindTickRing extends StatelessWidget {
   final Color activeColor;
   final Color inactiveColor;
   final int ticks;
+
+  /// When set, the dial sits on a solid disc (ROOK rest timer).
+  final Color? discColor;
 
   @override
   Widget build(BuildContext context) {
@@ -1716,6 +1720,7 @@ class GrindTickRing extends StatelessWidget {
           activeColor: activeColor,
           inactiveColor: inactiveColor,
           ticks: ticks,
+          discColor: discColor,
         ),
         child: Center(child: child),
       ),
@@ -1729,17 +1734,22 @@ class _TickRingPainter extends CustomPainter {
     required this.activeColor,
     required this.inactiveColor,
     required this.ticks,
+    this.discColor,
   });
 
   final double progress;
   final Color activeColor;
   final Color inactiveColor;
   final int ticks;
+  final Color? discColor;
 
   @override
   void paint(Canvas canvas, Size size) {
     final c = size.center(Offset.zero);
-    final outer = size.width / 2 - 2;
+    if (discColor != null) {
+      canvas.drawCircle(c, size.width / 2, Paint()..color = discColor!);
+    }
+    final outer = size.width / 2 - (discColor != null ? 16 : 2);
     final lit = (ticks * progress).round();
     final paint = Paint()
       ..strokeWidth = 2.4

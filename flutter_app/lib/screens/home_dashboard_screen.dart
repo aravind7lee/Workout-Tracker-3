@@ -88,6 +88,106 @@ class HomeDashboardScreen extends StatelessWidget {
     return '$month ${dt.day} • $timeStr';
   }
 
+  Future<void> _openStartSheet(BuildContext context, AppState state) async {
+    void push(Widget screen) => Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => screen));
+    final plan = state.plans.firstOrNull;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (sheet) {
+        Widget row(IconData icon, String title, String sub, VoidCallback onTap,
+            {bool accent = false}) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Material(
+              color: GrindColors.cardOf(sheet),
+              borderRadius: BorderRadius.circular(GrindRadii.card),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(GrindRadii.card),
+                onTap: () {
+                  Navigator.pop(sheet);
+                  onTap();
+                },
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: accent
+                              ? GrindColors.red.withValues(alpha: 0.12)
+                              : GrindColors.bgOf(sheet),
+                          borderRadius: BorderRadius.circular(GrindRadii.sm),
+                        ),
+                        child: Icon(icon,
+                            size: 19,
+                            color: accent
+                                ? GrindColors.redTextOf(sheet)
+                                : GrindColors.textOf(sheet)),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GrindText.body(sheet)
+                                    .copyWith(fontWeight: FontWeight.w800)),
+                            Text(sub,
+                                style: GrindText.caption(sheet,
+                                    color: GrindColors.mutedOf(sheet))),
+                          ],
+                        ),
+                      ),
+                      Icon(Icons.chevron_right_rounded,
+                          color: GrindColors.mutedOf(sheet)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Start a workout', style: GrindText.pageTitle(sheet)),
+              const SizedBox(height: 14),
+              if (plan != null)
+                row(Icons.fitness_center_rounded, plan.name,
+                    '${plan.exercises.length} exercises  |  your routine',
+                    () => push(WorkoutSessionScreen(initialPlan: plan)),
+                    accent: true),
+              row(Icons.add_rounded, 'Empty workout', 'Add exercises as you go',
+                  () => onNavigateTab(2)),
+              row(Icons.format_list_bulleted_rounded, 'From a routine',
+                  'Pick one of your saved routines', onOpenPlans),
+              const SizedBox(height: 6),
+              FilledButton(
+                onPressed: () => Navigator.pop(sheet),
+                style: FilledButton.styleFrom(
+                  backgroundColor: GrindColors.cardOf(sheet),
+                  foregroundColor: GrindColors.textOf(sheet),
+                ),
+                child: const Text('Cancel'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   Future<void> _handleManualSync(BuildContext context, AppState state) async {
     if (!state.isCloudUser) {
       ScaffoldMessenger.of(context)
@@ -463,7 +563,7 @@ class HomeDashboardScreen extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         FilledButton.icon(
-          onPressed: () => onNavigateTab(2),
+          onPressed: () => _openStartSheet(context, state),
           icon: const Icon(Icons.play_arrow_rounded),
           label: const Text('Start workout'),
         ),
@@ -546,23 +646,87 @@ class HomeDashboardScreen extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
-          LinearProgressIndicator(
-            value: (activeDays.length / target.clamp(1, 7)).clamp(0.0, 1.0),
-            borderRadius: BorderRadius.circular(4),
-            semanticsLabel: 'Weekly training goal',
-            minHeight: 5,
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 12,
-            runSpacing: 4,
-            children: [
-              Text('${activeDays.length} of $target training days',
-                  style: GrindText.mono(context)),
-              Text('${_formatVolume(volume, isImperial: isImperial)} lifted',
-                  style: GrindText.mono(context)),
-            ],
-          ),
+          Builder(builder: (context) {
+            // Heaviest working set this week, else from the last session.
+            final source = workouts.isNotEmpty
+                ? workouts
+                : state.workouts.take(1).toList();
+            ExerciseSetLog? top;
+            String? topName;
+            for (final w in source) {
+              for (final e in w.exercises) {
+                for (final set in e.sets) {
+                  if (set.setType == 'warmup') continue;
+                  if (top == null || set.weight > top.weight) {
+                    top = set;
+                    topName = e.exerciseName;
+                  }
+                }
+              }
+            }
+            if (top == null || top.weight <= 0) {
+              return Text(
+                '${activeDays.length} of $target training days  |  ${_formatVolume(volume, isImperial: isImperial)} lifted',
+                style: GrindText.mono(context),
+              );
+            }
+            final shown = isImperial ? top.weight * 2.20462 : top.weight;
+            final unit = isImperial ? 'lb' : 'kg';
+            final plates =
+                GrindBarbell.platesPerSide(shown, isImperial: isImperial);
+            String plate(double v) => v == v.roundToDouble()
+                ? v.round().toString()
+                : v.toString().replaceAll(RegExp(r'0+$'), '');
+            return Container(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+              decoration: BoxDecoration(
+                color: GrindColors.bgOf(context),
+                borderRadius: BorderRadius.circular(GrindRadii.md),
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(shown.roundToDouble() == shown
+                              ? '${shown.round()}'
+                              : shown.toStringAsFixed(1),
+                          style: GrindText.metric(context, size: 20)),
+                      const SizedBox(width: 4),
+                      Text(unit,
+                          style: GrindText.mono(context,
+                              size: 10, color: GrindColors.mutedOf(context))),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'TOP SET · ${(topName ?? '').toUpperCase()}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.right,
+                          style: GrindText.mono(context,
+                              size: 9.5, color: GrindColors.redTextOf(context)),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  GrindBarbell(
+                      weight: shown, isImperial: isImperial, height: 36),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      plates.isEmpty
+                          ? 'EMPTY BAR'
+                          : '${plates.map(plate).join(' + ')} PER SIDE',
+                      style: GrindText.mono(context,
+                          size: 9.5, color: GrindColors.mutedOf(context)),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
         ],
       ),
     );

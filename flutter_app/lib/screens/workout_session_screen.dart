@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +12,7 @@ import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
 import 'cardio_steps_screen.dart';
 import 'form_check_screen.dart';
+import 'pr_celebration_screen.dart';
 
 class WorkoutSessionScreen extends StatefulWidget {
   const WorkoutSessionScreen({
@@ -331,7 +333,8 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
   }
 
   /// First exercise that still has an unfinished set, with that set's number.
-  ({String name, int setNo, double weight, int reps})? get _nextUpSet {
+  ({String name, int setNo, int ofSets, double weight, int reps})?
+      get _nextUpSet {
     for (final ex in _activeExercises) {
       for (var i = 0; i < ex.sets.length; i++) {
         final s = ex.sets[i];
@@ -339,6 +342,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
           return (
             name: ex.exerciseName,
             setNo: i + 1,
+            ofSets: ex.sets.length,
             weight: s.weight,
             reps: s.reps
           );
@@ -351,25 +355,49 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
   Widget _buildRestFocus(BuildContext sheet) {
     final remaining = _restRemainingSeconds;
     final total = _restPresetSeconds <= 0 ? 1 : _restPresetSeconds;
-    final elapsedShare = 1 - (remaining / total).clamp(0.0, 1.0);
+    final remainingShare = (remaining / total).clamp(0.0, 1.0);
     final next = _nextUpSet;
     final isImperial = context.read<AppState>().settings.units == 'imperial';
     final unit = isImperial ? 'lb' : 'kg';
     const dim = Color(0xB3FFFFFF);
+    final reduceMotion = MediaQuery.disableAnimationsOf(sheet);
+    final mins = remaining ~/ 60;
+    final secs = (remaining % 60).toString().padLeft(2, '0');
+    final subtitle = next == null
+        ? 'All sets logged'
+        : next.setNo > 1
+            ? 'After set ${next.setNo - 1} of ${next.ofSets}'
+            : '$_completedSetCount of $_totalSetCount sets done';
 
-    Widget pill(String label, VoidCallback? onTap, {bool primary = false}) {
-      return Expanded(
-        child: FilledButton(
-          onPressed: onTap,
-          style: FilledButton.styleFrom(
-            backgroundColor:
-                primary ? Colors.white : Colors.white.withValues(alpha: 0.12),
-            foregroundColor: primary ? Colors.black : Colors.white,
-            disabledBackgroundColor: Colors.white.withValues(alpha: 0.06),
-            minimumSize: const Size.fromHeight(48),
-            padding: const EdgeInsets.symmetric(horizontal: 8),
+    Widget roundButton({
+      required String tooltip,
+      required VoidCallback? onTap,
+      required Widget child,
+      bool light = false,
+      double size = 60,
+    }) {
+      return Tooltip(
+        message: tooltip,
+        child: Material(
+          color: light ? Colors.white : Colors.black,
+          shape: CircleBorder(
+              side: light
+                  ? BorderSide.none
+                  : BorderSide(color: Colors.white.withValues(alpha: 0.14))),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap == null
+                ? null
+                : () {
+                    HapticFeedback.selectionClick();
+                    onTap();
+                  },
+            child: SizedBox(
+              width: size,
+              height: size,
+              child: Center(child: child),
+            ),
           ),
-          child: Text(label),
         ),
       );
     }
@@ -379,16 +407,21 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
       child: DecoratedBox(
         decoration: const BoxDecoration(
           gradient: RadialGradient(
-            center: Alignment(0, 1.15),
-            radius: 1.1,
-            colors: [Color(0xFFB3261C), Color(0x55E23B2E), Colors.black],
-            stops: [0, 0.45, 1],
+            center: Alignment(0, 1.05),
+            radius: 1.25,
+            colors: [
+              Color(0xFFE5482F),
+              Color(0xFFB3261C),
+              Color(0xFF3A0B06),
+              Colors.black
+            ],
+            stops: [0, 0.28, 0.62, 0.9],
           ),
         ),
         child: SafeArea(
           child: LayoutBuilder(
             builder: (context, box) {
-              final ring = math.min(260.0, box.maxWidth - 80);
+              final ring = math.min(300.0, box.maxWidth - 64);
               return SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
                 child: ConstrainedBox(
@@ -398,11 +431,12 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
                     children: [
                       Row(
                         children: [
-                          IconButton(
+                          roundButton(
                             tooltip: 'Close rest timer',
-                            onPressed: () => Navigator.pop(sheet),
-                            icon: const Icon(Icons.close_rounded,
-                                color: Colors.white),
+                            size: 44,
+                            onTap: () => Navigator.pop(sheet),
+                            child: const Icon(Icons.close_rounded,
+                                color: Colors.white, size: 20),
                           ),
                           Expanded(
                             child: Column(
@@ -411,47 +445,57 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
                                     style: GrindText.body(context,
                                             color: Colors.white)
                                         .copyWith(fontWeight: FontWeight.w800)),
-                                Text(
-                                  '$_completedSetCount / $_totalSetCount SETS',
-                                  style: GrindText.mono(context,
-                                      size: 10.5, color: dim),
-                                ),
+                                const SizedBox(height: 2),
+                                Text(subtitle,
+                                    style: GrindText.mono(context,
+                                        size: 11, color: dim)),
                               ],
                             ),
                           ),
-                          const SizedBox(width: 48),
+                          const SizedBox(width: 44),
                         ],
                       ),
-                      const SizedBox(height: 28),
+                      const SizedBox(height: 30),
                       Center(
                         child: Semantics(
                           label: 'Rest remaining',
                           value: _formatClock(remaining),
-                          child: GrindTickRing(
-                            size: ring,
-                            progress: elapsedShare,
+                          liveRegion: true,
+                          child: TweenAnimationBuilder<double>(
+                            tween: Tween(end: remainingShare),
+                            duration: reduceMotion
+                                ? Duration.zero
+                                : const Duration(milliseconds: 400),
+                            builder: (context, v, child) => GrindTickRing(
+                              size: ring,
+                              progress: v,
+                              ticks: 60,
+                              discColor: Colors.black,
+                              activeColor: Colors.white,
+                              inactiveColor: const Color(0x33FFFFFF),
+                              child: child!,
+                            ),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                FittedBox(
+                                ExcludeSemantics(
                                   child: Text(
-                                    _formatClock(remaining),
+                                    '$mins:$secs',
                                     style: GrindText.metric(context,
-                                            size: 64, color: Colors.white)
-                                        .copyWith(
-                                            fontFeatures: const [
-                                          FontFeature.tabularFigures()
-                                        ]),
+                                            size: 56, color: Colors.white)
+                                        .copyWith(fontFeatures: const [
+                                      FontFeature.tabularFigures()
+                                    ]),
                                   ),
                                 ),
-                                const SizedBox(height: 4),
                                 Text(
-                                  _restRunning ? '● RESTING' : 'PAUSED',
-                                  style: GrindText.mono(context,
-                                      size: 10.5,
-                                      color: _restRunning
-                                          ? GrindColors.redBright
-                                          : dim),
+                                  remaining <= 0
+                                      ? 'go lift'
+                                      : _restRunning
+                                          ? 'remaining'
+                                          : 'paused',
+                                  style: GrindText.caption(context,
+                                      color: dim),
                                 ),
                               ],
                             ),
@@ -459,83 +503,115 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
                         ),
                       ),
                       const SizedBox(height: 28),
-                      Text(
-                        remaining <= 0 ? 'Ready to lift' : 'Recover',
-                        textAlign: TextAlign.center,
-                        style: GrindText.pageTitle(context, color: Colors.white),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        next == null
-                            ? 'All sets done. Finish when you are ready.'
-                            : 'Breathe slow. Next set is queued below.',
-                        textAlign: TextAlign.center,
-                        style: GrindText.caption(context, color: dim),
-                      ),
-                      const SizedBox(height: 22),
-                      if (next != null)
-                        Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.08),
-                            borderRadius:
-                                BorderRadius.circular(GrindRadii.card),
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 36,
-                                height: 36,
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.1),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: const Icon(Icons.trending_up_rounded,
-                                    color: Colors.white, size: 18),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Up next · ${next.name}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: GrindText.body(context,
-                                              color: Colors.white)
-                                          .copyWith(
-                                              fontWeight: FontWeight.w700),
-                                    ),
-                                    Text(
-                                      'SET ${next.setNo}  |  ${_formatWeight(isImperial ? next.weight * 2.20462 : next.weight)} $unit × ${next.reps}',
-                                      style: GrindText.mono(context,
-                                          size: 10.5, color: dim),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      const SizedBox(height: 18),
                       Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          pill('−15 sec', () => _adjustRest(-15)),
-                          const SizedBox(width: 8),
-                          pill(_restRunning ? 'Pause' : 'Start rest',
-                              _elapsedRunning ? _toggleRestTimer : null),
-                          const SizedBox(width: 8),
-                          pill('+15 sec', () => _adjustRest(15)),
+                          roundButton(
+                            tooltip: 'Remove 15 seconds',
+                            onTap: () => _adjustRest(-15),
+                            child: Text('-15',
+                                style: GrindText.body(context,
+                                        color: Colors.white)
+                                    .copyWith(fontWeight: FontWeight.w800)),
+                          ),
+                          const SizedBox(width: 18),
+                          roundButton(
+                            tooltip: _restRunning ? 'Pause rest' : 'Start rest',
+                            light: true,
+                            size: 68,
+                            onTap: _elapsedRunning ? _toggleRestTimer : null,
+                            child: Icon(
+                              _restRunning
+                                  ? Icons.pause_rounded
+                                  : Icons.play_arrow_rounded,
+                              color: GrindColors.red,
+                              size: 32,
+                            ),
+                          ),
+                          const SizedBox(width: 18),
+                          roundButton(
+                            tooltip: 'Add 15 seconds',
+                            onTap: () => _adjustRest(15),
+                            child: Text('+15',
+                                style: GrindText.body(context,
+                                        color: Colors.white)
+                                    .copyWith(fontWeight: FontWeight.w800)),
+                          ),
                         ],
                       ),
-                      const SizedBox(height: 10),
-                      Row(children: [
-                        pill('Skip rest', () {
+                      const SizedBox(height: 40),
+                      if (next != null)
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(GrindRadii.panel),
+                          child: BackdropFilter(
+                            filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                            child: Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.14),
+                                borderRadius:
+                                    BorderRadius.circular(GrindRadii.panel),
+                                border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.22)),
+                              ),
+                              child: Row(
+                                children: [
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: Image.asset(
+                                      'assets/images/strength-equipment.jpg',
+                                      width: 48,
+                                      height: 48,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) =>
+                                          const SizedBox(width: 48, height: 48),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text('UP NEXT',
+                                            style: GrindText.mono(context,
+                                                size: 10, color: dim)),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          'Set ${next.setNo}  |  ${next.name}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: GrindText.body(context,
+                                                  color: Colors.white)
+                                              .copyWith(
+                                                  fontWeight: FontWeight.w800),
+                                        ),
+                                        Text(
+                                          '${_formatWeight(isImperial ? next.weight * 2.20462 : next.weight)} $unit x ${next.reps} reps',
+                                          style: GrindText.caption(context,
+                                              color: dim),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 16),
+                      FilledButton(
+                        onPressed: () {
                           _adjustRest(-remaining);
                           Navigator.pop(sheet);
-                        }, primary: true),
-                      ]),
+                        },
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: GrindColors.redDark,
+                          minimumSize: const Size.fromHeight(54),
+                        ),
+                        child: const Text('Skip rest'),
+                      ),
                     ],
                   ),
                 ),
@@ -1124,17 +1200,68 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
                 Text('Finish workout?', style: GrindText.pageTitle(sheet)),
                 const SizedBox(height: 6),
                 Text(
-                  '$_completedSetCount of $_totalSetCount sets complete. Save the completed sets now or keep training.',
-                  style: GrindText.body(sheet),
+                  () {
+                    final left = _totalSetCount - _completedSetCount;
+                    return '$left set${left == 1 ? ' is' : 's are'} still unchecked. You can finish now and ${left == 1 ? 'it' : 'they'} will be skipped.';
+                  }(),
+                  style: GrindText.body(sheet,
+                      color: GrindColors.mutedOf(sheet)),
                 ),
+                const SizedBox(height: 16),
+                Builder(builder: (sheet) {
+                  final imperial =
+                      context.read<AppState>().settings.units == 'imperial';
+                  final vol = imperial
+                      ? _completedVolume * 2.20462
+                      : _completedVolume;
+                  Widget tile(String label, String value) => Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                          decoration: BoxDecoration(
+                            color: GrindColors.cardOf(sheet),
+                            borderRadius:
+                                BorderRadius.circular(GrindRadii.card),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(label,
+                                  style: GrindText.caption(sheet,
+                                      color: GrindColors.mutedOf(sheet))),
+                              const SizedBox(height: 2),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text(value,
+                                    style:
+                                        GrindText.metric(sheet, size: 18)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                  return Row(children: [
+                    tile('Time', _formatClock(_elapsedSeconds)),
+                    const SizedBox(width: 8),
+                    tile('Volume',
+                        '${_formatWeight(vol.roundToDouble())} ${imperial ? 'lb' : 'kg'}'),
+                    const SizedBox(width: 8),
+                    tile('Sets', '$_completedSetCount of $_totalSetCount'),
+                  ]);
+                }),
                 const SizedBox(height: 18),
                 FilledButton(
                   onPressed: () => Navigator.pop(sheet, true),
                   child: const Text('Finish workout'),
                 ),
-                TextButton(
+                const SizedBox(height: 8),
+                FilledButton(
                   onPressed: () => Navigator.pop(sheet, false),
-                  child: const Text('Keep training'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: GrindColors.cardOf(sheet),
+                    foregroundColor: GrindColors.textOf(sheet),
+                  ),
+                  child: const Text('Keep going'),
                 ),
               ],
             ),
@@ -1243,6 +1370,30 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
       }
 
       HapticFeedback.heavyImpact();
+      if (unlockedPrs.isNotEmpty) {
+        // Celebrate the heaviest new record before the session summary.
+        final top = unlockedPrs.reduce((a, b) => b.maxWeight > a.maxWeight ? b : a);
+        await showGeneralDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          barrierColor: Colors.black,
+          transitionDuration: const Duration(milliseconds: 320),
+          transitionBuilder: (context, anim, _, child) => FadeTransition(
+            opacity: CurvedAnimation(parent: anim, curve: Curves.easeOut),
+            child: ScaleTransition(
+              scale: Tween(begin: 0.96, end: 1.0).animate(
+                  CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
+              child: child,
+            ),
+          ),
+          pageBuilder: (_, __, ___) => PrCelebrationScreen(
+            record: top,
+            previousWeight: previousPrs[top.exerciseName]?.maxWeight,
+            extraRecords: unlockedPrs.length - 1,
+          ),
+        );
+        if (!mounted) return;
+      }
       await showGeneralDialog<void>(
         context: context,
         barrierDismissible: false,
@@ -1303,8 +1454,8 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
 
   Widget _buildElapsedPill() {
     final pillColor = _elapsedRunning
-        ? GrindColors.emeraldTextOf(context)
-        : GrindColors.amberTextOf(context);
+        ? GrindColors.onActionOf(context)
+        : GrindColors.textOf(context);
     return Semantics(
       button: true,
       label: _elapsedRunning
@@ -1325,7 +1476,9 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
-                    color: pillColor.withValues(alpha: 0.16),
+                    color: _elapsedRunning
+                        ? GrindColors.actionOf(context)
+                        : GrindColors.cardOf(context),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Row(
@@ -1728,19 +1881,14 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
                   }),
                 if (_activeExercises.isNotEmpty) ...[
                   const SizedBox(height: 8),
-                  OutlinedButton.icon(
+                  FilledButton.icon(
                     onPressed: () => _showExercisePicker(state),
                     icon: const Icon(Icons.add_rounded),
-                    label: const Text('Add Another Exercise'),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(48),
-                      side: BorderSide(
-                        color: GrindColors.red.withValues(alpha: 0.5),
-                      ),
-                      foregroundColor: GrindColors.redTextOf(context),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
+                    label: const Text('Add exercise'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(50),
+                      backgroundColor: GrindColors.cardOf(context),
+                      foregroundColor: GrindColors.textOf(context),
                     ),
                   ),
                 ],
@@ -1784,6 +1932,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
       entry: ex,
       personalRecord: pr,
       previousHint: prevHint,
+      previousSets: _previousSetsFor(state, ex.exerciseName),
       isImperial: isImperial,
       onCycleSuperset: () => _cycleSupersetGroup(exIndex),
       onSwapExercise: () => _showSwapExercisePicker(state, exIndex),
@@ -1862,9 +2011,12 @@ class _RestTimerBanner extends StatelessWidget {
     final progress = presetSeconds > 0
         ? (remainingSeconds / presetSeconds).clamp(0.0, 1.0)
         : 0.0;
-    final timerColor = remainingSeconds == 0
-        ? GrindColors.emeraldTextOf(context)
-        : GrindColors.redTextOf(context);
+    final timerColor = isRunning
+        ? GrindColors.redTextOf(context)
+        : GrindColors.textOf(context);
+    final pill = GrindColors.cardOf(context);
+    final action = GrindColors.actionOf(context);
+    final onAction = GrindColors.onActionOf(context);
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
@@ -1890,17 +2042,14 @@ class _RestTimerBanner extends StatelessWidget {
                         const SizedBox(width: 6),
                         Text(
                           'REST',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.7,
-                            color: muted,
-                          ),
+                          style: GrindText.mono(context,
+                              size: 10.5, color: muted),
                         ),
                       ],
                     ),
                     TextButton(
                       onPressed: onOpenFocus,
+                      onLongPress: onOpenFocus,
                       style: TextButton.styleFrom(
                         padding: const EdgeInsets.symmetric(horizontal: 6),
                         foregroundColor: timerColor,
@@ -1933,26 +2082,17 @@ class _RestTimerBanner extends StatelessWidget {
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 8, vertical: 4),
                                   decoration: BoxDecoration(
-                                    color: autoRestEnabled
-                                        ? GrindColors.emerald
-                                            .withValues(alpha: 0.16)
-                                        : Colors.transparent,
+                                    color: autoRestEnabled ? action : pill,
                                     borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(
-                                      color: autoRestEnabled
-                                          ? GrindColors.emeraldTextOf(context)
-                                          : border,
-                                    ),
                                   ),
                                   child: Text(
                                     autoRestEnabled ? 'AUTO' : 'MANUAL',
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w900,
-                                      color: autoRestEnabled
-                                          ? GrindColors.emeraldTextOf(context)
-                                          : muted,
-                                    ),
+                                    style: GrindText.mono(context,
+                                        size: 10,
+                                        weight: FontWeight.w800,
+                                        color: autoRestEnabled
+                                            ? onAction
+                                            : muted),
                                   ),
                                 ),
                               ),
@@ -1973,8 +2113,8 @@ class _RestTimerBanner extends StatelessWidget {
                   size: 20,
                 ),
                 style: IconButton.styleFrom(
-                  backgroundColor: timerColor.withValues(alpha: 0.18),
-                  foregroundColor: timerColor,
+                  backgroundColor: isRunning ? GrindColors.red : action,
+                  foregroundColor: isRunning ? Colors.white : onAction,
                   minimumSize: const Size(48, 48),
                   padding: EdgeInsets.zero,
                 ),
@@ -1999,7 +2139,6 @@ class _RestTimerBanner extends StatelessWidget {
               child: Row(
                 children: presets.map((sec) {
                   final active = presetSeconds == sec;
-                  final activeRed = GrindColors.redTextOf(context);
                   return Padding(
                     padding: const EdgeInsets.only(right: 6),
                     child: Semantics(
@@ -2024,21 +2163,17 @@ class _RestTimerBanner extends StatelessWidget {
                                     vertical: 5,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: active
-                                        ? GrindColors.red
-                                            .withValues(alpha: 0.16)
-                                        : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                      color: active ? activeRed : border,
-                                    ),
+                                    color: active ? action : pill,
+                                    borderRadius: BorderRadius.circular(999),
                                   ),
                                   child: Text(
-                                    '${sec}s',
+                                    sec >= 60 && sec % 60 == 0
+                                        ? '${sec ~/ 60} min'
+                                        : '${sec}s',
                                     style: TextStyle(
-                                      fontSize: 11.5,
+                                      fontSize: 12,
                                       fontWeight: FontWeight.w800,
-                                      color: active ? activeRed : muted,
+                                      color: active ? onAction : muted,
                                     ),
                                   ),
                                 ),
@@ -2060,7 +2195,7 @@ class _RestTimerBanner extends StatelessWidget {
               value: progress,
               minHeight: 4,
               backgroundColor: border,
-              valueColor: AlwaysStoppedAnimation<Color>(timerColor),
+              valueColor: const AlwaysStoppedAnimation<Color>(GrindColors.red),
             ),
           ),
         ],
@@ -2307,6 +2442,7 @@ class _ActiveExerciseCard extends StatelessWidget {
     required this.entry,
     required this.personalRecord,
     required this.previousHint,
+    this.previousSets = const [],
     required this.isImperial,
     required this.onCycleSuperset,
     required this.onSwapExercise,
@@ -2321,6 +2457,7 @@ class _ActiveExerciseCard extends StatelessWidget {
   final _ActiveExerciseEntry entry;
   final PersonalRecord? personalRecord;
   final String? previousHint;
+  final List<ExerciseSetLog> previousSets;
   final bool isImperial;
   final VoidCallback onCycleSuperset;
   final VoidCallback onSwapExercise;
@@ -2350,15 +2487,13 @@ class _ActiveExerciseCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
-        borderRadius: BorderRadius.circular(GrindRadii.card),
-        border: Border.all(
-          color: ssGroup != null
-              ? ssColor.withValues(alpha: 0.55)
-              : (isDark ? GrindColors.darkBorderBright : border),
-        ),
+        borderRadius: BorderRadius.circular(GrindRadii.panel),
+        border: ssGroup != null
+            ? Border.all(color: ssColor.withValues(alpha: 0.7), width: 1.4)
+            : null,
       ),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.fromLTRB(12, 14, 12, 10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -2571,30 +2706,62 @@ class _ActiveExerciseCard extends StatelessWidget {
               }),
             ],
             const SizedBox(height: 10),
-            Divider(height: 1, color: border),
-            const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 6, 4),
+              child: Row(
+                children: [
+                  SizedBox(
+                      width: 44,
+                      child: Text('SET',
+                          textAlign: TextAlign.center,
+                          style:
+                              GrindText.mono(context, size: 9.5, color: muted))),
+                  SizedBox(
+                      width: 62,
+                      child: Text('PREVIOUS',
+                          style:
+                              GrindText.mono(context, size: 9.5, color: muted))),
+                  Expanded(
+                      child: Text(unit.toUpperCase(),
+                          textAlign: TextAlign.center,
+                          style:
+                              GrindText.mono(context, size: 9.5, color: muted))),
+                  const SizedBox(width: 6),
+                  Expanded(
+                      child: Text('REPS',
+                          textAlign: TextAlign.center,
+                          style:
+                              GrindText.mono(context, size: 9.5, color: muted))),
+                  const SizedBox(width: 54),
+                ],
+              ),
+            ),
             ...List.generate(entry.sets.length, (setIndex) {
               final setEntry = entry.sets[setIndex];
+              final activeIndex = entry.sets.indexWhere((s) => !s.completed);
               return _SetEditorRow(
                 key: ValueKey(setEntry.uid),
                 setNumber: setIndex + 1,
                 entry: setEntry,
                 isImperial: isImperial,
+                isActive: setIndex == activeIndex,
+                previous: setIndex < previousSets.length
+                    ? previousSets[setIndex]
+                    : null,
                 onRemove: () => onRemoveSet(setIndex),
                 onSetCompletedChanged: onSetCompletedChanged,
                 onChanged: onChanged,
               );
             }),
             const SizedBox(height: 4),
-            TextButton.icon(
+            FilledButton.tonalIcon(
               onPressed: onAddSet,
-              icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
-              label: const Text('Add Set'),
-              style: TextButton.styleFrom(
-                minimumSize: const Size(110, 48),
-                foregroundColor: GrindColors.redTextOf(context),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('Add set'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(44),
+                backgroundColor: GrindColors.cardElevatedOf(context),
+                foregroundColor: GrindColors.textOf(context),
               ),
             ),
           ],
@@ -2610,6 +2777,8 @@ class _SetEditorRow extends StatelessWidget {
     required this.setNumber,
     required this.entry,
     required this.isImperial,
+    required this.isActive,
+    required this.previous,
     required this.onRemove,
     required this.onSetCompletedChanged,
     required this.onChanged,
@@ -2618,6 +2787,12 @@ class _SetEditorRow extends StatelessWidget {
   final int setNumber;
   final _EditableSetEntry entry;
   final bool isImperial;
+
+  /// The next set to log; drawn raised like ROOK's current row.
+  final bool isActive;
+
+  /// Same set from the last session that included this exercise.
+  final ExerciseSetLog? previous;
   final VoidCallback onRemove;
   final ValueChanged<bool> onSetCompletedChanged;
   final VoidCallback onChanged;
@@ -2641,269 +2816,311 @@ class _SetEditorRow extends StatelessWidget {
   ];
 
   void _cycleSetType() {
+    HapticFeedback.selectionClick();
     final idx = _setTypeOrder.indexOf(entry.setType);
     entry.setType = _setTypeOrder[(idx + 1) % _setTypeOrder.length];
     onChanged();
   }
 
-  void _cycleRpe() {
-    final idx = _rpeChoices.indexOf(entry.rpe);
-    entry.rpe = _rpeChoices[(idx + 1) % _rpeChoices.length];
+  String get _badge => switch (entry.setType) {
+        'warmup' => 'W$setNumber',
+        'dropset' => 'D$setNumber',
+        'failure' => 'F$setNumber',
+        _ => '$setNumber',
+      };
+
+  String get _unit => isImperial ? 'lb' : 'kg';
+
+  double get _displayWeight =>
+      isImperial ? entry.weight * 2.20462 : entry.weight;
+
+  String _rpeText(double v) => v == v.roundToDouble() ? '${v.round()}' : '$v';
+
+  Future<void> _editWeight(BuildContext context) async {
+    final result = await showModalBottomSheet<double>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => _SetValueSheet(
+        title: 'Set $setNumber weight',
+        unit: _unit,
+        initial: _displayWeight,
+        allowDecimal: true,
+        step: isImperial ? 5 : 2.5,
+        max: 2200,
+        showBarbell: true,
+        isImperial: isImperial,
+      ),
+    );
+    if (result == null) return;
+    entry.weight =
+        isImperial ? (result / 2.20462).clamp(0.0, 999.0) : result.clamp(0.0, 999.0);
+    entry.weightController.text = _formatWeight(result);
     onChanged();
   }
 
-  ({String tag, Color color}) _setTypeBadge(BuildContext context, Color muted) {
-    return switch (entry.setType) {
-      'warmup' => (tag: 'W$setNumber', color: GrindColors.amberTextOf(context)),
-      'dropset' => (tag: 'D$setNumber', color: GrindColors.cyanTextOf(context)),
-      'failure' => (tag: 'F$setNumber', color: GrindColors.purple),
-      _ => (
-          tag: 'SET $setNumber',
-          color: entry.completed ? GrindColors.emeraldTextOf(context) : muted,
-        ),
-    };
-  }
-
-  void _nudgeWeight(double deltaDisplay) {
-    if (isImperial) {
-      final currentDisplay =
-          double.tryParse(entry.weightController.text.trim()) ??
-              (entry.weight * 2.20462);
-      final nextDisplay = (currentDisplay + deltaDisplay).clamp(0.0, 2200.0);
-      entry.weight = (nextDisplay / 2.20462).clamp(0.0, 999.0);
-      entry.weightController.text = _formatWeight(nextDisplay);
-    } else {
-      final next = (entry.weight + deltaDisplay).clamp(0.0, 999.0);
-      entry.weight = next;
-      entry.weightController.text = _formatWeight(next);
-    }
+  Future<void> _editReps(BuildContext context) async {
+    final result = await showModalBottomSheet<double>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => _SetValueSheet(
+        title: 'Set $setNumber reps',
+        unit: 'reps',
+        initial: entry.reps.toDouble(),
+        allowDecimal: false,
+        step: 1,
+        max: 300,
+      ),
+    );
+    if (result == null) return;
+    entry.reps = result.round().clamp(0, 300);
+    entry.repsController.text = entry.reps.toString();
     onChanged();
   }
 
-  void _nudgeReps(int delta) {
-    final next = (entry.reps + delta).clamp(0, 300);
-    entry.reps = next;
-    entry.repsController.text = next.toString();
-    onChanged();
+  Future<void> _openOptions(BuildContext context) async {
+    HapticFeedback.selectionClick();
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (sheet) => StatefulBuilder(
+        builder: (sheet, setSheet) {
+          Widget option(IconData icon, String title, String sub, String type) {
+            final selected = entry.setType == type;
+            return _SheetOption(
+              icon: icon,
+              title: title,
+              subtitle: sub,
+              selected: selected,
+              onTap: () {
+                entry.setType = type;
+                onChanged();
+                Navigator.pop(sheet);
+              },
+            );
+          }
+
+          return SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Set $setNumber', style: GrindText.pageTitle(sheet)),
+                Text(
+                  '${_formatWeight(_displayWeight)} $_unit × ${entry.reps} reps',
+                  style: GrindText.mono(sheet,
+                      size: 11.5, color: GrindColors.mutedOf(sheet)),
+                ),
+                const SizedBox(height: 14),
+                option(Icons.check_rounded, 'Working set',
+                    'Counts toward volume', 'normal'),
+                option(Icons.show_chart_rounded, 'Warm-up set',
+                    'Lighter weight, not a working set', 'warmup'),
+                option(Icons.trending_down_rounded, 'Drop set',
+                    'Reduce the weight and keep going', 'dropset'),
+                option(Icons.local_fire_department_outlined, 'Failure set',
+                    'Mark this set as taken to failure', 'failure'),
+                const SizedBox(height: 10),
+                Text('EFFORT (RPE)',
+                    style: GrindText.mono(sheet,
+                        size: 10, color: GrindColors.mutedOf(sheet))),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final r in _rpeChoices)
+                      ChoiceChip(
+                        label: Text(r == null ? 'None' : 'RPE ${_rpeText(r)}'),
+                        selected: entry.rpe == r,
+                        showCheckmark: false,
+                        onSelected: (_) {
+                          entry.rpe = r;
+                          onChanged();
+                          setSheet(() {});
+                        },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                _SheetOption(
+                  icon: Icons.close_rounded,
+                  title: 'Delete set',
+                  subtitle: 'Remove it from this workout',
+                  destructive: true,
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    onRemove();
+                  },
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final border = isDark ? GrindColors.darkBorder : GrindColors.lightBorder;
-    final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
-    final bg = entry.completed
-        ? (isDark
-            ? const Color(0xFF061B14)
-            : GrindColors.emerald.withValues(alpha: 0.10))
-        : (isDark ? GrindColors.darkSurface : GrindColors.lightBg);
+    final muted = GrindColors.mutedOf(context);
+    final text = GrindColors.textOf(context);
+    final done = entry.completed;
+    final raised = isActive && !done;
+    final cellFill = raised
+        ? GrindColors.bgOf(context)
+        : GrindColors.cardElevatedOf(context).withValues(alpha: done ? 0 : 1);
+    final prev = previous;
+    final prevText = prev == null
+        ? '—'
+        : '${_formatWeight(isImperial ? prev.weight * 2.20462 : prev.weight)}×${prev.reps}';
+    final typeTag = entry.setType != 'normal';
 
-    final setBadge = _setTypeBadge(context, muted);
-    final rpeLabel = entry.rpe == null
-        ? 'RPE'
-        : 'RPE ${entry.rpe == entry.rpe!.roundToDouble() ? entry.rpe!.round() : entry.rpe}';
-    final unit = isImperial ? 'lb' : 'kg';
-    final displaySetVolume =
-        (isImperial ? entry.weight * 2.20462 : entry.weight) * entry.reps;
-    final activeRed = GrindColors.redTextOf(context);
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.fromLTRB(10, 6, 6, 10),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: entry.completed
-              ? GrindColors.emerald.withValues(alpha: isDark ? 0.58 : 0.45)
-              : border,
+    Widget cell({
+      required String value,
+      required String semantics,
+      required VoidCallback onTap,
+    }) {
+      return Semantics(
+        button: true,
+        label: semantics,
+        excludeSemantics: true,
+        child: Material(
+          color: cellFill,
+          borderRadius: BorderRadius.circular(10),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: onTap,
+            child: Container(
+              height: 44,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  value,
+                  style: GrindText.metric(context,
+                      size: 17, color: done ? muted : text),
+                ),
+              ),
+            ),
+          ),
         ),
+      );
+    }
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.fromLTRB(4, 6, 6, 6),
+      decoration: BoxDecoration(
+        color: raised ? GrindColors.cardElevatedOf(context) : Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
       ),
-      child: Column(
+      child: Row(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Wrap(
-                  spacing: 4,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+          Semantics(
+            button: true,
+            label:
+                'Set $setNumber type ${entry.setType}. Tap to cycle, long press for options',
+            excludeSemantics: true,
+            child: InkWell(
+              onTap: _cycleSetType,
+              onLongPress: () => _openOptions(context),
+              borderRadius: BorderRadius.circular(10),
+              child: SizedBox(
+                width: 44,
+                height: 48,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Tooltip(
-                      message:
-                          'Tap to switch Normal / Warm-up (W) / Drop (D) / Failure (F)',
-                      child: Semantics(
-                        button: true,
-                        label:
-                            'Set $setNumber type ${entry.setType}. Tap to cycle',
-                        child: InkWell(
-                          onTap: _cycleSetType,
-                          borderRadius: BorderRadius.circular(8),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(
-                                minHeight: 48, minWidth: 48),
-                            child: Center(
-                              widthFactor: 1,
-                              heightFactor: 1,
-                              child: ExcludeSemantics(
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 8, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color:
-                                        setBadge.color.withValues(alpha: 0.16),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Text(
-                                    setBadge.tag,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w900,
-                                      color: setBadge.color,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                    Text(
+                      _badge,
+                      style: GrindText.metric(context,
+                          size: typeTag ? 15 : 19,
+                          color: typeTag ? GrindColors.redTextOf(context) : text),
                     ),
-                    Tooltip(
-                      message: 'Tap to log RPE (Rate of Perceived Exertion)',
-                      child: Semantics(
-                        button: true,
-                        label: entry.rpe != null
-                            ? 'RPE ${entry.rpe}. Tap to change'
-                            : 'Log RPE. Tap to cycle',
-                        child: InkWell(
-                          onTap: _cycleRpe,
-                          borderRadius: BorderRadius.circular(8),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(
-                                minHeight: 48, minWidth: 48),
-                            child: Center(
-                              widthFactor: 1,
-                              heightFactor: 1,
-                              child: ExcludeSemantics(
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 8, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: entry.rpe != null
-                                        ? GrindColors.red
-                                            .withValues(alpha: 0.14)
-                                        : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(
-                                      color: entry.rpe != null
-                                          ? activeRed.withValues(alpha: 0.5)
-                                          : border,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    rpeLabel,
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w800,
-                                      color:
-                                          entry.rpe != null ? activeRed : muted,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Text(
-                        '${_formatWeight(displaySetVolume)} $unit',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          fontFeatures: GrindText.tabular,
-                          color: muted,
-                        ),
-                      ),
-                    ),
+                    if (entry.rpe != null)
+                      Text('@${_rpeText(entry.rpe!)}',
+                          style: GrindText.mono(context, size: 9, color: muted)),
                   ],
                 ),
               ),
-              Semantics(
-                label: 'Mark set $setNumber complete',
-                checked: entry.completed,
-                child: Tooltip(
-                  message:
-                      entry.completed ? 'Set completed' : 'Mark set complete',
-                  child: Checkbox(
-                    value: entry.completed,
-                    activeColor: GrindColors.emerald,
-                    onChanged: (val) {
-                      final checked = val ?? false;
-                      entry.completed = checked;
-                      onSetCompletedChanged(checked);
-                    },
+            ),
+          ),
+          SizedBox(
+            width: 62,
+            child: Text(
+              prevText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GrindText.mono(context, size: 11, color: muted),
+            ),
+          ),
+          Expanded(
+            child: cell(
+              value: _formatWeight(_displayWeight),
+              semantics:
+                  'Set $setNumber weight, ${_formatWeight(_displayWeight)} $_unit. Tap to edit',
+              onTap: () => _editWeight(context),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: cell(
+              value: '${entry.reps}',
+              semantics: 'Set $setNumber reps, ${entry.reps}. Tap to edit',
+              onTap: () => _editReps(context),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Semantics(
+            label: 'Mark set $setNumber complete',
+            checked: done,
+            button: true,
+            excludeSemantics: true,
+            child: InkResponse(
+              radius: 26,
+              onTap: () {
+                HapticFeedback.lightImpact();
+                entry.completed = !done;
+                onSetCompletedChanged(!done);
+              },
+              onLongPress: () => _openOptions(context),
+              child: SizedBox(
+                width: 48,
+                height: 48,
+                child: Center(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: done
+                          ? GrindColors.red
+                          : raised
+                              ? GrindColors.textOf(context)
+                              : GrindColors.cardElevatedOf(context),
+                    ),
+                    child: Icon(
+                      Icons.check_rounded,
+                      size: 20,
+                      color: done
+                          ? Colors.white
+                          : raised
+                              ? GrindColors.bgOf(context)
+                              : Colors.transparent,
+                    ),
                   ),
                 ),
               ),
-              IconButton(
-                tooltip: 'Remove set',
-                onPressed: onRemove,
-                icon: Icon(Icons.close_rounded, size: 18, color: muted),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          LayoutBuilder(
-            builder: (ctx, constraints) {
-              final textScale = MediaQuery.textScalerOf(ctx).scale(14) / 14;
-              final stackFields =
-                  constraints.maxWidth < 290 || textScale > 1.25;
-              final weightField = _StepperNumberField(
-                label: 'Weight ($unit)',
-                controller: entry.weightController,
-                allowDecimal: true,
-                onDecrement: () => _nudgeWeight(isImperial ? -5.0 : -2.5),
-                onIncrement: () => _nudgeWeight(isImperial ? 5.0 : 2.5),
-                onSubmittedText: (raw) {
-                  final parsed = (double.tryParse(raw) ?? 0).clamp(0.0, 2200.0);
-                  entry.weight = isImperial
-                      ? (parsed / 2.20462).clamp(0.0, 999.0)
-                      : parsed.clamp(0.0, 999.0);
-                  onChanged();
-                },
-              );
-              final repsField = _StepperNumberField(
-                label: 'Reps',
-                controller: entry.repsController,
-                allowDecimal: false,
-                onDecrement: () => _nudgeReps(-1),
-                onIncrement: () => _nudgeReps(1),
-                onSubmittedText: (raw) {
-                  entry.reps = (int.tryParse(raw) ?? 0).clamp(0, 300);
-                  onChanged();
-                },
-              );
-              if (stackFields) {
-                return Column(
-                  children: [
-                    weightField,
-                    const SizedBox(height: 10),
-                    repsField,
-                  ],
-                );
-              }
-              return Row(
-                children: [
-                  Expanded(child: weightField),
-                  const SizedBox(width: 10),
-                  Expanded(child: repsField),
-                ],
-              );
-            },
+            ),
           ),
         ],
       ),
@@ -2911,130 +3128,277 @@ class _SetEditorRow extends StatelessWidget {
   }
 }
 
-class _StepperNumberField extends StatelessWidget {
-  const _StepperNumberField({
-    required this.label,
-    required this.controller,
-    required this.allowDecimal,
-    required this.onDecrement,
-    required this.onIncrement,
-    required this.onSubmittedText,
-  });
-
-  final String label;
-  final TextEditingController controller;
-  final bool allowDecimal;
-  final VoidCallback onDecrement;
-  final VoidCallback onIncrement;
-  final ValueChanged<String> onSubmittedText;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
-    final border = isDark ? GrindColors.darkBorder : GrindColors.lightBorder;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 10.5,
-            fontWeight: FontWeight.w700,
-            color: muted,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Row(
-          children: [
-            _StepperMiniButton(
-              icon: Icons.remove_rounded,
-              semanticsLabel: 'Decrease $label',
-              borderColor: border,
-              onTap: onDecrement,
-            ),
-            const SizedBox(width: 4),
-            Expanded(
-              child: TextField(
-                controller: controller,
-                keyboardType: TextInputType.numberWithOptions(
-                  decimal: allowDecimal,
-                ),
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                  fontFeatures: GrindText.tabular,
-                ),
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: '0',
-                  semanticCounterText: label,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 11,
-                  ),
-                ),
-                onChanged: onSubmittedText,
-              ),
-            ),
-            const SizedBox(width: 4),
-            _StepperMiniButton(
-              icon: Icons.add_rounded,
-              semanticsLabel: 'Increase $label',
-              borderColor: border,
-              onTap: onIncrement,
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _StepperMiniButton extends StatelessWidget {
-  const _StepperMiniButton({
+class _SheetOption extends StatelessWidget {
+  const _SheetOption({
     required this.icon,
-    required this.semanticsLabel,
-    required this.borderColor,
+    required this.title,
+    required this.subtitle,
     required this.onTap,
+    this.selected = false,
+    this.destructive = false,
   });
 
   final IconData icon;
-  final String semanticsLabel;
-  final Color borderColor;
+  final String title;
+  final String subtitle;
   final VoidCallback onTap;
+  final bool selected;
+  final bool destructive;
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: semanticsLabel,
-      child: Tooltip(
-        message: semanticsLabel,
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(10),
-            child: ExcludeSemantics(
-              child: Container(
-                width: 40,
-                height: 48,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: borderColor),
+    final color = destructive
+        ? GrindColors.redTextOf(context)
+        : GrindColors.textOf(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Material(
+        color: GrindColors.cardOf(context),
+        borderRadius: BorderRadius.circular(GrindRadii.card),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(GrindRadii.card),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                Icon(icon, size: 20, color: color),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title,
+                          style: GrindText.body(context, color: color)
+                              .copyWith(fontWeight: FontWeight.w700)),
+                      Text(subtitle,
+                          style: GrindText.caption(context,
+                              color: GrindColors.mutedOf(context))),
+                    ],
+                  ),
                 ),
-                child: Icon(icon, size: 18),
-              ),
+                if (selected)
+                  const Icon(Icons.check_circle_rounded,
+                      color: GrindColors.red, size: 20),
+              ],
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// ROOK number pad sheet for a set's weight or reps.
+class _SetValueSheet extends StatefulWidget {
+  const _SetValueSheet({
+    required this.title,
+    required this.unit,
+    required this.initial,
+    required this.allowDecimal,
+    required this.step,
+    required this.max,
+    this.showBarbell = false,
+    this.isImperial = false,
+  });
+
+  final String title;
+  final String unit;
+  final double initial;
+  final bool allowDecimal;
+  final double step;
+  final double max;
+  final bool showBarbell;
+  final bool isImperial;
+
+  @override
+  State<_SetValueSheet> createState() => _SetValueSheetState();
+}
+
+class _SetValueSheetState extends State<_SetValueSheet> {
+  late String _raw = _formatWeight(widget.initial);
+  bool _fresh = true;
+
+  double get _value => (double.tryParse(_raw) ?? 0).clamp(0, widget.max).toDouble();
+
+  void _key(String k) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      if (k == '⌫') {
+        _raw = _fresh || _raw.length <= 1 ? '0' : _raw.substring(0, _raw.length - 1);
+        _fresh = false;
+        return;
+      }
+      if (k == '.') {
+        if (!widget.allowDecimal || _raw.contains('.')) return;
+        _raw = _fresh ? '0.' : '$_raw.';
+        _fresh = false;
+        return;
+      }
+      final next = _fresh || _raw == '0' ? k : '$_raw$k';
+      if ((double.tryParse(next) ?? 0) <= widget.max && next.length <= 6) {
+        _raw = next;
+      }
+      _fresh = false;
+    });
+  }
+
+  void _nudge(double delta) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _raw = _formatWeight((_value + delta).clamp(0, widget.max).toDouble());
+      _fresh = true;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = GrindColors.mutedOf(context);
+    const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'];
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(widget.title,
+                      style: GrindText.sectionTitle(context)),
+                ),
+                Text('${_formatWeight(widget.initial)} ${widget.unit}',
+                    style: GrindText.mono(context, size: 11.5, color: muted)),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              decoration: BoxDecoration(
+                color: GrindColors.cardOf(context),
+                borderRadius: BorderRadius.circular(GrindRadii.card),
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      IconButton.filled(
+                        style: IconButton.styleFrom(
+                          backgroundColor: GrindColors.bgOf(context),
+                          foregroundColor: GrindColors.textOf(context),
+                          minimumSize: const Size(48, 48),
+                        ),
+                        tooltip: 'Decrease by ${_formatWeight(widget.step)}',
+                        onPressed: () => _nudge(-widget.step),
+                        icon: const Icon(Icons.remove_rounded),
+                      ),
+                      Expanded(
+                        child: Semantics(
+                          liveRegion: true,
+                          label: '$_raw ${widget.unit}',
+                          excludeSemantics: true,
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            children: [
+                              Flexible(
+                                child: FittedBox(
+                                  child: Text(_raw,
+                                      style: GrindText.metric(context, size: 44)),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(widget.unit,
+                                  style: GrindText.mono(context,
+                                      size: 12, color: muted)),
+                            ],
+                          ),
+                        ),
+                      ),
+                      IconButton.filled(
+                        style: IconButton.styleFrom(
+                          backgroundColor: GrindColors.bgOf(context),
+                          foregroundColor: GrindColors.textOf(context),
+                          minimumSize: const Size(48, 48),
+                        ),
+                        tooltip: 'Increase by ${_formatWeight(widget.step)}',
+                        onPressed: () => _nudge(widget.step),
+                        icon: const Icon(Icons.add_rounded),
+                      ),
+                    ],
+                  ),
+                  if (widget.showBarbell) ...[
+                    const SizedBox(height: 8),
+                    GrindBarbell(
+                      weight: _value,
+                      isImperial: widget.isImperial,
+                      height: 40,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _platesLabel(_value, widget.isImperial),
+                      style: GrindText.mono(context,
+                          size: 10, color: GrindColors.redTextOf(context)),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            GridView.count(
+              crossAxisCount: 3,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              childAspectRatio: 2.4,
+              children: [
+                for (final k in keys)
+                  Material(
+                    color: (k == '.' && !widget.allowDecimal)
+                        ? Colors.transparent
+                        : GrindColors.cardOf(context),
+                    borderRadius: BorderRadius.circular(12),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: (k == '.' && !widget.allowDecimal)
+                          ? null
+                          : () => _key(k),
+                      child: Center(
+                        child: k == '⌫'
+                            ? const Icon(Icons.backspace_outlined,
+                                size: 20, semanticLabel: 'Delete digit')
+                            : Text(
+                                (k == '.' && !widget.allowDecimal) ? '' : k,
+                                style: GrindText.metric(context, size: 22),
+                              ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, _value),
+              child: const Text('Done'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String _platesLabel(double total, bool isImperial) {
+  final plates = GrindBarbell.platesPerSide(total, isImperial: isImperial);
+  if (plates.isEmpty) return 'EMPTY BAR';
+  String plate(double v) => v == v.roundToDouble()
+      ? v.round().toString()
+      : v.toString().replaceAll(RegExp(r'0+$'), '');
+  return '${plates.map(plate).join(' + ')} PER SIDE';
 }
 
 class _PlanPickerSheet extends StatelessWidget {
@@ -3762,6 +4126,23 @@ class _ActiveExerciseEntry {
       s.dispose();
     }
   }
+}
+
+/// Sets from the most recent saved workout that included [exerciseName].
+List<ExerciseSetLog> _previousSetsFor(AppState state, String exerciseName) {
+  final target = exerciseName.trim().toLowerCase();
+  WorkoutSessionRecord? latest;
+  WorkoutExerciseLog? log;
+  for (final w in state.workouts) {
+    for (final e in w.exercises) {
+      if (e.exerciseName.trim().toLowerCase() != target) continue;
+      if (latest == null || w.completedAt.isAfter(latest.completedAt)) {
+        latest = w;
+        log = e;
+      }
+    }
+  }
+  return log?.sets ?? const [];
 }
 
 void _openFormCheck(BuildContext context, _ActiveExerciseEntry entry) {

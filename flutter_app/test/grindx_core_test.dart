@@ -13,6 +13,7 @@ import 'package:grindx_app/screens/my_profile_screen.dart';
 import 'package:grindx_app/screens/nutrition_screen.dart';
 import 'package:grindx_app/screens/onboarding_screen.dart';
 import 'package:grindx_app/screens/plans_splits_screen.dart';
+import 'package:grindx_app/screens/pr_celebration_screen.dart';
 import 'package:grindx_app/screens/privacy_legal_screen.dart';
 import 'package:grindx_app/screens/profile_settings_screen.dart';
 import 'package:grindx_app/screens/workouts_history_details_screen.dart';
@@ -106,6 +107,22 @@ void main() {
       expect(find.text('Pin shoulder blades back'), findsOneWidget);
       expect(find.text('Flaring elbows'), findsOneWidget);
       expect(find.text('No sets logged for this lift yet'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(host(PrCelebrationScreen(
+        record: PersonalRecord(
+          exerciseName: 'Barbell Bench Press',
+          maxWeight: 102.5,
+          maxReps: 3,
+          achievedAt: DateTime(2026, 11, 24),
+        ),
+        previousWeight: 100,
+      )));
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('NEW PERSONAL RECORD'), findsOneWidget);
+      expect(find.text('+2.5 kg over your last PR'), findsOneWidget);
+      expect(find.text('25 + 15 + 1.25 PER SIDE'), findsOneWidget);
+      expect(find.text('Share PR'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     });
@@ -267,7 +284,7 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, '01:00'));
     await tester.pumpAndSettle();
     expect(find.text('Skip rest'), findsOneWidget);
-    await tester.tap(find.text('+15 sec'));
+    await tester.tap(find.text('+15'));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('01:15'), findsWidgets);
     await tester.tap(find.text('Skip rest'));
@@ -640,25 +657,45 @@ void main() {
       await tester.tap(find.text('Start workout'));
       await tester.pump();
       expect(find.text('AUTO'), findsOneWidget);
-      expect(find.text('SET 1'), findsOneWidget);
-      expect(find.text('RPE'), findsNWidgets(3));
+      expect(find.text('PREVIOUS'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'^Set \d type normal')),
+          findsNWidgets(3));
 
-      await tester.ensureVisible(find.text('SET 1'));
+      // Tap cycles the set type; long press opens set options with RPE.
+      final set1 = find.bySemanticsLabel(RegExp(r'^Set 1 type'));
+      await tester.ensureVisible(set1);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('SET 1'));
+      await tester.tap(set1);
       await tester.pump();
       expect(find.text('W1'), findsOneWidget);
 
-      await tester.tap(find.text('RPE').first);
+      await tester.longPress(find.bySemanticsLabel(RegExp(r'^Set 2 type')));
+      await tester.pumpAndSettle();
+      expect(find.text('Warm-up set'), findsOneWidget);
+      await tester.tap(find.text('RPE 8'));
       await tester.pump();
-      expect(find.text('RPE 6.5'), findsOneWidget);
+      await tester.tapAt(const Offset(20, 20));
+      await tester.pumpAndSettle();
+      expect(find.text('@8'), findsOneWidget);
+
+      // Weight cell opens the number pad.
+      await tester.tap(find.bySemanticsLabel(RegExp(r'^Set 3 weight')));
+      await tester.pumpAndSettle();
+      expect(find.text('Set 3 weight'), findsOneWidget);
+      await tester.tap(find.text('2').last);
+      await tester.tap(find.text('5').last);
+      await tester.pump();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel(RegExp(r'^Set 3 weight, 25 kg')),
+          findsOneWidget);
 
       await tester.ensureVisible(find.byTooltip('Plate calculator'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Plate calculator'));
       await tester.pumpAndSettle();
       expect(find.text('Barbell Plate Calculator'), findsOneWidget);
-      expect(find.textContaining('Loaded Total: 60 kg'), findsOneWidget);
+      expect(find.textContaining('Loaded Total: 25 kg'), findsOneWidget);
 
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -949,9 +986,9 @@ void main() {
         );
         await tester.pump();
 
-        expect(find.text('Weight (lb)'), findsNWidgets(2));
-        expect(find.text('0 lb'), findsOneWidget);
-        expect(find.bySemanticsLabel('Increase Weight (lb)'), findsNWidgets(2));
+        expect(find.text('LB'), findsOneWidget);
+        expect(find.bySemanticsLabel(RegExp(r'^Set \d weight, .* lb')),
+            findsNWidgets(2));
 
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump();
