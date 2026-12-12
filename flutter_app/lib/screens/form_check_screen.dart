@@ -66,6 +66,8 @@ class FormCheckScreen extends StatelessWidget {
                 children: [
                   Image.asset(
                     'assets/images/strength-equipment.jpg',
+                    cacheWidth: 1000,
+                    gaplessPlayback: true,
                     fit: BoxFit.cover,
                     color: Colors.black.withValues(alpha: 0.45),
                     colorBlendMode: BlendMode.darken,

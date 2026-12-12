@@ -6,6 +6,7 @@ import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
 import '../widgets/grind_glass_button.dart';
 import 'training_insights_screen.dart';
+import 'activity_history_screen.dart';
 
 class CoachReadinessScreen extends StatelessWidget {
   const CoachReadinessScreen({super.key, this.suggestionsOnly = false});
@@ -72,7 +73,8 @@ class CoachReadinessScreen extends StatelessWidget {
         '${(kg * (imperial ? 2.20462 : 1)).round()} $units';
     return Scaffold(
       appBar: AppBar(
-          title: Text(suggestionsOnly ? 'Coach suggestions' : 'Readiness')),
+          title: Text(suggestionsOnly ? 'Coach suggestions' : 'Readiness'),
+          actions: const [HistoryCalendarButton()]),
       body: GrindPageContainer(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),

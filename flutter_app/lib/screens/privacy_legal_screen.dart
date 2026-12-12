@@ -454,12 +454,12 @@ class PrivacyLegalScreen extends StatelessWidget {
                   const _PolicyRow(
                     title: 'Account & Profile',
                     body:
-                        'Name, email address, and optional profile photo used solely for authentication and multi-device sync.',
+                        'Name, email address, and optional profile photo used for sign-in and your profile.',
                   ),
                   const _PolicyRow(
                     title: 'Training, Nutrition & Metrics',
                     body:
-                        'Workouts, custom splits, meals, body weight/measurements, step logs, and cardio sessions stored locally in SQLite and optionally synced to your cloud account.',
+                        'Workouts, custom splits, meals, body weight/measurements, step logs, and cardio sessions saved on your device and associated with your account when signed in.',
                   ),
                   const _PolicyRow(
                     title: 'Motion & Location Permissions',
@@ -562,7 +562,7 @@ class PrivacyLegalScreen extends StatelessWidget {
                     const SizedBox(height: 8),
                     Text(
                       state.isCloudUser
-                          ? 'Delete your cloud account and all workouts, nutrition logs, cardio sessions, chat messages, posts, and device tokens permanently.'
+                          ? 'Delete your account and all workouts, nutrition logs, cardio sessions, chat messages, posts, and device tokens permanently.'
                           : 'Erase all local guest training, nutrition, and cardio data stored on this device.',
                       style: TextStyle(
                         fontSize: 13.5,
@@ -594,7 +594,7 @@ class PrivacyLegalScreen extends StatelessWidget {
                             const Icon(Icons.delete_forever_rounded, size: 19),
                         label: Text(
                           state.isCloudUser
-                              ? 'Delete Account & All Cloud Data'
+                              ? 'Delete Account & All Data'
                               : 'Erase Guest Profile & Local Data',
                           style: const TextStyle(fontWeight: FontWeight.w800),
                         ),

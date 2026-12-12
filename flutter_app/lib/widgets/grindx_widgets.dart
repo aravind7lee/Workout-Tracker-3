@@ -9,6 +9,12 @@ import '../models/app_models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 
+const grindLogoImage = ResizeImage(AssetImage('assets/images/logo.png'), width: 640);
+const grindTrainingFloorImage = ResizeImage(
+    AssetImage('assets/images/training-floor.jpg'), width: 1200);
+const grindStrengthImage = ResizeImage(
+    AssetImage('assets/images/strength-equipment.jpg'), width: 1000);
+
 /// Displays the official GRIND-X wordmark logo (`assets/images/logo.png`) with
 /// a crisp typographic fallback if decoding fails.
 class GrindBrandLogo extends StatelessWidget {
@@ -28,8 +34,8 @@ class GrindBrandLogo extends StatelessWidget {
         maxHeight: height,
         maxWidth: maxWidth ?? height * 4.4,
       ),
-      child: Image.asset(
-        'assets/images/logo.png',
+      child: Image(
+        image: grindLogoImage,
         height: height,
         fit: BoxFit.contain,
         errorBuilder: (_, __, ___) => FittedBox(
@@ -86,16 +92,22 @@ class GrindUserAvatar extends StatelessWidget {
     return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
 
+  static final _decoded = <String, Uint8List?>{};
+
   static Uint8List? tryDecodeDataUri(String? raw) {
     if (raw == null || raw.isEmpty) return null;
     if (!raw.startsWith('data:image')) return null;
+    if (_decoded.containsKey(raw)) return _decoded[raw];
     final comma = raw.indexOf(',');
-    if (comma < 0 || comma + 1 >= raw.length) return null;
-    try {
-      return base64Decode(raw.substring(comma + 1));
-    } catch (_) {
-      return null;
+    Uint8List? bytes;
+    if (comma > 0 && comma + 1 < raw.length) {
+      try {
+        bytes = base64Decode(raw.substring(comma + 1));
+      } catch (_) {}
     }
+    // Same bytes instance => MemoryImage hits the image cache on rebuilds.
+    if (_decoded.length > 48) _decoded.remove(_decoded.keys.first);
+    return _decoded[raw] = bytes;
   }
 
   @override
@@ -107,6 +119,8 @@ class GrindUserAvatar extends StatelessWidget {
         rawImg.startsWith('http://') || rawImg.startsWith('https://');
     final initials = initialsFor(user?.name);
     final ring = borderColor ?? GrindColors.red.withValues(alpha: 0.6);
+    final decodeSize = (size * MediaQuery.devicePixelRatioOf(context)).ceil();
+    final placeholder = _InitialsAvatar(size: size, initials: initials, radius: radius);
 
     Widget avatarContent;
     if (memBytes != null) {
@@ -115,8 +129,11 @@ class GrindUserAvatar extends StatelessWidget {
         width: size,
         height: size,
         fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) =>
-            _InitialsAvatar(size: size, initials: initials, radius: radius),
+        cacheWidth: decodeSize,
+        gaplessPlayback: true,
+        frameBuilder: (_, image, frame, synchronous) =>
+            synchronous || frame != null ? image : placeholder,
+        errorBuilder: (_, __, ___) => placeholder,
       );
     } else if (isHttp) {
       avatarContent = Image.network(
@@ -124,12 +141,14 @@ class GrindUserAvatar extends StatelessWidget {
         width: size,
         height: size,
         fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) =>
-            _InitialsAvatar(size: size, initials: initials, radius: radius),
+        cacheWidth: decodeSize,
+        gaplessPlayback: true,
+        frameBuilder: (_, image, frame, synchronous) =>
+            synchronous || frame != null ? image : placeholder,
+        errorBuilder: (_, __, ___) => placeholder,
       );
     } else {
-      avatarContent =
-          _InitialsAvatar(size: size, initials: initials, radius: radius);
+      avatarContent = placeholder;
     }
 
     final circle = Container(
@@ -254,10 +273,16 @@ class GrindTrainingHero extends StatelessWidget {
         child: Stack(
           children: [
             Positioned.fill(
-              child: Image.asset(
-                asset,
+              child: Image(
+                image: switch (asset) {
+                  'assets/images/training-floor.jpg' => grindTrainingFloorImage,
+                  'assets/images/strength-equipment.jpg' => grindStrengthImage,
+                  _ => AssetImage(asset),
+                },
                 fit: BoxFit.cover,
                 alignment: imageAlignment,
+                gaplessPlayback: true,
+                filterQuality: FilterQuality.medium,
                 excludeFromSemantics: true,
               ),
             ),
@@ -990,6 +1015,7 @@ class GrindSideMenuDrawer extends StatelessWidget {
   final VoidCallback onOpenSupport;
   final VoidCallback onOpenProfile;
   final VoidCallback onOpenSettings;
+  final VoidCallback? onOpenActivityHistory;
   final VoidCallback onLogout;
 
   const GrindSideMenuDrawer({
@@ -1010,6 +1036,7 @@ class GrindSideMenuDrawer extends StatelessWidget {
     required this.onOpenSupport,
     required this.onOpenProfile,
     required this.onOpenSettings,
+    this.onOpenActivityHistory,
     required this.onLogout,
   });
 
@@ -1025,137 +1052,142 @@ class GrindSideMenuDrawer extends StatelessWidget {
     final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
     final textColor = isDark ? Colors.white : GrindColors.lightText;
     final isOnline = state.isCloudUser && state.isOnline;
+    final statusColor = isOnline ? GrindColors.emerald : GrindColors.amber;
+    final unread = state.totalUnreadChatCount;
+    final pending = state.pendingSyncCount;
 
     void selectAndRun(VoidCallback action) {
       Navigator.of(context).pop();
       action();
     }
 
-    final navItems = <({
-      String label,
-      IconData icon,
-      bool active,
-      VoidCallback onTap,
-    })>[
-      (
-        label: 'Home',
-        icon: Icons.home_outlined,
-        active: currentTabIndex == 0,
-        onTap: () => selectAndRun(() => onNavigateTab(0)),
-      ),
-      (
-        label: 'Workout Session',
-        icon: Icons.bolt_rounded,
-        active: currentTabIndex == 2,
-        onTap: () => selectAndRun(() => onNavigateTab(2)),
-      ),
-      if (onOpenCardioSteps != null)
+    _DrawerItem item(String label, IconData icon, VoidCallback onTap,
+            {bool active = false, int badge = 0}) =>
         (
-          label: 'Cardio & Steps',
-          icon: Icons.directions_run_rounded,
-          active: false,
-          onTap: () => selectAndRun(onOpenCardioSteps!),
-        ),
+          label: label,
+          icon: icon,
+          active: active,
+          badge: badge,
+          onTap: () => selectAndRun(onTap),
+        );
+
+    final sections = <(String, List<_DrawerItem>)>[
       (
-        label: 'Library',
-        icon: Icons.fitness_center_rounded,
-        active: currentTabIndex == 1,
-        onTap: () => selectAndRun(() => onNavigateTab(1)),
+        'Train',
+        [
+          item('Home', Icons.home_outlined, () => onNavigateTab(0),
+              active: currentTabIndex == 0),
+          item('Workout session', Icons.timer_outlined, () => onNavigateTab(2),
+              active: currentTabIndex == 2),
+          if (onOpenCardioSteps != null)
+            item('Cardio & steps', Icons.directions_run_rounded,
+                onOpenCardioSteps!),
+          item('Exercise library', Icons.fitness_center_rounded,
+              () => onNavigateTab(1),
+              active: currentTabIndex == 1),
+        ],
       ),
       (
-        label: 'My Plans',
-        icon: Icons.calendar_today_outlined,
-        active: false,
-        onTap: () => selectAndRun(onOpenMyPlans),
+        'Plan',
+        [
+          item('My plans', Icons.event_note_outlined, onOpenMyPlans,
+              active: currentTabIndex == 7),
+          item('Plan builder', Icons.edit_calendar_outlined,
+              onOpenPlanBuilder),
+          item('Splits', Icons.view_week_outlined, onOpenSplits),
+        ],
       ),
       (
-        label: 'Plan Builder',
-        icon: Icons.track_changes_rounded,
-        active: false,
-        onTap: () => selectAndRun(onOpenPlanBuilder),
+        'Track',
+        [
+          item('Nutrition', Icons.restaurant_outlined, () => onNavigateTab(3),
+              active: currentTabIndex == 3),
+          item('Analytics', Icons.insights_outlined, onOpenAnalytics,
+              active: currentTabIndex == 5),
+          if (onOpenActivityHistory != null)
+            item('Activity history', Icons.calendar_month_outlined,
+                onOpenActivityHistory!),
+          item('Workout history', Icons.history_rounded,
+              onOpenWorkoutsHistory),
+          item('Weekly report', Icons.assessment_outlined,
+              onOpenProgressReport),
+        ],
       ),
       (
-        label: 'Splits',
-        icon: Icons.bar_chart_rounded,
-        active: false,
-        onTap: () => selectAndRun(onOpenSplits),
+        'Community',
+        [
+          item('Chats & community', Icons.forum_outlined,
+              () => onNavigateTab(4),
+              active: currentTabIndex == 4, badge: unread),
+          item('Achievements', Icons.military_tech_outlined,
+              onOpenAchievements),
+          item('Streak logs', Icons.local_fire_department_outlined,
+              onOpenStreakLogs),
+          item('Champs & legends', Icons.emoji_events_outlined, onOpenChamps),
+        ],
       ),
       (
-        label: 'Nutrition Tracker',
-        icon: Icons.restaurant_outlined,
-        active: currentTabIndex == 3,
-        onTap: () => selectAndRun(() => onNavigateTab(3)),
-      ),
-      (
-        label: 'Analytics',
-        icon: Icons.trending_up_rounded,
-        active: false,
-        onTap: () => selectAndRun(onOpenAnalytics),
-      ),
-      (
-        label: 'Streak Logs',
-        icon: Icons.local_fire_department_rounded,
-        active: false,
-        onTap: () => selectAndRun(onOpenStreakLogs),
-      ),
-      (
-        label: 'Champs',
-        icon: Icons.emoji_events_outlined,
-        active: false,
-        onTap: () => selectAndRun(onOpenChamps),
-      ),
-      (
-        label: 'Chats & Community',
-        icon: Icons.forum_outlined,
-        active: currentTabIndex == 4,
-        onTap: () => selectAndRun(() => onNavigateTab(4)),
-      ),
-      (
-        label: user?.onboardingCompleted == true
-            ? 'Fitness Profile (8 Steps)'
-            : 'Complete 8-Step Setup',
-        icon: Icons.auto_awesome_rounded,
-        active: false,
-        onTap: () => selectAndRun(onOpenOnboarding),
-      ),
-      (
-        label: 'Workout History',
-        icon: Icons.history_rounded,
-        active: false,
-        onTap: () => selectAndRun(onOpenWorkoutsHistory),
-      ),
-      (
-        label: 'Achievements',
-        icon: Icons.military_tech_outlined,
-        active: false,
-        onTap: () => selectAndRun(onOpenAchievements),
-      ),
-      (
-        label: 'Weekly Report',
-        icon: Icons.assessment_outlined,
-        active: false,
-        onTap: () => selectAndRun(onOpenProgressReport),
-      ),
-      (
-        label: 'Help & Support',
-        icon: Icons.support_agent_rounded,
-        active: false,
-        onTap: () => selectAndRun(onOpenSupport),
+        'Account',
+        [
+          item(
+              user?.onboardingCompleted == true
+                  ? 'Fitness profile'
+                  : 'Complete athlete setup',
+              Icons.tune_rounded,
+              onOpenOnboarding),
+          item('My account', Icons.person_outline_rounded, onOpenProfile,
+              active: currentTabIndex == 6),
+          item('Settings', Icons.settings_outlined, onOpenSettings),
+          item('Help & support', Icons.help_outline_rounded, onOpenSupport),
+        ],
       ),
     ];
 
+    Widget stat(String value, String label, IconData icon, Color accent) =>
+        Expanded(
+          child: Semantics(
+            label: '$label $value',
+            child: ExcludeSemantics(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(icon, size: 15, color: accent),
+                  const SizedBox(height: 6),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(value,
+                        maxLines: 1,
+                        style: GrindText.metric(context,
+                            size: 17, color: textColor)),
+                  ),
+                  Text(label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          color: muted,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600)),
+                ],
+              ),
+            ),
+          ),
+        );
+
+    final width = math.min(328.0, MediaQuery.sizeOf(context).width * 0.88);
+
     return Drawer(
-      width: 312,
+      width: width,
       backgroundColor: bg,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadiusDirectional.horizontal(
+            start: Radius.circular(GrindRadii.hero)),
+      ),
       child: SafeArea(
         child: Column(
           children: [
-            Container(
-              padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 12, 12),
-              decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: border)),
-              ),
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(18, 10, 10, 6),
               child: Row(
                 children: [
                   Semantics(
@@ -1167,7 +1199,7 @@ class GrindSideMenuDrawer extends StatelessWidget {
                       child: const Padding(
                         padding:
                             EdgeInsets.symmetric(vertical: 6, horizontal: 2),
-                        child: GrindBrandLogo(height: 26, maxWidth: 110),
+                        child: GrindBrandLogo(height: 24, maxWidth: 100),
                       ),
                     ),
                   ),
@@ -1175,48 +1207,40 @@ class GrindSideMenuDrawer extends StatelessWidget {
                   Expanded(
                     child: Align(
                       alignment: AlignmentDirectional.centerStart,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: (isOnline
-                                  ? GrindColors.emerald
-                                  : GrindColors.amber)
-                              .withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
-                            color: (isOnline
-                                    ? GrindColors.emerald
-                                    : GrindColors.amber)
-                                .withValues(alpha: 0.35),
+                      child: Semantics(
+                        label: isOnline
+                            ? 'Online'
+                            : 'Offline, changes are saved on this device',
+                        child: ExcludeSemantics(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: statusColor.withValues(alpha: 0.12),
+                              borderRadius:
+                                  BorderRadius.circular(GrindRadii.pill),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                    isOnline
+                                        ? Icons.cloud_done_outlined
+                                        : Icons.cloud_off_outlined,
+                                    size: 12,
+                                    color: statusColor),
+                                const SizedBox(width: 5),
+                                Text(
+                                  isOnline ? 'Online' : 'Offline',
+                                  style: TextStyle(
+                                    color: statusColor,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 6,
-                              height: 6,
-                              decoration: BoxDecoration(
-                                color: isOnline
-                                    ? GrindColors.emerald
-                                    : GrindColors.amber,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            const SizedBox(width: 5),
-                            Text(
-                              isOnline ? 'ONLINE' : 'OFFLINE',
-                              style: TextStyle(
-                                color: isOnline
-                                    ? GrindColors.emerald
-                                    : GrindColors.amber,
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 0.8,
-                              ),
-                            ),
-                          ],
                         ),
                       ),
                     ),
@@ -1224,11 +1248,10 @@ class GrindSideMenuDrawer extends StatelessWidget {
                   IconButton(
                     tooltip: 'Close menu',
                     onPressed: () => Navigator.of(context).pop(),
-                    icon: Icon(Icons.close_rounded, size: 20, color: muted),
+                    icon: Icon(Icons.close_rounded, size: 20, color: textColor),
                     style: IconButton.styleFrom(
-                      minimumSize: const Size(48, 48),
+                      minimumSize: const Size(44, 44),
                       backgroundColor: cardBg,
-                      side: BorderSide(color: border),
                     ),
                   ),
                 ],
@@ -1236,207 +1259,26 @@ class GrindSideMenuDrawer extends StatelessWidget {
             ),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
+                padding: const EdgeInsets.fromLTRB(14, 8, 14, 16),
                 children: [
-                  ...navItems.map((item) {
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 7),
-                      child: Semantics(
-                        button: true,
-                        selected: item.active,
-                        label: item.label,
-                        child: InkWell(
-                          onTap: item.onTap,
-                          borderRadius: BorderRadius.circular(14),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 48),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 11, vertical: 10),
-                              decoration: BoxDecoration(
-                                color: item.active
-                                    ? (isDark
-                                        ? GrindColors.darkDrawerActive
-                                        : GrindColors.red
-                                            .withValues(alpha: 0.08))
-                                    : cardBg,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: item.active
-                                      ? GrindColors.red.withValues(alpha: 0.45)
-                                      : border,
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 32,
-                                    height: 32,
-                                    decoration: BoxDecoration(
-                                      color: item.active
-                                          ? GrindColors.red
-                                              .withValues(alpha: 0.16)
-                                          : (isDark
-                                              ? GrindColors.darkDrawerIcon
-                                              : GrindColors.lightBg),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: Icon(
-                                      item.icon,
-                                      size: 17,
-                                      color:
-                                          item.active ? GrindColors.red : muted,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 11),
-                                  Expanded(
-                                    child: Text(
-                                      item.label,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                        color: item.active
-                                            ? textColor
-                                            : (isDark
-                                                ? GrindColors.darkTextSecondary
-                                                : textColor),
-                                      ),
-                                    ),
-                                  ),
-                                  if (item.active)
-                                    Container(
-                                      width: 8,
-                                      height: 8,
-                                      decoration: BoxDecoration(
-                                        color: GrindColors.red,
-                                        shape: BoxShape.circle,
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: GrindColors.red
-                                                .withValues(alpha: 0.7),
-                                            blurRadius: 6,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
-                  const SizedBox(height: 8),
-                  Divider(height: 1, color: border),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: cardBg,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: border),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
+                  // Athlete card: identity plus the three numbers people check.
+                  Material(
+                    color: cardBg,
+                    borderRadius: BorderRadius.circular(GrindRadii.panel),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(GrindRadii.panel),
+                      onTap: () => selectAndRun(onOpenProfile),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 14, 10, 14),
+                        child: Column(
                           children: [
-                            GrindUserAvatar(
-                              user: user,
-                              radius: 22,
-                              showOnlineDot: true,
-                              isOnlineDot: isOnline,
-                            ),
-                            const SizedBox(width: 11),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    user?.name ?? 'Gym Athlete',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: textColor,
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  Text(
-                                    user?.email ?? 'offline@grindx.local',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: muted,
-                                      fontSize: 11.5,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 7, vertical: 2),
-                                    decoration: BoxDecoration(
-                                      color: GrindColors.red
-                                          .withValues(alpha: 0.14),
-                                      borderRadius: BorderRadius.circular(6),
-                                      border: Border.all(
-                                        color: GrindColors.red
-                                            .withValues(alpha: 0.3),
-                                      ),
-                                    ),
-                                    child: Text(
-                                      user?.isOfflineGuest == true
-                                          ? 'OFFLINE ATHLETE'
-                                          : 'PREMIUM ATHLETE',
-                                      style: const TextStyle(
-                                        color: GrindColors.red,
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: 0.6,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        InkWell(
-                          onTap: () => selectAndRun(onOpenStreakLogs),
-                          borderRadius: BorderRadius.circular(14),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 10),
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  GrindColors.amber.withValues(alpha: 0.16),
-                                  GrindColors.blue.withValues(alpha: 0.1),
-                                ],
-                              ),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color:
-                                    GrindColors.amber.withValues(alpha: 0.35),
-                              ),
-                            ),
-                            child: Row(
+                            Row(
                               children: [
-                                Container(
-                                  width: 34,
-                                  height: 34,
-                                  decoration: BoxDecoration(
-                                    color: GrindColors.amber
-                                        .withValues(alpha: 0.22),
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: const Icon(
-                                    Icons.local_fire_department_rounded,
-                                    color: GrindColors.amber,
-                                    size: 19,
-                                  ),
+                                GrindUserAvatar(
+                                  user: user,
+                                  radius: 22,
+                                  showOnlineDot: true,
+                                  isOnlineDot: isOnline,
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(
@@ -1445,111 +1287,120 @@ class GrindSideMenuDrawer extends StatelessWidget {
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        'Streak',
-                                        style: TextStyle(
-                                          color: muted,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                      Text(
-                                        '${state.currentStreakDays}d Active',
+                                        user?.name ?? 'Gym Athlete',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
                                           color: textColor,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w900,
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w800,
                                         ),
+                                      ),
+                                      const SizedBox(height: 1),
+                                      Text(
+                                        user?.isOfflineGuest == true
+                                            ? 'Offline athlete'
+                                            : (user?.email ?? 'Athlete'),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                            color: muted, fontSize: 12),
                                       ),
                                     ],
                                   ),
                                 ),
                                 Icon(Icons.chevron_right_rounded,
-                                    color: muted, size: 18),
+                                    color: muted, size: 20),
                               ],
                             ),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Divider(height: 1, color: border),
-                        const SizedBox(height: 6),
-                        _DrawerActionTile(
-                          icon: Icons.account_circle_outlined,
-                          label: 'My Account',
-                          textColor: textColor,
-                          muted: muted,
-                          onTap: () => selectAndRun(onOpenProfile),
-                        ),
-                        _DrawerActionTile(
-                          icon: Icons.settings_outlined,
-                          label: 'Settings',
-                          textColor: textColor,
-                          muted: muted,
-                          onTap: () => selectAndRun(onOpenSettings),
-                        ),
-                        const SizedBox(height: 6),
-                        OutlinedButton.icon(
-                          onPressed: () => selectAndRun(onLogout),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: GrindColors.red,
-                            side: BorderSide(color: border),
-                            minimumSize: const Size.fromHeight(44),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          icon: const Icon(Icons.logout_rounded, size: 17),
-                          label: const Text(
-                            'LOG OUT',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 0.7,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? GrindColors.darkDrawerQuote
-                          : GrindColors.lightCard,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: border),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Row(
-                          children: [
-                            Icon(Icons.bolt_rounded,
-                                color: GrindColors.red, size: 14),
-                            SizedBox(width: 5),
-                            Text(
-                              'DAILY GRIND',
-                              style: TextStyle(
-                                color: GrindColors.red,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 1.0,
+                            const SizedBox(height: 14),
+                            Padding(
+                              padding: const EdgeInsetsDirectional.only(end: 4),
+                              child: Row(
+                                children: [
+                                  stat('${state.currentStreakDays}d', 'Streak',
+                                      Icons.local_fire_department_rounded,
+                                      GrindColors.orange),
+                                  stat('${state.totalWorkouts}', 'Workouts',
+                                      Icons.fitness_center_rounded,
+                                      GrindColors.red),
+                                  stat('${state.longestStreakDays}d', 'Best',
+                                      Icons.emoji_events_outlined,
+                                      GrindColors.amber),
+                                ],
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          '"The pain you feel today will be the strength you feel tomorrow. Grind harder."',
-                          style: TextStyle(
-                            color: muted,
-                            fontSize: 11.5,
-                            fontStyle: FontStyle.italic,
-                            height: 1.4,
+                      ),
+                    ),
+                  ),
+                  if (pending > 0) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: GrindColors.amber.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(GrindRadii.md),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.sync_rounded,
+                              size: 16,
+                              color: GrindColors.amberTextOf(context)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '$pending change${pending == 1 ? '' : 's'} waiting to sync',
+                              style: TextStyle(
+                                color: GrindColors.amberTextOf(context),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  for (final (title, items) in sections) ...[
+                    Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(6, 18, 6, 6),
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          title.toUpperCase(),
+                          style: GrindText.eyebrow(muted),
                         ),
-                      ],
+                      ),
+                    ),
+                    for (final entry in items)
+                      _DrawerRow(
+                        item: entry,
+                        textColor: textColor,
+                        muted: muted,
+                        activeBg: isDark
+                            ? GrindColors.darkDrawerActive
+                            : GrindColors.red.withValues(alpha: 0.08),
+                      ),
+                  ],
+                  const SizedBox(height: 18),
+                  OutlinedButton.icon(
+                    onPressed: () => selectAndRun(onLogout),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: GrindColors.redTextOf(context),
+                      side: BorderSide(color: border),
+                      minimumSize: const Size.fromHeight(48),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(GrindRadii.md),
+                      ),
+                    ),
+                    icon: const Icon(Icons.logout_rounded, size: 18),
+                    label: const Text(
+                      'Log out',
+                      style: TextStyle(
+                          fontSize: 14, fontWeight: FontWeight.w800),
                     ),
                   ),
                 ],
@@ -1562,48 +1413,94 @@ class GrindSideMenuDrawer extends StatelessWidget {
   }
 }
 
-class _DrawerActionTile extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color textColor;
-  final Color muted;
-  final VoidCallback onTap;
+typedef _DrawerItem = ({
+  String label,
+  IconData icon,
+  bool active,
+  int badge,
+  VoidCallback onTap,
+});
 
-  const _DrawerActionTile({
-    required this.icon,
-    required this.label,
+class _DrawerRow extends StatelessWidget {
+  const _DrawerRow({
+    required this.item,
     required this.textColor,
     required this.muted,
-    required this.onTap,
+    required this.activeBg,
   });
+
+  final _DrawerItem item;
+  final Color textColor;
+  final Color muted;
+  final Color activeBg;
 
   @override
   Widget build(BuildContext context) {
+    final active = item.active;
     return Semantics(
       button: true,
-      label: label,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 11),
-            child: Row(
-              children: [
-                Icon(icon, size: 18, color: muted),
-                const SizedBox(width: 11),
-                Expanded(
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      color: textColor,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
+      selected: active,
+      label: item.badge > 0 ? '${item.label}, ${item.badge} unread' : item.label,
+      child: ExcludeSemantics(
+        child: Material(
+          color: active ? activeBg : Colors.transparent,
+          borderRadius: BorderRadius.circular(GrindRadii.md),
+          child: InkWell(
+            onTap: item.onTap,
+            borderRadius: BorderRadius.circular(GrindRadii.md),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(10, 8, 10, 8),
+                child: Row(
+                  children: [
+                    Icon(item.icon,
+                        size: 20, color: active ? GrindColors.red : muted),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Text(
+                        item.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: textColor,
+                          fontSize: 14,
+                          fontWeight:
+                              active ? FontWeight.w800 : FontWeight.w600,
+                        ),
+                      ),
                     ),
-                  ),
+                    if (item.badge > 0)
+                      Container(
+                        constraints: const BoxConstraints(minWidth: 22),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: GrindColors.red,
+                          borderRadius: BorderRadius.circular(GrindRadii.pill),
+                        ),
+                        child: Text(
+                          item.badge > 99 ? '99+' : '${item.badge}',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      )
+                    else if (active)
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: const BoxDecoration(
+                          color: GrindColors.red,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),

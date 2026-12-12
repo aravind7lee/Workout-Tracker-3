@@ -1,3 +1,4 @@
+import 'activity_history_screen.dart';
 import 'dart:math' as math;
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
@@ -1230,7 +1231,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
                                 borderRadius: BorderRadius.circular(99),
                               ),
                               child: const Text(
-                                'Cloud Synced',
+                                'Saved',
                                 style: TextStyle(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w800,
@@ -1432,7 +1433,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
                                     ),
                                     child: Text(
                                       state.isCloudUser && state.isOnline
-                                          ? 'Recalculate (Cloud)'
+                                          ? 'Recalculate'
                                           : 'Recalculate',
                                       style: const TextStyle(
                                         fontSize: 11.5,
@@ -1866,14 +1867,14 @@ class _NutritionScreenState extends State<NutritionScreen> {
                   onlineResults = parsed;
                   searchingOnline = false;
                   if (parsed.isEmpty) {
-                    onlineError = 'No extra cloud foods found for "$q"';
+                    onlineError = 'No more foods found for "$q"';
                   }
                 });
               } catch (_) {
                 if (!ctx.mounted) return;
                 setSheetState(() {
                   searchingOnline = false;
-                  onlineError = 'Cloud food search unavailable right now';
+                  onlineError = 'Food search is unavailable right now';
                 });
               }
             }
@@ -1983,10 +1984,10 @@ class _NutritionScreenState extends State<NutritionScreen> {
                                       ),
                                 label: Text(
                                   searchingOnline
-                                      ? 'Searching Cloud Food DB...'
+                                      ? 'Searching more foods...'
                                       : onlineResults.isNotEmpty
-                                          ? 'Cloud DB (${onlineResults.length} found) • Refresh'
-                                          : 'Search Cloud Food DB',
+                                          ? 'More foods (${onlineResults.length} found) • Refresh'
+                                          : 'Search more foods',
                                   style: const TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w800,
@@ -2207,10 +2208,18 @@ class _NutritionScreenState extends State<NutritionScreen> {
           GrindLayout.gutter(context),
           10,
           GrindLayout.gutter(context),
-          28,
+          24 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
           _buildDateSwitcherBar(context),
+          if (selectedMeals.isNotEmpty)
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: SendToUsersButton(summary: 'Nutrition · $dateLabel\n'
+                  '${selectedMeals.fold<num>(0, (sum, meal) => sum + meal.calories).round()} kcal · '
+                  '${selectedMeals.fold<num>(0, (sum, meal) => sum + meal.protein).round()} g protein\n'
+                  '${selectedMeals.map((meal) => meal.name).join(' · ')}'),
+            ),
           const SizedBox(height: 12),
           _buildSummaryCard(context, state, totals, targets),
           const SizedBox(height: 14),
@@ -2313,6 +2322,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
       appBar: AppBar(
         title: const Text('Nutrition'),
         actions: [
+          const HistoryCalendarButton(area: HistoryArea.meals),
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: TextButton.icon(
@@ -3928,7 +3938,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 child: Text(
-                  'No matching offline foods found. Try "Browse All" for Cloud DB or "Custom Meal"!',
+                  'No matching foods found. Try "Browse All" or "Custom Meal".',
                   style: TextStyle(color: _mutedColor(context), fontSize: 13),
                 ),
               )
@@ -4040,7 +4050,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
                             borderRadius: BorderRadius.circular(99),
                           ),
                           child: const Text(
-                            'CLOUD',
+                            'ONLINE',
                             style: TextStyle(
                               fontSize: 9.5,
                               fontWeight: FontWeight.w900,
@@ -4230,7 +4240,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
             Icon(Icons.cloud_done_rounded, size: 11, color: GrindColors.emerald),
             SizedBox(width: 3),
             Text(
-              'Synced',
+              'Saved',
               style: TextStyle(
                 fontSize: 10,
                 fontWeight: FontWeight.w800,

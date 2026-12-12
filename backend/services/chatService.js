@@ -1,6 +1,7 @@
-import ChatMessage from '../models/ChatMessage.js';
+import { createHash } from 'node:crypto';
+import ChatMessage, { chatRetentionCutoff } from '../models/ChatMessage.js';
 import User from '../models/User.js';
-import { emitToRoom } from './realtimeGateway.js';
+import { emitToRoom, emitToUser } from './realtimeGateway.js';
 import { containsObjectionableContent } from './moderationService.js';
 
 export const BUILT_IN_CHAT_ROOMS = [
@@ -34,6 +35,28 @@ export const normalizeRoomName = (rawRoom, { defaultRoom = null } = {}) => {
   return trimmed;
 };
 
+const directRoomPattern = /^dm:([a-f0-9]{24}):([a-f0-9]{24})$/;
+const directRoomPrefix = /^dm:/i;
+export const isDirectRoom = (room) => directRoomPrefix.test(room);
+
+export function authorizeChatRoom(room, userId) {
+  if (!isDirectRoom(room)) return [];
+  const match = directRoomPattern.exec(room);
+  if (!match || match[1] >= match[2] || !match.slice(1).includes(String(userId))) {
+    throw createValidationError('This conversation is private.', 403);
+  }
+  return match.slice(1);
+}
+
+export function emitChatEvent(room, event, payload) {
+  if (isDirectRoom(room)) {
+    const participants = directRoomPattern.exec(room)?.slice(1) || [];
+    for (const participant of participants) emitToUser(participant, event, payload);
+  } else {
+    emitToRoom(toSocketRoomName(room), event, payload);
+  }
+}
+
 const createValidationError = (message, statusCode = 400) => {
   const error = new Error(message);
   error.statusCode = statusCode;
@@ -62,6 +85,15 @@ export const saveAndBroadcastChatMessage = async ({
     throw createValidationError('Valid room name is required.', 400);
   }
 
+  const participants = authorizeChatRoom(room, senderId);
+  if (participants.length) {
+    const users = await User.find({ _id: { $in: participants } }).select('blockedUsers').lean();
+    if (users.length !== 2 || users.some((user) =>
+      user.blockedUsers?.some((blocked) => participants.includes(String(blocked))))) {
+      throw createValidationError('This conversation is unavailable.', 403);
+    }
+  }
+
   if (typeof rawMessage !== 'string') {
     throw createValidationError('Message text is required.', 400);
   }
@@ -87,11 +119,19 @@ export const saveAndBroadcastChatMessage = async ({
     ? rawClientMessageId.trim()
     : null;
 
+  if (clientMessageId?.length > 128) {
+    throw createValidationError('Invalid client message ID.');
+  }
+  const deliveryKey = clientMessageId
+    ? createHash('sha256').update(JSON.stringify([String(senderId), room, clientMessageId])).digest('hex')
+    : undefined;
+
   if (clientMessageId) {
     const existing = await ChatMessage.findOne({
       sender: senderId,
       room,
-      clientMessageId
+      clientMessageId,
+      createdAt: { $gt: chatRetentionCutoff() }
     }).populate('sender', 'name profileImage');
 
     if (existing) {
@@ -99,7 +139,7 @@ export const saveAndBroadcastChatMessage = async ({
     }
   }
 
-  let senderName = typeof rawSenderName === 'string' && rawSenderName.trim()
+  let senderName = participants.length === 0 && typeof rawSenderName === 'string' && rawSenderName.trim()
     ? rawSenderName.trim()
     : '';
   if (!senderName) {
@@ -107,20 +147,34 @@ export const saveAndBroadcastChatMessage = async ({
     senderName = senderUser?.name?.trim() || 'GRIND-X Athlete';
   }
 
-  const created = await ChatMessage.create({
-    room,
-    sender: senderId,
-    senderName,
-    message,
-    messageType,
-    attachment: attachment ?? null,
-    clientMessageId
-  });
+  let created;
+  try {
+    created = await ChatMessage.create({
+      room,
+      sender: senderId,
+      senderName,
+      message,
+      messageType,
+      attachment: attachment ?? null,
+      clientMessageId,
+      deliveryKey
+    });
+  } catch (error) {
+    if (error.code !== 11000 || !deliveryKey) throw error;
+    const existing = await ChatMessage.findOne({
+      deliveryKey,
+      createdAt: { $gt: chatRetentionCutoff() }
+    }).populate('sender', 'name profileImage');
+    if (!existing) throw createValidationError('This message has expired.', 409);
+    return { message: existing, deduplicated: true };
+  }
 
   await created.populate('sender', 'name profileImage');
   const serialized = created.toObject();
+  delete serialized.deliveryKey;
+  created.deliveryKey = undefined;
 
-  emitToRoom(toSocketRoomName(room), 'chat:message', {
+  emitChatEvent(room, 'chat:message', {
     room,
     data: serialized,
     message: serialized

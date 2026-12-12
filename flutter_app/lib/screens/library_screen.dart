@@ -12,6 +12,7 @@ import '../widgets/grindx_widgets.dart';
 import 'custom_exercise_screen.dart';
 import 'form_check_screen.dart';
 import 'workout_session_screen.dart';
+import 'activity_history_screen.dart';
 
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key});
@@ -355,7 +356,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   )
                 : isTablet
                     ? ListView.builder(
-                        padding: EdgeInsets.fromLTRB(gutter, 4, gutter, 24),
+                        padding: EdgeInsets.fromLTRB(gutter, 4, gutter, 24 + MediaQuery.paddingOf(context).bottom),
                         itemCount: (filtered.length / 2).ceil(),
                         itemBuilder: (_, rowIdx) {
                           final left = filtered[rowIdx * 2];
@@ -378,7 +379,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         },
                       )
                     : ListView.builder(
-                        padding: EdgeInsets.fromLTRB(gutter, 4, gutter, 24),
+                        padding: EdgeInsets.fromLTRB(gutter, 4, gutter, 24 + MediaQuery.paddingOf(context).bottom),
                         itemCount: filtered.length,
                         itemBuilder: (_, index) => buildCard(filtered[index]),
                       ),
@@ -395,6 +396,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       appBar: AppBar(
         title: const Text('Exercises'),
         actions: [
+          const HistoryCalendarButton(area: HistoryArea.workout),
           IconButton(
               onPressed: _openFilters,
               tooltip: 'Filters',
@@ -785,14 +787,18 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                 color: GrindColors.amber,
               ),
               const Spacer(),
-              if (reviews.isNotEmpty)
+              if (reviews.isNotEmpty) ...[
+                const Icon(Icons.star_rounded,
+                    size: 15, color: GrindColors.amber),
+                const SizedBox(width: 3),
                 Text(
-                  '★ ${avgRating.toStringAsFixed(1)} (${reviews.length})',
+                  '${avgRating.toStringAsFixed(1)} (${reviews.length})',
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
+              ],
             ],
           ),
           const SizedBox(height: 10),
@@ -1547,6 +1553,7 @@ class _ExerciseCard extends StatelessWidget {
             'assets/images/strength-equipment.jpg',
             width: 40,
             height: 40,
+            cacheWidth: 160,
             fit: BoxFit.cover,
             excludeFromSemantics: true,
           ),

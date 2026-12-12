@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
+import 'activity_history_screen.dart';
 
 typedef ScheduledTraining = ({
   int weekday,
@@ -45,7 +46,8 @@ class _ProgramScheduleScreenState extends State<ProgramScheduleScreen> {
     final days = widget.sessions.where((session) => session.weekday == _day);
     return Scaffold(
       appBar: AppBar(
-          title: Text(widget.program ? 'Program weeks' : 'Week calendar')),
+          title: Text(widget.program ? 'Program weeks' : 'Week calendar'),
+          actions: const [HistoryCalendarButton(area: HistoryArea.workout)]),
       body: GrindPageContainer(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),

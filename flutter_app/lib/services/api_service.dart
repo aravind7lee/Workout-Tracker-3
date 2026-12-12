@@ -380,6 +380,15 @@ class ApiService {
   }
 
   // ---- REAL-TIME CHAT & COMMUNITY ----
+  Future<Map<String, dynamic>> fetchChatUsers({String? after, String search = ''}) async {
+    final query = Uri(queryParameters: {
+      if (after != null) 'after': after,
+      if (search.isNotEmpty) 'q': search,
+    }).query;
+    final res = await _request('GET', '/chat/users?$query');
+    return Map<String, dynamic>.from(res as Map);
+  }
+
   Future<Map<String, dynamic>> fetchChatRooms() async {
     final res = await _request('GET', '/chat/rooms');
     return Map<String, dynamic>.from(res as Map);

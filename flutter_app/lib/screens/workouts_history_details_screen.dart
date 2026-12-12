@@ -1,3 +1,4 @@
+import 'activity_history_screen.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -284,6 +285,7 @@ class _WorkoutsHistoryScreenState extends State<WorkoutsHistoryScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('History'),
+        actions: const [HistoryCalendarButton(area: HistoryArea.workout)],
       ),
       body: GrindPageContainer(
         child: Column(
@@ -999,6 +1001,7 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
       appBar: AppBar(
         title: const Text('WORKOUT DETAILS'),
         actions: [
+          SendToUsersButton(summary: _formatSummary(workout)),
           IconButton(
             tooltip: 'Edit Title & Notes',
             onPressed: () => _showEditDialog(workout),
@@ -1054,7 +1057,7 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
                         _StatusPill(
                           label: !state.isCloudUser
                               ? 'Local'
-                              : (workout.synced ? 'Synced' : 'Queued'),
+                              : (workout.synced ? 'Saved' : 'Pending'),
                           color: !state.isCloudUser
                               ? muted
                               : (workout.synced

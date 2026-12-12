@@ -1252,6 +1252,8 @@ class WeeklyProgressReportRecord {
 
 enum ChatSendStatus { sending, sent, failed }
 
+const chatRetention = Duration(days: 14);
+
 class ChatRoomInfo {
   final String id;
   final String name;

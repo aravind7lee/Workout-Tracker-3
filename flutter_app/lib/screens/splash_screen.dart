@@ -25,6 +25,7 @@ class _SplashScreenState extends State<SplashScreen>
       if (status == AnimationStatus.completed) _scheduleRoute();
     });
   bool _hasRouted = false;
+  bool _imagesWarmed = false;
 
   void _scheduleRoute() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -57,6 +58,22 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!_imagesWarmed) {
+      _imagesWarmed = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        precacheImage(grindTrainingFloorImage, context, onError: (_, __) {});
+        precacheImage(grindStrengthImage, context, onError: (_, __) {});
+        precacheImage(grindLogoImage, context, onError: (_, __) {});
+        // Thumbnails used in lists decode at small sizes; warm them too.
+        precacheImage(
+            const ResizeImage(
+                AssetImage('assets/images/strength-equipment.jpg'),
+                width: 160),
+            context,
+            onError: (_, __) {});
+      });
+    }
     if (GrindLayout.reduceMotion(context)) {
       _entrance.value = 1;
     } else if (_entrance.isDismissed) {

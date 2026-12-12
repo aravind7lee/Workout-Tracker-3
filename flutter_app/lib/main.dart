@@ -1,7 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:sqflite/sqflite.dart' show databaseFactory;
+import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart'
+    show databaseFactoryFfiWebNoWebWorker;
 
 import 'screens/splash_screen.dart';
 import 'state/app_state.dart';
@@ -9,6 +13,10 @@ import 'theme/app_theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // sqflite has no web backend; use the wasm one (web only).
+  if (kIsWeb) databaseFactory = databaseFactoryFfiWebNoWebWorker;
+  // Keep decoded photos/avatars around so screens don't re-decode them.
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 160 << 20;
   runApp(const GrindXApp());
 }
 

@@ -195,8 +195,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
       FocusScope.of(context).unfocus();
       _showSnack(
         state.isCloudUser && state.isOnline
-            ? 'Profile saved & synced to cloud!'
-            : 'Profile saved locally (${state.isCloudUser ? 'queued for sync' : 'offline mode'}).',
+            ? 'Profile saved!'
+            : 'Profile saved.',
       );
     } finally {
       if (mounted) setState(() => _savingProfile = false);
@@ -215,7 +215,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
       if (!mounted) return;
       _showSnack(
         state.isCloudUser && state.isOnline
-            ? 'Preferences saved & synced!'
+            ? 'Preferences saved!'
             : 'Preferences saved locally.',
       );
     } finally {
@@ -233,12 +233,12 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
 
   Future<void> _handleForceSync(AppState state) async {
     if (!state.isCloudUser) {
-      _showSnack('Offline guest mode: switch to a Cloud account to sync.');
+      _showSnack('Sign in to update your account.');
       return;
     }
     if (!state.isOnline) {
       _showSnack(
-          'You are offline. ${state.pendingSyncCount} items stay safe in SQLite.');
+          'You are offline. Your changes are saved.');
       return;
     }
     await state.refreshAndSyncAll();
@@ -247,7 +247,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
       _settingsDraft = state.settings;
       _hydrateProfileFields(state.currentUser);
     });
-    _showSnack('Cloud sync complete (${state.pendingSyncCount} pending).');
+    _showSnack('Up to date.');
   }
 
   Future<void> _confirmClearLocalCache(AppState state) async {
@@ -255,7 +255,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text(
-          'Clear Local SQLite Cache?',
+          'Clear Saved Data on This Device?',
           style: TextStyle(fontWeight: FontWeight.w900),
         ),
         content: const Text(
@@ -277,7 +277,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     if (confirmed != true) return;
     await state.clearLocalCache();
     if (!mounted) return;
-    _showSnack('Local SQLite cache cleared.');
+    _showSnack('saved data on this device cleared.');
   }
 
   Future<void> _handleLogout(AppState state) async {
@@ -794,7 +794,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     final user = state.currentUser;
     final displayName = user?.name ?? 'Gym Athlete';
     final displayEmail = user?.email ?? 'offline@grindx.local';
-    final isGuest = user?.isOfflineGuest ?? true;
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
@@ -842,35 +841,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                         spacing: 6,
                         runSpacing: 4,
                         children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: (isGuest
-                                      ? GrindColors.amber
-                                      : GrindColors.emerald)
-                                  .withValues(alpha: 0.16),
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: (isGuest
-                                        ? GrindColors.amber
-                                        : GrindColors.emerald)
-                                    .withValues(alpha: 0.45),
-                              ),
-                            ),
-                            child: Text(
-                              isGuest
-                                  ? 'Offline Guest • Local SQLite'
-                                  : 'Cloud Account • Sync Enabled',
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w800,
-                                color: isGuest
-                                    ? GrindColors.amber
-                                    : GrindColors.emerald,
-                              ),
-                            ),
-                          ),
                           Container(
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 8, vertical: 3),
@@ -1435,7 +1405,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               contentPadding: EdgeInsets.zero,
               activeTrackColor: GrindColors.red,
               title: const Text(
-                'Cloud workout alerts',
+                'Workout alerts',
                 style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
               ),
               subtitle: Text(
@@ -1490,7 +1460,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
               ),
               subtitle: Text(
-                'Sync SQLite queue automatically when online',
+                'Send pending changes when connected',
                 style: TextStyle(fontSize: 12, color: _mutedColor(context)),
               ),
               value: _settingsDraft.autoSync,
@@ -1642,7 +1612,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 label: Text(
                   state.isSyncing
                       ? 'Syncing...'
-                      : 'Force Cloud Sync Now ($pending pending)',
+                      : 'Update now ($pending)',
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),
@@ -1663,7 +1633,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 onPressed: () => _confirmClearLocalCache(state),
                 icon: const Icon(Icons.delete_sweep_outlined, size: 19),
                 label: const Text(
-                  'Clear Local SQLite Cache',
+                  'Clear Saved Data on This Device',
                   style: TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),
@@ -1684,7 +1654,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 onPressed: () => _handleLogout(state),
                 icon: const Icon(Icons.logout_rounded, size: 19),
                 label: const Text(
-                  'Sign Out / Switch to Cloud Login',
+                  'Sign Out / Sign in',
                   style: TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),
@@ -1736,7 +1706,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 icon: const Icon(Icons.delete_forever_rounded, size: 19),
                 label: Text(
                   state.isCloudUser
-                      ? 'Delete Account & All Cloud Data'
+                      ? 'Delete Account & All Data'
                       : 'Erase Guest Profile & Local Data',
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
@@ -1774,9 +1744,9 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     if (!state.isCloudUser) {
       accent = GrindColors.amber;
       icon = Icons.cloud_off_rounded;
-      title = 'Cloud Sign-In Required';
+      title = 'Sign-In Required';
       subtitle =
-          'Sign in with a Cloud account to link push notifications to this device.';
+          'Sign in to link push notifications to this device.';
     } else if (!_settingsDraft.pushNotifications) {
       accent = _mutedColor(context);
       icon = Icons.notifications_off_outlined;
@@ -1792,7 +1762,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               ? '${state.registeredDevicesCount} active device(s)'
               : 'Device token registered';
           final backendWarn = state.backendFcmConfigured == false
-              ? ' • Server Admin credentials pending'
+              ? ''
               : '';
           subtitle = '$devText$backendWarn';
           actionLabel = _sendingTestPush ? 'Sending...' : 'Send Test Push';

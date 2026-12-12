@@ -14,11 +14,14 @@ import '../widgets/grindx_widgets.dart';
 import 'fitness_hub_screens.dart';
 import 'onboarding_screen.dart';
 import 'privacy_legal_screen.dart';
+import 'activity_history_screen.dart';
 import 'profile_settings_screen.dart';
 import 'workouts_history_details_screen.dart';
 
 class MyProfileScreen extends StatefulWidget {
-  const MyProfileScreen({super.key, this.onOpenMenu});
+  const MyProfileScreen({super.key, this.onOpenMenu, this.onOpenSearch});
+
+  final VoidCallback? onOpenSearch;
 
   final VoidCallback? onOpenMenu;
 
@@ -78,11 +81,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
       if (!mounted) return;
       _syncControllersFromUser(state.currentUser);
       setState(() => _lastSyncAt = DateTime.now());
-      _showSnack(
-        state.isCloudUser && state.isOnline
-            ? 'Profile synced with Cloud'
-            : 'Loaded latest offline SQLite data',
-      );
+      _showSnack('Profile refreshed');
     } finally {
       if (mounted) setState(() => _refreshing = false);
     }
@@ -109,17 +108,13 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
       if (croppedBytes == null || !mounted) return;
 
       setState(() => _uploadingPhoto = true);
-      final res = await state.updateProfilePhotoBytes(croppedBytes);
+      await state.updateProfilePhotoBytes(croppedBytes);
       if (!mounted) return;
       setState(() {
         _uploadingPhoto = false;
         _lastSyncAt = DateTime.now();
       });
-      _showSnack(
-        res.syncedCloud
-            ? 'Profile photo cropped & synced to Cloudinary!'
-            : 'Profile photo saved locally (auto-syncs when online).',
-      );
+      _showSnack('Profile photo updated.');
     } catch (e) {
       if (!mounted) return;
       setState(() => _uploadingPhoto = false);
@@ -178,7 +173,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                   ),
                   title: const Text('Choose from Gallery',
                       style: TextStyle(fontWeight: FontWeight.w800)),
-                  subtitle: const Text('Crop & upload to Cloudinary'),
+                  subtitle: const Text('Crop and save your photo'),
                   onTap: () {
                     Navigator.of(ctx).pop();
                     unawaited(_pickAndCropPhoto(state, ImageSource.gallery));
@@ -270,7 +265,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
       });
       _showSnack(
         state.isCloudUser && state.isOnline
-            ? 'Profile updated & synced!'
+            ? 'Profile updated!'
             : 'Profile updated offline!',
       );
     } finally {
@@ -520,6 +515,10 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
       appBar: AppBar(
         title: const Text('Profile'),
         actions: [
+          if (widget.onOpenSearch != null)
+            IconButton(onPressed: widget.onOpenSearch, tooltip: 'Search',
+                icon: const Icon(Icons.search_rounded)),
+          const HistoryCalendarButton(),
           if (widget.onOpenMenu != null)
             IconButton(
               onPressed: widget.onOpenMenu,
@@ -551,7 +550,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
               GrindLayout.gutter(context),
               12,
               GrindLayout.gutter(context),
-              32,
+              24 + MediaQuery.paddingOf(context).bottom,
             ),
             children: [
               Row(
@@ -785,8 +784,8 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                                   Expanded(
                                     child: Text(
                                       isOnline
-                                          ? 'Active • Real-time Sync'
-                                          : 'Active • Offline SQLite Mode',
+                                          ? 'Active'
+                                          : 'Offline',
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
                                         fontWeight: FontWeight.w800,
@@ -798,28 +797,6 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                               ),
                             ],
                           ),
-                        ),
-                        Text(
-                          'Data Storage',
-                          style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: muted),
-                        ),
-                        const SizedBox(height: 4),
-                        const Row(
-                          children: [
-                            Icon(Icons.storage_rounded, size: 15),
-                            SizedBox(width: 5),
-                            Expanded(
-                              child: Text(
-                                'SQLite Offline DB • Cloud Database • Cloudinary • Cross-device',
-                                style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700),
-                              ),
-                            ),
-                          ],
                         ),
                       ],
                     ],
@@ -854,7 +831,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                           const Spacer(),
                           Flexible(
                             child: Text(
-                              'LAST SYNC $syncLabel',
+                              'UPDATED $syncLabel',
                               textAlign: TextAlign.right,
                               overflow: TextOverflow.ellipsis,
                               style: GrindText.mono(context,
@@ -1045,7 +1022,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                       title: const Text('App Settings & Notifications',
                           style: TextStyle(fontWeight: FontWeight.w800)),
                       subtitle: Text(
-                        'Theme, units, rest timer, cloud sync & backup',
+                        'Theme, units, rest timer & backup',
                         style: TextStyle(fontSize: 12, color: muted),
                       ),
                       trailing: Icon(Icons.chevron_right_rounded, color: muted),

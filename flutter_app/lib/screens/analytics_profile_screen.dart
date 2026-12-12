@@ -1,3 +1,4 @@
+import 'activity_history_screen.dart';
 import 'dart:math' as math;
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
@@ -49,16 +50,16 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
 
   Future<void> _handleSyncNow(AppState state) async {
     if (!state.isCloudUser) {
-      _showSnack('Offline guest mode: switch to a Cloud account to sync.');
+      _showSnack('Sign in to update your account.');
       return;
     }
     if (!state.isOnline) {
-      _showSnack('No internet connection. Pending items stay safe in SQLite.');
+      _showSnack('No internet connection. Your changes are saved.');
       return;
     }
     await state.refreshAndSyncAll();
     if (!mounted) return;
-    _showSnack('Sync complete (${state.pendingSyncCount} pending).');
+    _showSnack('Up to date.');
   }
 
   Future<void> _handleLogout(AppState state) async {
@@ -94,7 +95,7 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
     if (confirmed != true) return;
     await state.clearLocalCache();
     if (!mounted) return;
-    _showSnack('Local SQLite cache cleared.');
+    _showSnack('saved data on this device cleared.');
   }
 
   void _showSnack(String message) {
@@ -130,7 +131,7 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
     final listContent = GrindPageContainer(
       child: ListView(
         padding: EdgeInsets.fromLTRB(
-            GrindLayout.gutter(context), 10, GrindLayout.gutter(context), 28),
+            GrindLayout.gutter(context), 10, GrindLayout.gutter(context), 24 + MediaQuery.paddingOf(context).bottom),
         children: [
           _buildVolumeProgress(context, state),
           const SizedBox(height: 10),
@@ -196,6 +197,7 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
       appBar: AppBar(
         title: const Text('Progress'),
         actions: [
+          const HistoryCalendarButton(),
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: TextButton.icon(
@@ -727,7 +729,7 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
       ),
       (
         title: 'Support & Offline Guide',
-        subtitle: 'Live backend health check, feedback & FAQs',
+        subtitle: 'Feedback & FAQs',
         icon: Icons.support_agent_rounded,
         color: GrindColors.blue,
         onTap: () => push(const ContactSupportScreen()),
@@ -1851,38 +1853,6 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                             fontSize: 12, color: _mutedColor(context)),
                         overflow: TextOverflow.ellipsis,
                       ),
-                      const SizedBox(height: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: (isGuest
-                                  ? GrindColors.amber
-                                  : GrindColors.emerald)
-                              .withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(99),
-                          border: Border.all(
-                            color: (isGuest
-                                    ? GrindColors.amber
-                                    : GrindColors.emerald)
-                                .withValues(alpha: 0.45),
-                          ),
-                        ),
-                        child: Text(
-                          isGuest
-                              ? 'Offline Guest • Local SQLite'
-                              : 'Cloud Account • Sync Enabled',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w800,
-                            color: isGuest
-                                ? GrindColors.amber
-                                : GrindColors.emerald,
-                          ),
-                        ),
-                      ),
                     ],
                   ),
                 ),
@@ -1934,7 +1904,7 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                 label: Text(
                   state.isSyncing
                       ? 'Syncing...'
-                      : 'Sync Now ($pending pending)',
+                      : 'Update now ($pending)',
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),
@@ -1956,7 +1926,7 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                   size: 18,
                 ),
                 label: Text(
-                  isGuest ? 'Switch to Cloud Login' : 'Sign Out',
+                  isGuest ? 'Sign in' : 'Sign Out',
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),

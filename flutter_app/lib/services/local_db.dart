@@ -515,6 +515,16 @@ class LocalDb {
         .delete('meal_templates', where: 'local_id = ?', whereArgs: [localId]);
   }
 
+  Future<List<HydrationRecord>> getHydrationHistory() async {
+    final d = await db;
+    final rows = await d.query('hydration_logs', orderBy: 'date_key DESC');
+    return [
+      for (final row in rows)
+        HydrationRecord(dateKey: row['date_key'] as String,
+          amountMl: row['amount_ml'] as int, targetMl: row['target_ml'] as int),
+    ];
+  }
+
   Future<HydrationRecord> getHydration(String dateKey) async {
     final d = await db;
     final rows = await d.query('hydration_logs',
@@ -671,17 +681,29 @@ class LocalDb {
   }
 
   // ---- CHAT MESSAGES ----
+  Future<void> pruneExpiredChats() async {
+    final d = await db;
+    final cutoff = DateTime.now().subtract(chatRetention);
+    final where = "julianday(created_at) <= julianday(CASE WHEN substr(created_at, -1) = 'Z' THEN ? ELSE ? END)";
+    final args = [cutoff.toUtc().toIso8601String(), cutoff.toIso8601String()];
+    await d.transaction((txn) async {
+      await txn.delete('sync_queue', where: "entity_type = 'chat' AND ($where OR local_id IN (SELECT local_id FROM chat_messages WHERE $where))", whereArgs: [...args, ...args]);
+      await txn.delete('chat_messages', where: where, whereArgs: args);
+    });
+  }
+
   Future<List<ChatMessageRecord>> getChatMessages(String room,
       {int limit = 200}) async {
     final d = await db;
+    await pruneExpiredChats();
     final rows = await d.query(
       'chat_messages',
       where: 'room = ?',
       whereArgs: [room],
-      orderBy: 'created_at ASC',
+      orderBy: 'julianday(created_at) DESC',
       limit: limit,
     );
-    return rows.map((r) {
+    return rows.reversed.map((r) {
       final rawStatus = (r['send_status'] as String?) ?? 'sent';
       final isPending = (r['pending'] as int) == 1;
       final status = switch (rawStatus) {
@@ -718,7 +740,7 @@ class LocalDb {
         'sender_name': msg.senderName,
         'message': msg.message,
         'message_type': msg.messageType,
-        'created_at': msg.createdAt.toIso8601String(),
+        'created_at': msg.createdAt.toUtc().toIso8601String(),
         'pending': msg.pending ? 1 : 0,
         'send_status': msg.sendStatus.name,
         'error_message': msg.errorMessage,
@@ -931,6 +953,20 @@ class LocalDb {
       where: 'local_id = ? OR remote_id = ?',
       whereArgs: [localOrRemoteId, localOrRemoteId],
     );
+  }
+
+  /// Swaps an offline draft for the server copy so the post isn't listed twice.
+  Future<void> replaceCommunityDraft(
+      String draftLocalId, CommunityPostRecord published) async {
+    final d = await db;
+    await d.transaction((txn) async {
+      await txn.delete('community_posts',
+          where: 'local_id = ?', whereArgs: [draftLocalId]);
+      await txn.delete('sync_queue',
+          where: 'entity_type = ? AND local_id = ?',
+          whereArgs: ['post', draftLocalId]);
+    });
+    await upsertCommunityPost(published);
   }
 
   // ---- SYNC QUEUE ----

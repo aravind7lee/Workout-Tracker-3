@@ -1,5 +1,8 @@
 import mongoose from 'mongoose';
 
+export const CHAT_RETENTION_SECONDS = 14 * 24 * 60 * 60;
+export const chatRetentionCutoff = () => new Date(Date.now() - CHAT_RETENTION_SECONDS * 1000);
+
 const chatMessageSchema = new mongoose.Schema({
   room: {
     type: String,
@@ -32,6 +35,7 @@ const chatMessageSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.Mixed,
     default: null
   },
+  deliveryKey: { type: String, select: false },
   clientMessageId: {
     type: String,
     trim: true,
@@ -39,7 +43,9 @@ const chatMessageSchema = new mongoose.Schema({
   }
 }, { timestamps: true });
 
+chatMessageSchema.index({ createdAt: 1 }, { expireAfterSeconds: CHAT_RETENTION_SECONDS });
 chatMessageSchema.index({ room: 1, createdAt: -1 });
+chatMessageSchema.index({ deliveryKey: 1 }, { unique: true, sparse: true });
 chatMessageSchema.index({ sender: 1, room: 1, clientMessageId: 1 });
 
 export default mongoose.model('ChatMessage', chatMessageSchema);

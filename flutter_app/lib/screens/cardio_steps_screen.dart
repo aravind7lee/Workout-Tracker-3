@@ -1,3 +1,4 @@
+import 'activity_history_screen.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -691,8 +692,9 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
       appBar: AppBar(
         title: const Text('Cardio & steps'),
         actions: [
+          const HistoryCalendarButton(area: HistoryArea.cardio),
           IconButton(
-            tooltip: 'Sync Cardio Data',
+            tooltip: 'Refresh cardio data',
             onPressed: state.isCloudUser && state.isOnline
                 ? state.loadCardioSummary
                 : null,

@@ -162,10 +162,10 @@ class SocketService {
     required String clientMessageId,
     String messageType = 'text',
     Map<String, dynamic>? attachment,
-    void Function(bool ok)? onAck,
+    void Function(Map<String, dynamic>? response)? onAck,
   }) {
     if (_socket?.connected != true) {
-      onAck?.call(false);
+      onAck?.call(null);
       return;
     }
     _socket!.emitWithAck(
@@ -179,9 +179,7 @@ class SocketService {
         if (attachment != null) 'attachment': attachment,
       },
       ack: (res) {
-        final map = _asMap(res);
-        final ok = map != null && map['success'] == true;
-        onAck?.call(ok);
+        onAck?.call(_asMap(res));
       },
     );
   }

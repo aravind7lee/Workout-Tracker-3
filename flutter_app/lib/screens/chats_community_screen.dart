@@ -8,6 +8,7 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
 import 'privacy_legal_screen.dart';
+import 'activity_history_screen.dart';
 
 class ChatsCommunityScreen extends StatefulWidget {
   const ChatsCommunityScreen({super.key});
@@ -41,7 +42,7 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
     _tabController.addListener(() {
       if (_tabController.index == 1 && !_tabController.indexIsChanging) {
         final s = _appState;
@@ -132,7 +133,7 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
       _showSnack(
         state.isCloudUser && state.isOnline
             ? 'Post shared with community.'
-            : 'Post cached offline & queued for sync.',
+            : 'Post will publish when you reconnect.',
       );
     } catch (e) {
       _showSnack(_cleanError(e));
@@ -143,7 +144,7 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
 
   Future<void> _handleToggleLike(AppState state, CommunityPostRecord post) async {
     if (!state.isCloudUser) {
-      _showSnack('Sign in with a cloud account to like posts.');
+      _showSnack('Sign in to like posts.');
       return;
     }
     if (!state.isOnline) {
@@ -420,7 +421,7 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                           )
                         else
                           const GrindErrorState(
-                            message: 'Cloud sign-in & internet connection required to post comments.',
+                            message: 'Sign in and connect to post comments.',
                           ),
                       ],
                     ),
@@ -460,6 +461,7 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
           text: unreadTotal > 0 ? 'Channels ($unreadTotal)' : 'Channels',
         ),
         const Tab(icon: Icon(Icons.dynamic_feed_rounded, size: 18), text: 'Feed'),
+        const Tab(icon: Icon(Icons.people_outline_rounded, size: 18), text: 'Users'),
       ],
     );
 
@@ -468,6 +470,7 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
       children: [
         _buildChannelsTab(context, state),
         _buildCommunityFeedTab(context, state),
+        const ChatUsersList(),
       ],
     );
 
@@ -504,6 +507,7 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
       appBar: AppBar(
         title: const Text('Community'),
         actions: [
+          const HistoryCalendarButton(),
           Padding(
             padding: const EdgeInsets.only(right: 14),
             child: Center(child: _buildConnectionPill(state)),
@@ -597,12 +601,12 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
       },
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 24),
+        padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 24 + MediaQuery.paddingOf(context).bottom),
         children: [
           if (!state.isCloudUser) ...[
             const GrindErrorState(
               message:
-                  'Sign in with a cloud GRIND-X account to send real-time messages and view live gym channels.',
+                  'Sign in to message users and join channels.',
             ),
             const SizedBox(height: 12),
           ] else if (!state.isOnline) ...[
@@ -625,7 +629,7 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
             title: 'Gym Channels',
             subtitle: state.socketConnected
                 ? '${state.onlineAthletes} athletes online right now'
-                : 'Synced channels cached locally',
+                : 'Your gym channels',
           ),
           const SizedBox(height: 10),
           if (rooms.isEmpty)
@@ -675,7 +679,7 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                               children: [
                                 Expanded(
                                   child: Text(
-                                    '# ${room.name}',
+                                    room.id.startsWith('dm:') ? room.name : '# ${room.name}',
                                     style: const TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w800,
@@ -761,7 +765,7 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
       onRefresh: state.loadCommunityPosts,
       child: GrindPageContainer(
         child: ListView(
-          padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 24),
+          padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 24 + MediaQuery.paddingOf(context).bottom),
           children: [
             InkWell(
               borderRadius: BorderRadius.circular(14),
@@ -1177,7 +1181,9 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
 class _ChatConversationScaffold extends StatelessWidget {
   final ChatRoomInfo room;
 
-  const _ChatConversationScaffold({required this.room});
+  const _ChatConversationScaffold({required this.room, this.draft});
+
+  final String? draft;
 
   @override
   Widget build(BuildContext context) {
@@ -1196,8 +1202,8 @@ class _ChatConversationScaffold extends StatelessWidget {
             ),
             Text(
               state.socketConnected
-                  ? 'Real-time • ${state.onlineAthletes} online'
-                  : 'Offline cached',
+                  ? (room.id.startsWith('dm:') ? 'Private chat · Messages expire after 14 days' : 'Real-time • ${state.onlineAthletes} online')
+                  : 'Offline',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -1218,7 +1224,7 @@ class _ChatConversationScaffold extends StatelessWidget {
           ),
         ],
       ),
-      body: _ChatConversationBody(room: room),
+      body: _ChatConversationBody(room: room, draft: draft),
     );
   }
 }
@@ -1226,7 +1232,9 @@ class _ChatConversationScaffold extends StatelessWidget {
 class _ChatConversationBody extends StatefulWidget {
   final ChatRoomInfo room;
 
-  const _ChatConversationBody({super.key, required this.room});
+  const _ChatConversationBody({super.key, required this.room, this.draft});
+
+  final String? draft;
 
   @override
   State<_ChatConversationBody> createState() => _ChatConversationBodyState();
@@ -1245,6 +1253,7 @@ class _ChatConversationBodyState extends State<_ChatConversationBody> {
   @override
   void initState() {
     super.initState();
+    _chatCtrl.text = widget.draft ?? '';
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final s = context.read<AppState>();
@@ -1457,7 +1466,7 @@ class _ChatConversationBodyState extends State<_ChatConversationBody> {
           const Padding(
             padding: EdgeInsets.fromLTRB(12, 8, 12, 0),
             child: GrindErrorState(
-              message: 'Guest session cannot send messages to cloud channels. Sign in to participate.',
+              message: 'Sign in to send messages.',
             ),
           ),
         Expanded(
@@ -1607,7 +1616,7 @@ class _ChatConversationBodyState extends State<_ChatConversationBody> {
                         decoration: InputDecoration(
                           hintText: state.isCloudUser
                               ? 'Message #${widget.room.name}...'
-                              : 'Sign in with cloud account to send messages',
+                              : 'Sign in to send messages',
                         ),
                       ),
                     ),
@@ -1848,6 +1857,234 @@ class _ChatConversationBodyState extends State<_ChatConversationBody> {
         child: isMe
             ? GestureDetector(onLongPress: () => _confirmDelete(state, msg), child: bubble)
             : bubble,
+      ),
+    );
+  }
+}
+
+/// Opens the directory with a prefilled message. Sending remains an explicit action.
+void openShareToUsers(BuildContext context, String summary) {
+  final draft = summary.characters.length > 740
+      ? '${summary.characters.take(736)}…'
+      : summary;
+  Navigator.of(context).push(MaterialPageRoute<void>(
+    builder: (_) => Scaffold(
+      appBar: AppBar(title: const Text('Send to users')),
+      body: ChatUsersList(draft: draft),
+    ),
+  ));
+}
+
+/// Opens a chat room (channel or private chat) directly, e.g. from search.
+void openChatRoom(BuildContext context, ChatRoomInfo room) {
+  Navigator.of(context).push(MaterialPageRoute<void>(
+    builder: (_) => _ChatConversationScaffold(room: room),
+  ));
+}
+
+class ChatUsersList extends StatefulWidget {
+  const ChatUsersList({super.key, this.draft});
+
+  final String? draft;
+
+  @override
+  State<ChatUsersList> createState() => _ChatUsersListState();
+}
+
+class _ChatUsersListState extends State<ChatUsersList> {
+  final _users = <({String id, String name})>[];
+  String _search = '';
+  String? _next;
+  bool _loading = true;
+  bool _failed = false;
+  Timer? _debounce;
+  int _request = 0;
+  String? _viewer;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final state = context.watch<AppState>();
+    final viewer = state.isCloudUser ? state.currentUser?.id : null;
+    if (viewer == _viewer) return;
+    _viewer = viewer;
+    _users.clear();
+    _next = null;
+    _request++;
+    if (viewer != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _viewer == viewer) unawaited(_load());
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load({bool append = false}) async {
+    final request = ++_request;
+    setState(() {
+      _loading = true;
+      _failed = false;
+      if (!append) {
+        _users.clear();
+        _next = null;
+      }
+    });
+    try {
+      final page = await ApiService.instance.fetchChatUsers(
+        after: append ? _next : null,
+        search: _search.trim(),
+      );
+      if (!mounted || request != _request) return;
+      setState(() {
+        for (final row in (page['users'] as List? ?? const [])) {
+          if (row case {'_id': final String id, 'name': final String name}) {
+            if (!_users.any((user) => user.id == id)) {
+              _users.add((id: id, name: name));
+            }
+          }
+        }
+        _next = page['next'] as String?;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted || request != _request) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    if (!state.isCloudUser) {
+      return const Center(child: Text('Sign in to find and message users.'));
+    }
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.all(GrindLayout.gutter(context)).add(EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom)),
+        itemCount: _users.length + 2,
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (widget.draft != null && widget.draft!.trim().isNotEmpty)
+                  GrindSurfaceCard(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: [
+                          Icon(Icons.outbox_outlined,
+                              size: 16, color: GrindColors.mutedOf(context)),
+                          const SizedBox(width: 6),
+                          Text('Message preview',
+                              style: GrindText.caption(context)),
+                        ]),
+                        const SizedBox(height: 6),
+                        Text(
+                          widget.draft!,
+                          maxLines: 4,
+                          overflow: TextOverflow.ellipsis,
+                          style: GrindText.body(context, size: 13),
+                        ),
+                      ],
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: TextField(
+                    maxLength: 80,
+                    decoration: const InputDecoration(
+                      hintText: 'Find users by name',
+                      prefixIcon: Icon(Icons.search_rounded),
+                      counterText: '',
+                    ),
+                    onChanged: (value) {
+                      _search = value;
+                      _request++;
+                      _debounce?.cancel();
+                      _debounce = Timer(
+                        const Duration(milliseconds: 250),
+                        () => unawaited(_load()),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            );
+          }
+          if (index <= _users.length) {
+            final user = _users[index - 1];
+            if (state.blockedUserIds.contains(user.id)) {
+              return const SizedBox.shrink();
+            }
+            return ListTile(
+              leading: CircleAvatar(child: Text(user.name.trim().isEmpty
+                  ? '?'
+                  : user.name.trim().characters.first.toUpperCase())),
+              title: Text(user.name),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () {
+                final ids = [state.currentUser!.id, user.id]..sort();
+                final room = ChatRoomInfo(
+                  id: 'dm:${ids.join(':')}',
+                  name: user.name,
+                  description: 'Private chat',
+                );
+                Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) =>
+                      _ChatConversationScaffold(room: room, draft: widget.draft),
+                ));
+              },
+            );
+          }
+          if (_loading) {
+            return const Padding(
+              padding: EdgeInsets.all(16),
+              child: Center(child: CircularProgressIndicator()),
+            );
+          }
+          if (_failed && _users.isEmpty) {
+            return GrindEmptyState(
+              icon: state.isOnline
+                  ? Icons.person_search_outlined
+                  : Icons.cloud_off_outlined,
+              title: 'Couldn’t load users',
+              subtitle: state.isOnline
+                  ? 'The user directory didn’t respond. Try again in a moment.'
+                  : 'You’re offline. Connect to find people to message.',
+              actionLabel: 'Retry',
+              onAction: _load,
+            );
+          }
+          if (_failed || _next != null) {
+            return TextButton.icon(
+              onPressed: () => _load(append: _next != null),
+              icon: Icon(_failed ? Icons.refresh_rounded : Icons.expand_more_rounded),
+              label: Text(_failed ? 'Couldn’t load more. Retry' : 'Load more'),
+            );
+          }
+          return _users.isEmpty
+              ? GrindEmptyState(
+                  icon: Icons.person_search_outlined,
+                  title: 'No users found',
+                  subtitle: _search.trim().isEmpty
+                      ? 'No one else is in the directory yet.'
+                      : 'No one matches “${_search.trim()}”.',
+                )
+              : const SizedBox.shrink();
+        },
       ),
     );
   }

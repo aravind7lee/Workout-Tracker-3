@@ -565,7 +565,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           SnackBar(
             content: Text(
               state.isCloudUser && state.isOnline
-                  ? 'Fitness profile, targets & split synced to cloud!'
+                  ? 'Fitness profile, targets & split saved!'
                   : 'Fitness profile & targets saved offline!',
             ),
           ),
@@ -902,7 +902,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: const Text(
-                  'ACTIVE & SYNCED',
+                  'ACTIVE',
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w900,

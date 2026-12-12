@@ -8,7 +8,8 @@ import http from 'http';
 import jwt from 'jsonwebtoken';
 import { Server as SocketIOServer } from 'socket.io';
 import { initializeRealtimeGateway, emitPublic, getOnlineUsersCount } from './services/realtimeGateway.js';
-import { normalizeRoomName, saveAndBroadcastChatMessage, toSocketRoomName } from './services/chatService.js';
+import ChatMessage from './models/ChatMessage.js';
+import { authorizeChatRoom, isDirectRoom, normalizeRoomName, saveAndBroadcastChatMessage, toSocketRoomName } from './services/chatService.js';
 
 // Import routes
 import authRoutes from './routes/auth.js';
@@ -282,6 +283,7 @@ const connectDB = async () => {
 
 // Start server
 connectDB()
+  .then(() => ChatMessage.createIndexes())
   .then(() => {
     const server = http.createServer(app);
     const io = new SocketIOServer(server, {
@@ -317,7 +319,12 @@ connectDB()
       if (!room) {
         return sendAck(ack, { success: false, message: 'Valid room name is required.' });
       }
-      socket[action](toSocketRoomName(room));
+      try {
+        authorizeChatRoom(room, socket.userId);
+      } catch (error) {
+        return sendAck(ack, { success: false, message: error.message });
+      }
+      if (!isDirectRoom(room)) socket[action](toSocketRoomName(room));
       return sendAck(ack, { success: true, room });
     };
 
@@ -363,7 +370,7 @@ connectDB()
 
       socket.on('chat:typing', (payload = {}) => {
         const room = normalizeRoomName(payload?.room, { defaultRoom: 'general' });
-        if (!room) return;
+        if (!room || isDirectRoom(room) || !socket.rooms.has(toSocketRoomName(room))) return;
         const userName = typeof payload?.userName === 'string' && payload.userName.trim()
           ? payload.userName.trim()
           : undefined;

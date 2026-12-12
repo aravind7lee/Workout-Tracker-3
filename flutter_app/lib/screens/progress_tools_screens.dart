@@ -1,3 +1,4 @@
+import 'activity_history_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -138,7 +139,7 @@ class RecordsScreen extends StatelessWidget {
       ..sort((a, b) => b.achievedAt.compareTo(a.achievedAt));
     return Scaffold(
       backgroundColor: GrindColors.bgOf(context),
-      appBar: AppBar(title: const Text('Records')),
+      appBar: AppBar(title: const Text('Records'), actions: const [HistoryCalendarButton(area: HistoryArea.records)]),
       body: GrindPageContainer(
         child: Column(
           children: [

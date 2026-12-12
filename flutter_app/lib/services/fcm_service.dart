@@ -844,7 +844,7 @@ class FcmService {
     if (_firebaseReady && isSupportedMobilePlatform) {
       _setStatus(
         FcmStatus.permissionRequired,
-        detail: 'Sign in with a Cloud account to register for push alerts.',
+        detail: 'Sign in to register for push alerts.',
       );
     }
   }

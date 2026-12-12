@@ -9,6 +9,7 @@ import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
 import '../widgets/grind_glass_button.dart';
 import 'plans_splits_screen.dart';
+import 'activity_history_screen.dart';
 
 const _muscles = ['Chest', 'Back', 'Legs', 'Shoulders', 'Core', 'Arms'];
 const _poundsPerKg = 2.20462;
@@ -89,7 +90,18 @@ class _TrainingVolumeScreenState extends State<TrainingVolumeScreen> {
     String volume(double kg) =>
         '${format.formatDecimal((kg * (imperial ? _poundsPerKg : 1)).round())} $unit';
     return Scaffold(
-      appBar: AppBar(title: Text(widget.showMap ? 'Muscle focus' : 'Volume')),
+      appBar: AppBar(
+        title: Text(widget.showMap ? 'Muscle focus' : 'Volume'),
+        actions: [
+          if (rows.isNotEmpty)
+            SendToUsersButton(
+              summary: 'Training volume · last $_days days\n'
+                  'Total ${volume(total)}\n'
+                  '${rows.map((r) => '${r.key}: ${volume(r.value)}').join('\n')}',
+            ),
+          const HistoryCalendarButton(area: HistoryArea.workout),
+        ],
+      ),
       bottomNavigationBar: widget.showMap
           ? SafeArea(
               minimum: const EdgeInsets.fromLTRB(16, 4, 16, 12),
@@ -206,19 +218,40 @@ class _TrainingVolumeScreenState extends State<TrainingVolumeScreen> {
                           child: GrindSurfaceCard(
                             accentBorderColor:
                                 _focus == group ? GrindColors.red : null,
+                            backgroundColor: _focus == group
+                                ? Color.alphaBlend(
+                                    GrindColors.red.withValues(alpha: .10),
+                                    GrindColors.cardOf(context))
+                                : null,
                             onTap: () => setState(
                                 () => _focus = _focus == group ? null : group),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(group, style: GrindText.body(context)),
+                                Row(children: [
+                                  Expanded(
+                                    child: Text(group,
+                                        style: GrindText.body(context)),
+                                  ),
+                                  AnimatedOpacity(
+                                    opacity: _focus == group ? 1 : 0,
+                                    duration:
+                                        const Duration(milliseconds: 160),
+                                    child: const Icon(
+                                        Icons.check_circle_rounded,
+                                        size: 18,
+                                        color: GrindColors.red),
+                                  ),
+                                ]),
                                 SizedBox(
                                   height: 82,
                                   width: double.infinity,
                                   child: CustomPaint(
                                     painter: _MuscleMapPainter(
                                         totals, maxVolume,
-                                        focus: group, single: true),
+                                        focus: group,
+                                        single: true,
+                                        highlight: _focus == group),
                                   ),
                                 ),
                                 Text(volume(totals[group] ?? 0),
@@ -308,12 +341,13 @@ class _TrainingVolumeScreenState extends State<TrainingVolumeScreen> {
 
 class _MuscleMapPainter extends CustomPainter {
   const _MuscleMapPainter(this.totals, this.peak,
-      {this.focus, this.single = false});
+      {this.focus, this.single = false, this.highlight = false});
 
   final Map<String, double> totals;
   final double peak;
   final String? focus;
   final bool single;
+  final bool highlight;
 
   static Path _contour(
     (double, double) start,
@@ -515,13 +549,19 @@ class _MuscleMapPainter extends CustomPainter {
       final muscles = {..._shared, ...(back ? _back : _front)};
       for (final entry in muscles.entries) {
         final share = ((totals[entry.key] ?? 0) / peak).clamp(0.0, 1.0);
-        final selected = focus == null || focus == entry.key;
-        final fill = selected && share > 0
-            ? Color.lerp(const Color(0xFF733125), const Color(0xFFFF573F),
+        final picked = focus == entry.key && (!single || highlight);
+        // A picked muscle is always red; brighter with more logged volume.
+        final fill = picked
+            ? Color.lerp(const Color(0xFFE5392B), const Color(0xFFFF6A50),
                 math.sqrt(share))!
-            : selected
-                ? const Color(0xFF55504B)
-                : const Color(0xFF383431);
+            : focus == entry.key && single
+                ? const Color(0xFF8C5148)
+                : focus == null && share > 0
+                    ? Color.lerp(const Color(0xFF733125),
+                        const Color(0xFFFF573F), math.sqrt(share))!
+                    : focus == null
+                        ? const Color(0xFF55504B)
+                        : const Color(0xFF383431);
         for (final mirrored in [false, true]) {
           canvas.save();
           if (mirrored) {
@@ -551,5 +591,6 @@ class _MuscleMapPainter extends CustomPainter {
       oldDelegate.totals != totals ||
       oldDelegate.peak != peak ||
       oldDelegate.focus != focus ||
-      oldDelegate.single != single;
+      oldDelegate.single != single ||
+      oldDelegate.highlight != highlight;
 }

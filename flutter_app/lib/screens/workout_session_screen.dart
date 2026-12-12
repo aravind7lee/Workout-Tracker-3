@@ -1,3 +1,5 @@
+import 'chats_community_screen.dart';
+import 'activity_history_screen.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
@@ -824,6 +826,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
                                       'assets/images/strength-equipment.jpg',
                                       width: 48,
                                       height: 48,
+                                      cacheWidth: 192,
                                       fit: BoxFit.cover,
                                       errorBuilder: (_, __, ___) =>
                                           const SizedBox(width: 48, height: 48),
@@ -2269,7 +2272,10 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
           ),
         ),
         if (hasParentScaffold && !keyboardOpen)
-          _buildFinishBar(surface, border, includeSafeArea: false),
+          Padding(
+            padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+            child: _buildFinishBar(surface, border, includeSafeArea: false),
+          ),
       ],
     );
 
@@ -2281,6 +2287,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
       appBar: AppBar(
         title: const Text('Workout session'),
         actions: [
+          const HistoryCalendarButton(area: HistoryArea.workout),
           if (_workoutStarted)
             Padding(
               padding: const EdgeInsets.only(right: 12),
@@ -4332,8 +4339,8 @@ class _WorkoutCompleteScreenState extends State<WorkoutCompleteScreen> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Image.asset(
-            'assets/images/strength-equipment.jpg',
+          Image(
+            image: grindStrengthImage,
             fit: BoxFit.cover,
             color: Colors.black.withValues(alpha: 0.72),
             colorBlendMode: BlendMode.darken,
@@ -4498,11 +4505,7 @@ class _WorkoutCompleteScreenState extends State<WorkoutCompleteScreen> {
                       ],
                       const SizedBox(height: 14),
                       Text(
-                        widget.isCloudSynced
-                            ? 'SAVED · SYNCED TO CLOUD'
-                            : (widget.isCloudUser
-                                ? 'SAVED OFFLINE · QUEUED FOR SYNC'
-                                : 'SAVED ON THIS DEVICE'),
+                        'WORKOUT SAVED',
                         textAlign: TextAlign.center,
                         style: GrindText.mono(context, size: 10, color: dim),
                       ),
@@ -4526,6 +4529,12 @@ class _WorkoutCompleteScreenState extends State<WorkoutCompleteScreen> {
                               ),
                         label: Text(
                             _shared ? 'Shared to Community' : 'Share summary'),
+                      ),
+                      TextButton.icon(
+                        style: TextButton.styleFrom(foregroundColor: Colors.white),
+                        onPressed: () => openShareToUsers(context, _buildCommunityPostText(isImperial: isImperial)),
+                        icon: const Icon(Icons.send_outlined),
+                        label: const Text('Send to users'),
                       ),
                       const SizedBox(height: 6),
                       TextButton(

@@ -1,3 +1,4 @@
+import 'activity_history_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -15,6 +16,7 @@ class PlansSplitsScreen extends StatelessWidget {
   final VoidCallback? onOpenWorkout;
   final VoidCallback? onOpenExercises;
   final VoidCallback? onOpenMenu;
+  final VoidCallback? onOpenSearch;
 
   const PlansSplitsScreen({
     super.key,
@@ -23,6 +25,7 @@ class PlansSplitsScreen extends StatelessWidget {
     this.onOpenWorkout,
     this.onOpenExercises,
     this.onOpenMenu,
+    this.onOpenSearch,
   });
 
   @override
@@ -47,10 +50,11 @@ class PlansSplitsScreen extends StatelessWidget {
             ),
             if (onOpenExercises != null)
               IconButton(
-                onPressed: onOpenExercises,
-                tooltip: 'Exercises',
+                onPressed: onOpenSearch ?? onOpenExercises,
+                tooltip: onOpenSearch == null ? 'Exercises' : 'Search',
                 icon: const Icon(Icons.search_rounded),
               ),
+            const HistoryCalendarButton(area: HistoryArea.workout),
             if (onOpenMenu != null)
               IconButton(
                 onPressed: onOpenMenu,
@@ -346,7 +350,7 @@ class _MyPlansTabState extends State<_MyPlansTab> {
                   ),
                 )
               : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                  padding: EdgeInsets.fromLTRB(16, 4, 16, 24 + MediaQuery.paddingOf(context).bottom),
                   itemCount: state.plans.length,
                   itemBuilder: (context, index) {
                     final plan = state.plans[index];
@@ -463,6 +467,7 @@ class _PlanCard extends StatelessWidget {
             'assets/images/strength-equipment.jpg',
             width: 40,
             height: 40,
+            cacheWidth: 160,
             fit: BoxFit.cover,
             excludeFromSemantics: true,
           ),
@@ -1337,7 +1342,7 @@ class _ProSplitsTabState extends State<_ProSplitsTab> {
                   ),
                 )
               : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+                  padding: EdgeInsets.fromLTRB(16, 6, 16, 24 + MediaQuery.paddingOf(context).bottom),
                   itemCount: filtered.length,
                   itemBuilder: (context, index) {
                     final split = filtered[index];
@@ -1907,7 +1912,7 @@ class _CustomSplitsTab extends StatelessWidget {
                   ),
                 )
               : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                  padding: EdgeInsets.fromLTRB(16, 4, 16, 24 + MediaQuery.paddingOf(context).bottom),
                   itemCount: state.customSplits.length,
                   itemBuilder: (context, index) {
                     final split = state.customSplits[index];

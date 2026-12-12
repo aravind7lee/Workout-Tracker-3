@@ -1,3 +1,4 @@
+import 'chats_community_screen.dart';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
@@ -321,6 +322,12 @@ class _PrCelebrationScreenState extends State<PrCelebrationScreen>
                                       : Icons.ios_share_rounded,
                                   size: 18),
                           label: Text(_shared ? 'PR shared' : 'Share PR'),
+                        ),
+                        TextButton.icon(
+                          style: TextButton.styleFrom(foregroundColor: Colors.white),
+                          onPressed: () => openShareToUsers(context, 'New PR on GrindX: ${r.exerciseName} ${_fmt(weight)} $unit × ${r.maxReps}'),
+                          icon: const Icon(Icons.send_outlined),
+                          label: const Text('Send to users'),
                         ),
                         const SizedBox(height: 4),
                         TextButton(

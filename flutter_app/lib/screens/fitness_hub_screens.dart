@@ -1,3 +1,4 @@
+import 'activity_history_screen.dart';
 import 'dart:math' as math;
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
@@ -218,7 +219,13 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
     final selectedCheckIn = state.streakCheckInDates.contains(selectedKey);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Training streak')),
+      appBar: AppBar(title: const Text('Training streak'), actions: [
+        SendToUsersButton(
+          summary: 'Training streak: $currentStreak days\n'
+              'Best streak: $longestStreak days · $totalCheckIns check-ins',
+        ),
+        const HistoryCalendarButton(area: HistoryArea.streak),
+      ]),
       body: GrindPageContainer(
         child: ListView(
           padding: EdgeInsets.fromLTRB(
@@ -889,6 +896,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
       appBar: AppBar(
         title: const Text('Achievements'),
         actions: [
+          const HistoryCalendarButton(area: HistoryArea.records),
           if (_loading)
             const Padding(
               padding: EdgeInsets.only(right: 16),
@@ -1370,7 +1378,7 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
             content: Text(
               state.isCloudUser && state.isOnline
                   ? 'Shared progress report to Community Feed!'
-                  : 'Saved progress post locally — will sync to Community Feed.',
+                  : 'Progress post saved. It will appear in the Community feed when you are online.',
             ),
             duration: const Duration(seconds: 2),
           ),
@@ -1403,6 +1411,8 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
       appBar: AppBar(
         title: const Text('Progress report'),
         actions: [
+          if (report != null) SendToUsersButton(summary: _buildShareableText(report)),
+          const HistoryCalendarButton(),
           if (_loading)
             const Padding(
               padding: EdgeInsets.only(right: 16),

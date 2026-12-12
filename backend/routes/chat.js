@@ -1,13 +1,15 @@
 import express from 'express';
 import mongoose from 'mongoose';
 import auth from '../middleware/auth.js';
-import ChatMessage from '../models/ChatMessage.js';
-import { emitToRoom, getOnlineUsersCount } from '../services/realtimeGateway.js';
+import User from '../models/User.js';
+import ChatMessage, { chatRetentionCutoff } from '../models/ChatMessage.js';
+import { getOnlineUsersCount } from '../services/realtimeGateway.js';
 import {
   BUILT_IN_CHAT_ROOMS,
+  authorizeChatRoom,
+  emitChatEvent,
   normalizeRoomName,
-  saveAndBroadcastChatMessage,
-  toSocketRoomName
+  saveAndBroadcastChatMessage
 } from '../services/chatService.js';
 import { getBlockedUserIds } from '../services/moderationService.js';
 
@@ -24,6 +26,33 @@ router.get('/rooms', (req, res) => {
   });
 });
 
+router.get('/users', async (req, res) => {
+  try {
+    const viewer = getUserId(req);
+    const blocked = await getBlockedUserIds({ viewerId: viewer });
+    const cursor = req.query.after;
+    const search = req.query.q;
+    if ((cursor !== undefined && (typeof cursor !== 'string' || !/^[a-f0-9]{24}$/.test(cursor))) ||
+        (search !== undefined && (typeof search !== 'string' || search.length > 80))) {
+      return res.status(400).json({ success: false, message: 'Invalid directory filter.' });
+    }
+    const query = { _id: { $nin: [viewer, ...blocked] }, blockedUsers: { $ne: viewer } };
+    if (cursor) query._id.$gt = cursor;
+    if (search?.trim()) {
+      const escaped = Array.from(search.trim(), (char) =>
+        '\\^$.*+?()[]{}|'.includes(char) ? '\\' + char : char
+      ).join('');
+      query.name = { $regex: escaped, $options: 'i' };
+    }
+    const users = await User.find(query).select('name').sort({ _id: 1 }).limit(51).lean();
+    const page = users.slice(0, 50);
+    res.json({ success: true, users: page, next: users.length > 50 ? page.at(-1)._id : null });
+  } catch (error) {
+    console.error('Chat directory failed', error.message);
+    res.status(500).json({ success: false, message: 'Unable to load users.' });
+  }
+});
+
 router.get('/messages', async (req, res) => {
   try {
     const room = normalizeRoomName(req.query.room, { defaultRoom: 'general' });
@@ -31,9 +60,10 @@ router.get('/messages', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Valid room name is required.' });
     }
 
+    authorizeChatRoom(room, getUserId(req));
     const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 50));
     const blockedIds = await getBlockedUserIds({ viewerId: getUserId(req) });
-    const query = { room };
+    const query = { room, createdAt: { $gt: chatRetentionCutoff() } };
     if (blockedIds.length > 0) {
       query.sender = { $nin: blockedIds };
     }
@@ -52,7 +82,7 @@ router.get('/messages', async (req, res) => {
         if (Number.isNaN(beforeDate.getTime())) {
           return res.status(400).json({ success: false, message: 'Invalid before cursor.' });
         }
-        query.createdAt = { $lt: beforeDate };
+        query.createdAt.$lt = beforeDate;
       }
     }
 
@@ -66,7 +96,9 @@ router.get('/messages', async (req, res) => {
 
     res.json({ success: true, room, messages, hasMore });
   } catch (error) {
-    res.status(500).json({ success: false, message: 'Unable to load chat messages', error: error.message });
+    if (error.statusCode) return res.status(error.statusCode).json({ success: false, message: error.message });
+    console.error('Chat history failed', error.message);
+    res.status(500).json({ success: false, message: 'Unable to load chat messages.' });
   }
 });
 
@@ -89,10 +121,10 @@ router.post('/messages', async (req, res) => {
     });
   } catch (error) {
     const status = error.statusCode || 500;
+    if (status >= 500) console.error('Chat delivery failed', error.message);
     res.status(status).json({
       success: false,
-      message: status >= 500 ? 'Unable to send chat message' : error.message,
-      ...(status >= 500 ? { error: error.message } : {})
+      message: status >= 500 ? 'Unable to send chat message.' : error.message
     });
   }
 });
@@ -112,7 +144,7 @@ router.delete('/messages/:id', async (req, res) => {
     }
 
     await existing.deleteOne();
-    emitToRoom(toSocketRoomName(existing.room), 'chat:deleted', {
+    emitChatEvent(existing.room, 'chat:deleted', {
       room: existing.room,
       messageId: existing._id,
       _id: existing._id

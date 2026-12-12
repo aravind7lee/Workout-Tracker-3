@@ -6,6 +6,7 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
 import 'progress_tools_screens.dart';
+import 'activity_history_screen.dart';
 
 typedef StrengthTrend = ({
   String exercise,
@@ -64,7 +65,7 @@ class StrengthTrendScreen extends StatelessWidget {
     String lift(double kg) =>
         '${(kg * (imperial ? 2.20462 : 1)).toStringAsFixed(1)} ${imperial ? 'lb' : 'kg'}';
     return Scaffold(
-      appBar: AppBar(title: const Text('Strength trends')),
+      appBar: AppBar(title: const Text('Strength trends'), actions: const [HistoryCalendarButton(area: HistoryArea.records)]),
       body: GrindPageContainer(
         child: ListView(
           padding: const EdgeInsets.all(16),

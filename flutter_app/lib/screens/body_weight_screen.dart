@@ -1,3 +1,4 @@
+import 'activity_history_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -84,7 +85,20 @@ class _BodyWeightScreenState extends State<BodyWeightScreen> {
     final selected = parsed != null && parsed.isFinite ? parsed : null;
     final value = (selected ?? min).clamp(min, max).toDouble();
     return Scaffold(
-      appBar: AppBar(title: const Text('Log body weight')),
+      appBar: AppBar(title: const Text('Log body weight'), actions: [
+        if (context.watch<AppState>().bodyMetrics.fold<BodyMetricRecord?>(
+                null,
+                (newest, m) => newest == null || m.date.isAfter(newest.date)
+                    ? m
+                    : newest)
+            case final latest?)
+          SendToUsersButton(
+            summary: 'Body weight · ${MaterialLocalizations.of(context).formatMediumDate(latest.date.toLocal())}\n'
+                '${(latest.weight * factor).toStringAsFixed(1)} $unit'
+                '${latest.bodyFatPercentage == null ? '' : ' · ${latest.bodyFatPercentage}% body fat'}',
+          ),
+        const HistoryCalendarButton(area: HistoryArea.body),
+      ]),
       body: GrindPageContainer(
         child: Form(
           key: _form,

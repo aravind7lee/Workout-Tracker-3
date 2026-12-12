@@ -116,6 +116,7 @@ class AppState extends ChangeNotifier {
   final Stopwatch _cardioClock = Stopwatch();
   int _cardioAccumulatedMs = 0;
   Timer? _cardioTicker;
+  Timer? _chatExpiryTimer;
   bool _cardioBusy = false;
   int _cardioSteps = 0;
   String? _cardioRecordingId;
@@ -251,10 +252,19 @@ class AppState extends ChangeNotifier {
   List<ExerciseReviewRecord> reviewsForExercise(String exerciseId) =>
       _reviewsByExercise[exerciseId] ?? const [];
 
-  List<ChatMessageRecord> messagesForRoom(String room) => (_chatByRoom[room] ??
-          const [])
-      .where((m) => m.senderId.isEmpty || !_blockedUserIds.contains(m.senderId))
-      .toList(growable: false);
+  bool _canAccessChatRoom(String room) {
+    final userId = _currentUser?.id;
+    return userId != null && (!room.startsWith('dm:') || room.split(':').skip(1).contains(userId));
+  }
+
+  List<ChatMessageRecord> messagesForRoom(String room) {
+    if (!_canAccessChatRoom(room)) return const [];
+    final cutoff = DateTime.now().subtract(chatRetention);
+    return (_chatByRoom[room] ?? const [])
+        .where((message) => message.createdAt.isAfter(cutoff) &&
+            !_blockedUserIds.contains(message.senderId))
+        .toList(growable: false);
+  }
   List<String> typingForRoom(String room) =>
       (_typingUsersByRoom[room] ?? const {}).toList();
 
@@ -416,6 +426,8 @@ class AppState extends ChangeNotifier {
         _dailyStepGoal = parsedGoal;
       }
     }
+    await _db.pruneExpiredChats();
+    _chatExpiryTimer ??= Timer.periodic(const Duration(minutes: 1), (_) => unawaited(_pruneChats()));
     _pendingSyncCount = await _db.getSyncQueueCount();
 
     for (final roomInfo in _chatRooms) {
@@ -555,6 +567,8 @@ class AppState extends ChangeNotifier {
           _socket.joinRoom(roomInfo.id);
         }
         _socket.joinRoom(_activeChatRoom);
+        final open = _openConversationRoom;
+        if (open != null) unawaited(loadChatRoomMessages(open));
       }
       notifyListeners();
     };
@@ -570,8 +584,15 @@ class AppState extends ChangeNotifier {
         sendStatus: ChatSendStatus.sent,
         clearError: true,
       );
-      if (parsed.message.isEmpty) return;
+      final viewer = _currentUser?.id;
+      if (!_canAccessChatRoom(parsed.room) ||
+          parsed.message.isEmpty ||
+          _blockedUserIds.contains(parsed.senderId) ||
+          !parsed.createdAt.isAfter(DateTime.now().subtract(chatRetention))) {
+        return;
+      }
       await _db.upsertChatMessage(parsed);
+      if (_currentUser?.id != viewer) return;
       final list =
           List<ChatMessageRecord>.from(_chatByRoom[parsed.room] ?? const []);
       final idx = list.indexWhere(
@@ -625,7 +646,13 @@ class AppState extends ChangeNotifier {
     _socket.onCommunityPostCreated = (_) => unawaited(loadCommunityPosts());
     _socket.onCommunityPostLiked = (_) => unawaited(loadCommunityPosts());
     _socket.onCommunityPostCommented = (_) => unawaited(loadCommunityPosts());
-    _socket.onCommunityPostDeleted = (_) => unawaited(loadCommunityPosts());
+    _socket.onCommunityPostDeleted = (event) async {
+      final id = event['postId'];
+      if (id is! String || id.isEmpty) return;
+      await _db.deleteCommunityPost(id);
+      _communityPosts = _communityPosts.where((post) => post.remoteId != id).toList();
+      notifyListeners();
+    };
     _socket.onAchievementUnlocked = (_) => unawaited(loadAchievements());
     _socket.onStreakUpdated = (raw) {
       if (_currentUser != null && raw['currentStreak'] is num) {
@@ -2264,7 +2291,7 @@ class AppState extends ChangeNotifier {
     if (!isCloudUser) {
       return (
         success: false,
-        message: 'Sign in with a Cloud account to test push notifications.'
+        message: 'Sign in to test push notifications.'
       );
     }
     if (!_isOnline) {
@@ -2521,6 +2548,19 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<({
+    List<CardioSessionRecord> sessions,
+    List<DailyStepRecord> steps,
+    List<HydrationRecord> water,
+  })> loadActivityHistory() async {
+    final owner = _currentUser?.id;
+    final (cardio, water) = await (loadCardioBackup(), _db.getHydrationHistory()).wait;
+    if (owner != _currentUser?.id) {
+      throw StateError('Account changed while loading history.');
+    }
+    return (sessions: cardio.sessions, steps: cardio.steps, water: water);
+  }
+
   Future<({List<CardioSessionRecord> sessions, List<DailyStepRecord> steps})>
       loadCardioBackup() async {
     final ownerId = _currentUser?.id;
@@ -2581,6 +2621,28 @@ class AppState extends ChangeNotifier {
   }
 
   // ---- REAL-TIME CHAT & COMMUNITY ----
+  Future<void> _pruneChats() async {
+    final cutoff = DateTime.now().subtract(chatRetention);
+    var changed = false;
+    for (final entry in _chatByRoom.entries.toList()) {
+      final current = entry.value;
+      final retained = current.where((message) => message.createdAt.isAfter(cutoff)).toList();
+      if (current.length == retained.length) continue;
+      _chatByRoom[entry.key] = retained;
+      final lastRead = _chatLastReadMs[entry.key] ?? 0;
+      _chatUnreadByRoom[entry.key] = retained.where((message) =>
+          message.senderId != _currentUser?.id &&
+          message.createdAt.millisecondsSinceEpoch > lastRead).length;
+      changed = true;
+    }
+    if (changed) notifyListeners();
+    try {
+      await _db.pruneExpiredChats();
+    } catch (error) {
+      debugPrint('Could not remove expired messages: $error');
+    }
+  }
+
   Future<void> _markRoomRead(String room) async {
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     _chatLastReadMs[room] = nowMs;
@@ -2634,12 +2696,19 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> loadChatRoomMessages(String room) async {
+    if (!_canAccessChatRoom(room) || _chatLoadingByRoom[room] == true) return;
+    final viewer = _currentUser?.id;
+    if (room.startsWith('dm:')) {
+      _chatByRoom[room] ??= await _db.getChatMessages(room);
+      if (!isCloudUser || !_isOnline) notifyListeners();
+    }
     if (!isCloudUser || !_isOnline) return;
     _chatLoadingByRoom[room] = true;
     _chatErrorByRoom[room] = null;
     notifyListeners();
     try {
       final page = await _api.fetchChatMessagesPage(room, limit: 50);
+      if (_currentUser?.id != viewer) return;
       final list = (page['messages'] as List?) ?? const [];
       _chatHasMoreByRoom[room] = page['hasMore'] == true;
       for (final raw in list) {
@@ -2714,7 +2783,7 @@ class AppState extends ChangeNotifier {
   }
 
   void emitTyping(String room, bool isTyping) {
-    if (!isCloudUser || !_isOnline || _currentUser == null) return;
+    if (!isCloudUser || !_isOnline || _currentUser == null || room.startsWith('dm:')) return;
     _socket.sendTyping(room, _currentUser!.name, isTyping);
   }
 
@@ -2722,6 +2791,8 @@ class AppState extends ChangeNotifier {
       {String type = 'text'}) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return false;
+    if (!_canAccessChatRoom(room)) throw Exception('This conversation is unavailable.');
+    if (trimmed.length > 1500) throw Exception('Message cannot exceed 1,500 characters.');
     if (containsObjectionableUgc(trimmed)) {
       throw Exception(
           'Message violates GRIND-X Community Guidelines. Harassment, hate speech, and threats are prohibited.');
@@ -2752,7 +2823,7 @@ class AppState extends ChangeNotifier {
           ? ChatSendStatus.sending
           : ChatSendStatus.failed,
       errorMessage: !isCloudUser
-          ? 'Sign in with a cloud account to sync chat globally.'
+          ? 'Sign in to send messages.'
           : (!_isOnline ? 'Offline: tap retry when back online.' : null),
     );
 
@@ -2782,6 +2853,11 @@ class AppState extends ChangeNotifier {
   }
 
   Future<bool> _deliverChatMessage(ChatMessageRecord msg) async {
+    if (!_canAccessChatRoom(msg.room) ||
+        msg.senderId != _currentUser?.id ||
+        !msg.createdAt.isAfter(DateTime.now().subtract(chatRetention))) {
+      return false;
+    }
     if (!isCloudUser) {
       final blocked = msg.copyWith(
         pending: true,
@@ -2812,9 +2888,10 @@ class AppState extends ChangeNotifier {
         senderName: msg.senderName,
         clientMessageId: msg.localId,
         messageType: msg.messageType,
-        onAck: (ok) async {
-          if (ok) {
-            final sent = msg.copyWith(
+        onAck: (response) async {
+          if (completer.isCompleted) return;
+          if (response?['success'] == true && response?['data'] is Map) {
+            final sent = ChatMessageRecord.fromJson(response!).copyWith(
               pending: false,
               sendStatus: ChatSendStatus.sent,
               clearError: true,
@@ -2939,7 +3016,7 @@ class AppState extends ChangeNotifier {
       content: trimmed,
       likesCount: 0,
       createdAt: DateTime.now(),
-      pending: !isCloudUser || !_isOnline,
+      pending: true,
     );
     await _db.upsertCommunityPost(localPost);
     _communityPosts = [localPost, ..._communityPosts];
@@ -2947,7 +3024,7 @@ class AppState extends ChangeNotifier {
 
     if (isCloudUser && _isOnline) {
       try {
-        await _api.createPost(trimmed, category);
+        await _publishCommunityPost(localId, trimmed, category, user.id);
         await loadCommunityPosts();
       } catch (_) {
         await _db.enqueueSync(
@@ -2961,13 +3038,23 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _publishCommunityPost(String localId, String content,
+      String category, String owner) async {
+    final result = await _api.createPost(content, category);
+    final raw = result['post'];
+    if (raw is! Map<String, dynamic>) throw StateError('Missing published post.');
+    final published = CommunityPostRecord.fromJson(raw, currentUserId: owner);
+    await _db.replaceCommunityDraft(localId, published);
+  }
+
   Future<void> deleteCommunityPost(CommunityPostRecord post) async {
+    if (post.remoteId case final String id) {
+      if (!isCloudUser || !_isOnline) throw Exception('Connect to delete this post.');
+      await _api.deletePost(id);
+    }
     await _db.deleteCommunityPost(post.localId);
     _communityPosts = await _db.getCommunityPosts();
     notifyListeners();
-    if (isCloudUser && _isOnline && post.remoteId != null) {
-      unawaited(_api.deletePost(post.remoteId!).catchError((_) {}));
-    }
   }
 
   // ---- FLUSH SYNC QUEUE & REFRESH FROM CLOUD ----
@@ -3028,6 +3115,11 @@ class AppState extends ChangeNotifier {
               }
               break;
             case 'chat':
+              if (payload['senderId'] != _currentUser?.id) continue;
+              final created = DateTime.tryParse(payload['createdAt']?.toString() ?? '');
+              if (created != null && !created.isAfter(DateTime.now().subtract(chatRetention))) {
+                break;
+              }
               final res = await _api.sendChatMessageRest(payload);
               final dataMap = (res['data'] as Map?) ?? {};
               if (dataMap.isNotEmpty) {
@@ -3042,8 +3134,10 @@ class AppState extends ChangeNotifier {
               }
               break;
             case 'post':
-              await _api.createPost((payload['content'] ?? '').toString(),
-                  (payload['category'] ?? 'General').toString());
+              await _publishCommunityPost(item['local_id'] as String,
+                  (payload['content'] ?? '').toString(),
+                  (payload['category'] ?? 'General').toString(),
+                  _currentUser!.id);
               break;
             case 'onboarding':
               await _api.submitOnboarding(payload);
@@ -3265,7 +3359,7 @@ class AppState extends ChangeNotifier {
     }
     if (!_isOnline) {
       throw Exception(
-          'Internet connection is required to delete your cloud account.');
+          'Internet connection is required to delete your account.');
     }
     await _api.deleteAccount(password);
     try {
@@ -3304,6 +3398,7 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    _chatExpiryTimer?.cancel();
     _connSub?.cancel();
     _cardioTicker?.cancel();
     _socket.disconnect();

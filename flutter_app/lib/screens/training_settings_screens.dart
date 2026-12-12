@@ -225,7 +225,7 @@ class _SettingsFormState extends State<_SettingsForm> {
                         },
                         (value) => _draft =
                             _draft.copyWith(defaultRestSeconds: value)),
-                    _switch('Sync across devices', _draft.autoSync,
+                    _switch('Automatic backup', _draft.autoSync,
                         (on) => _draft = _draft.copyWith(autoSync: on)),
                   ],
                 ],

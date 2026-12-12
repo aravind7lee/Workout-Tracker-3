@@ -6,6 +6,7 @@ import '../state/app_state.dart';
 import '../widgets/grindx_widgets.dart';
 import 'program_schedule_screen.dart';
 import 'workout_session_screen.dart';
+import 'activity_history_screen.dart';
 
 class PlanWeekCalendarScreen extends StatefulWidget {
   const PlanWeekCalendarScreen({super.key});
@@ -94,7 +95,7 @@ class _PlanWeekCalendarScreenState extends State<PlanWeekCalendarScreen> {
         final schedule = _schedule ?? snapshot.data;
         if (schedule == null) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Week calendar')),
+            appBar: AppBar(title: const Text('Week calendar'), actions: const [HistoryCalendarButton(area: HistoryArea.workout)]),
             body: GrindPageContainer(
               child: ListView(
                 padding: const EdgeInsets.all(16),

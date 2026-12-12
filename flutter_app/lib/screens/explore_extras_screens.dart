@@ -1,3 +1,6 @@
+import 'activity_history_screen.dart';
+import 'chats_community_screen.dart' show ChatsCommunityScreen, openChatRoom;
+import 'search_destinations.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../data/legends_data.dart';
@@ -559,6 +562,7 @@ class GlobalSearchScreen extends StatefulWidget {
   final VoidCallback? onOpenPlans;
   final VoidCallback? onOpenNutrition;
   final VoidCallback? onOpenLegends;
+  final ValueChanged<int>? onNavigateTab;
 
   const GlobalSearchScreen({
     super.key,
@@ -567,6 +571,7 @@ class GlobalSearchScreen extends StatefulWidget {
     this.onOpenPlans,
     this.onOpenNutrition,
     this.onOpenLegends,
+    this.onNavigateTab,
   });
 
   @override
@@ -582,6 +587,9 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     'Workouts',
     'Foods',
     'Legends',
+    'Community',
+    'Pages',
+    'Activity',
   ];
 
   static const List<String> _quickQueries = [
@@ -629,74 +637,122 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     final hasParentScaffold = Scaffold.maybeOf(context) != null;
     final q = _query.trim().toLowerCase();
 
-    final exMatches = state.exercises.where((e) {
-      if (q.isEmpty) return _selectedScope == 'Exercises';
-      return e.name.toLowerCase().contains(q) ||
-          e.muscleGroup.toLowerCase().contains(q) ||
-          e.equipment.toLowerCase().contains(q) ||
-          e.type.toLowerCase().contains(q) ||
-          e.difficulty.toLowerCase().contains(q);
-    }).toList();
+    final terms = q.split(RegExp(r'[\s/–-]+')).where((term) => term.isNotEmpty).toList();
+    bool matches(String value) {
+      final text = value.toLowerCase();
+      return terms.every(text.contains);
+    }
+    final pages = searchDestinations.where((destination) =>
+        (q.isNotEmpty || _selectedScope == 'Pages') &&
+        matches('${destination.title} ${destination.keywords}')).toList();
+    final allActivity = <({String title, String detail, DateTime date, HistoryArea area})>[
+      for (final m in state.meals)
+        (title: m.name, detail: '${m.mealType} · ${m.calories.round()} kcal', date: m.consumedAt, area: HistoryArea.meals),
+      for (final c in state.cardioSessions)
+        (title: c.title.isEmpty ? c.activityType : c.title, detail: '${c.activityType} · ${c.durationMinutes} min ${c.notes}', date: c.completedAt, area: HistoryArea.cardio),
+      for (final p in state.personalRecords.values)
+        (title: p.exerciseName, detail: 'Personal record · ${p.maxWeight} kg · ${p.maxReps} reps', date: p.achievedAt, area: HistoryArea.records),
+      for (final steps in state.dailySteps)
+        if (DateTime.tryParse(steps.dateKey) case final DateTime date)
+          (title: 'Daily steps', detail: '${steps.totalSteps} steps', date: date, area: HistoryArea.steps),
+      for (final metric in state.bodyMetrics)
+        (title: 'Body weight', detail: '${metric.weight} kg ${metric.notes}', date: metric.date, area: HistoryArea.body),
+      for (final dateKey in state.streakCheckInDates)
+        if (DateTime.tryParse(dateKey) case final DateTime date)
+          (title: 'Training streak check-in', detail: 'Streak', date: date, area: HistoryArea.streak),
+    ];
+    final activity = allActivity.where((entry) =>
+        (q.isNotEmpty || _selectedScope == 'Activity') &&
+        matches('${entry.title} ${entry.detail} ${entry.date.toLocal().toIso8601String()} ${MaterialLocalizations.of(context).formatFullDate(entry.date.toLocal())}')).toList()
+      ..sort((a, b) => b.date.compareTo(a.date));
+    final showPages = (_selectedScope == 'All' || _selectedScope == 'Pages') && pages.isNotEmpty;
+    final showActivity = (_selectedScope == 'All' || _selectedScope == 'Activity') && activity.isNotEmpty;
 
-    final planMatches = state.plans.where((p) {
-      if (q.isEmpty) return _selectedScope == 'Plans';
-      return p.name.toLowerCase().contains(q) ||
-          p.description.toLowerCase().contains(q) ||
-          p.category.toLowerCase().contains(q) ||
-          p.exercises.any((e) => e.name.toLowerCase().contains(q));
-    }).toList();
+    // Every term must appear somewhere in the record ("bench chest" works).
+    bool hit(String scope, Iterable<Object?> fields) =>
+        q.isEmpty ? _selectedScope == scope : matches(fields.join(' '));
 
-    final proSplitMatches = state.splitsCatalog.where((s) {
-      if (q.isEmpty) return _selectedScope == 'Splits';
-      final name = (s['name'] ?? '').toString().toLowerCase();
-      final desc = (s['description'] ?? '').toString().toLowerCase();
-      final freq = (s['frequency'] ?? '').toString().toLowerCase();
-      final diff = (s['difficulty'] ?? '').toString().toLowerCase();
-      final cats = (s['category'] as List? ?? const [])
-          .map((e) => e.toString().toLowerCase())
-          .join(' ');
-      return name.contains(q) ||
-          desc.contains(q) ||
-          freq.contains(q) ||
-          diff.contains(q) ||
-          cats.contains(q);
-    }).toList();
+    final exMatches = state.exercises
+        .where((e) => hit('Exercises', [
+              e.name,
+              e.muscleGroup,
+              e.equipment,
+              e.type,
+              e.difficulty,
+            ]))
+        .toList();
 
-    final customSplitMatches = state.customSplits.where((s) {
-      if (q.isEmpty) return _selectedScope == 'Splits';
-      return s.name.toLowerCase().contains(q) ||
-          s.description.toLowerCase().contains(q) ||
-          s.category.toLowerCase().contains(q) ||
-          s.schedule.any((d) =>
-              d.focusLabel.toLowerCase().contains(q) ||
-              d.exercises.any((e) => e.name.toLowerCase().contains(q)));
-    }).toList();
+    final planMatches = state.plans
+        .where((p) => hit('Plans', [
+              p.name,
+              p.description,
+              p.category,
+              ...p.exercises.map((e) => e.name),
+            ]))
+        .toList();
+
+    final proSplitMatches = state.splitsCatalog
+        .where((s) => hit('Splits', [
+              s['name'],
+              s['description'],
+              s['frequency'],
+              s['difficulty'],
+              ...(s['category'] as List? ?? const []),
+            ]))
+        .toList();
+
+    final customSplitMatches = state.customSplits
+        .where((s) => hit('Splits', [
+              s.name,
+              s.description,
+              s.category,
+              for (final d in s.schedule) ...[
+                d.focusLabel,
+                ...d.exercises.map((e) => e.name),
+              ],
+            ]))
+        .toList();
 
     final workoutMatches = state.workouts.where((w) {
-      if (q.isEmpty) return _selectedScope == 'Workouts';
-      return w.title.toLowerCase().contains(q) ||
-          w.category.toLowerCase().contains(q) ||
-          w.muscle.toLowerCase().contains(q) ||
-          w.notes.toLowerCase().contains(q) ||
-          w.exercises.any((e) => e.exerciseName.toLowerCase().contains(q));
+      final d = w.completedAt.toLocal();
+      return hit('Workouts', [
+        w.title,
+        w.category,
+        w.muscle,
+        w.notes,
+        '${d.day}/${d.month}/${d.year}',
+        MaterialLocalizations.of(context).formatFullDate(d),
+        ...w.exercises.map((e) => e.exerciseName),
+      ]);
     }).toList();
 
-    final foodMatches = state.foodCatalog.where((f) {
-      if (q.isEmpty) return _selectedScope == 'Foods';
-      return f.name.toLowerCase().contains(q) ||
-          f.category.toLowerCase().contains(q) ||
-          f.serving.toLowerCase().contains(q);
-    }).toList();
+    final foodMatches = state.foodCatalog
+        .where((f) => hit('Foods', [f.name, f.category, f.serving]))
+        .toList();
 
-    final legendMatches = kLegendsCatalog.where((l) {
-      if (q.isEmpty) return _selectedScope == 'Legends';
-      return l.name.toLowerCase().contains(q) ||
-          l.titleTag.toLowerCase().contains(q) ||
-          l.achievement.toLowerCase().contains(q) ||
-          l.category.toLowerCase().contains(q) ||
-          l.signatureMoves.any((m) => m.toLowerCase().contains(q)) ||
-          l.sampleWorkout.any((e) => e.name.toLowerCase().contains(q));
-    }).toList();
+    final legendMatches = kLegendsCatalog
+        .where((l) => hit('Legends', [
+              l.name,
+              l.titleTag,
+              l.achievement,
+              l.category,
+              ...l.signatureMoves,
+              ...l.sampleWorkout.map((e) => e.name),
+            ]))
+        .toList();
+
+    final postMatches = state.communityPosts
+        .where((p) => hit('Community', [
+              p.authorName,
+              p.category,
+              p.content,
+              ...p.comments.map((c) => c.content),
+            ]))
+        .toList();
+
+    final roomMatches = state.chatRooms
+        .where((r) => hit('Community', [r.name, r.description]))
+        .toList();
 
     final showExercises =
         (_selectedScope == 'All' || _selectedScope == 'Exercises') &&
@@ -716,13 +772,19 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     final showLegends =
         (_selectedScope == 'All' || _selectedScope == 'Legends') &&
             legendMatches.isNotEmpty;
+    final showCommunity =
+        (_selectedScope == 'All' || _selectedScope == 'Community') &&
+            (postMatches.isNotEmpty || roomMatches.isNotEmpty);
 
-    final totalCount = (showExercises ? exMatches.length : 0) +
+    final totalCount = (showPages ? pages.length : 0) +
+        (showActivity ? activity.length : 0) +
+        (showExercises ? exMatches.length : 0) +
         (showPlans ? planMatches.length : 0) +
         (showSplits ? proSplitMatches.length + customSplitMatches.length : 0) +
         (showWorkouts ? workoutMatches.length : 0) +
         (showFoods ? foodMatches.length : 0) +
-        (showLegends ? legendMatches.length : 0);
+        (showLegends ? legendMatches.length : 0) +
+        (showCommunity ? postMatches.length + roomMatches.length : 0);
 
     final showDiscoveryOverview = q.isEmpty && _selectedScope == 'All';
 
@@ -742,7 +804,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                 autofocus: false,
                 onChanged: (v) => setState(() => _query = v),
                 decoration: InputDecoration(
-                  hintText: 'Search exercises, plans, splits, workouts, foods, legends...',
+                  hintText: 'Search GrindX',
                   prefixIcon: const Icon(Icons.search_rounded, size: 20),
                   suffixIcon: _query.isNotEmpty
                       ? IconButton(
@@ -838,6 +900,42 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                   : ListView(
                       padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
                       children: [
+                        if (showPages)
+                          _buildGroupSection(
+                            context,
+                            title: 'PAGES',
+                            count: pages.length,
+                            color: GrindColors.red,
+                            children: [
+                              for (final destination in pages)
+                                _resultTile(context, icon: Icons.arrow_outward_rounded,
+                                  accent: GrindColors.red, title: destination.title,
+                                  subtitle: 'Go to page', trailing: '',
+                                  onTap: () {
+                                    final tab = destination.tab;
+                                    if (tab != null && widget.onNavigateTab != null) {
+                                      Navigator.of(context).pop();
+                                      widget.onNavigateTab!(tab);
+                                    } else {
+                                      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => destination.page));
+                                    }
+                                  }),
+                            ],
+                          ),
+                        if (showActivity)
+                          _buildGroupSection(
+                            context, title: 'ACTIVITY', count: activity.length,
+                            color: GrindColors.blue,
+                            children: [
+                              for (final entry in activity)
+                                _resultTile(context, icon: entry.area.icon, accent: GrindColors.blue,
+                                  title: entry.title, subtitle: entry.detail,
+                                  trailing: MaterialLocalizations.of(context).formatShortMonthDay(entry.date.toLocal()),
+                                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                                    builder: (_) => ActivityHistoryScreen(initialArea: entry.area, initialDate: entry.date),
+                                  ))),
+                            ],
+                          ),
                         if (showExercises)
                           _buildGroupSection(
                             context,
@@ -846,7 +944,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                             color: GrindColors.red,
                             children: (_selectedScope == 'Exercises'
                                     ? exMatches
-                                    : exMatches.take(12))
+                                    : exMatches)
                                 .map((ex) {
                               return _resultTile(
                                 context,
@@ -881,14 +979,9 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                                 title: plan.name,
                                 subtitle:
                                     '${plan.category} • ${plan.exercises.length} exercises',
-                                trailing: plan.synced ? 'Synced' : 'Local',
+                                trailing: '',
                                 onTap: () {
-                                  final cb = widget.onOpenPlans;
-                                  if (cb != null) {
-                                    cb();
-                                  } else {
-                                    _openPlanPreviewSheet(state, plan);
-                                  }
+                                  _openPlanPreviewSheet(state, plan);
                                 },
                               );
                             }).toList(),
@@ -911,12 +1004,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                                       'Custom Split • ${cs.category} • ${cs.trainingDaysCount} days/wk',
                                   trailing: 'CUSTOM',
                                   onTap: () {
-                                    final cb = widget.onOpenPlans;
-                                    if (cb != null) {
-                                      cb();
-                                    } else {
-                                      _openCustomSplitSheet(cs);
-                                    }
+                                    _openCustomSplitSheet(cs);
                                   },
                                 );
                               }),
@@ -932,12 +1020,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                                   subtitle: '$freq • $diff',
                                   trailing: 'PRO',
                                   onTap: () {
-                                    final cb = widget.onOpenPlans;
-                                    if (cb != null) {
-                                      cb();
-                                    } else {
-                                      _openProSplitSheet(sp);
-                                    }
+                                    _openProSplitSheet(sp);
                                   },
                                 );
                               }),
@@ -951,7 +1034,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                             color: GrindColors.amber,
                             children: (_selectedScope == 'Workouts'
                                     ? workoutMatches
-                                    : workoutMatches.take(12))
+                                    : workoutMatches)
                                 .map((w) {
                               final d = w.completedAt.toLocal();
                               return _resultTile(
@@ -981,7 +1064,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                             color: GrindColors.emerald,
                             children: (_selectedScope == 'Foods'
                                     ? foodMatches
-                                    : foodMatches.take(12))
+                                    : foodMatches)
                                 .map((f) {
                               return _resultTile(
                                 context,
@@ -992,12 +1075,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                                     '${f.serving} • P ${_formatNumber(f.protein)}g • C ${_formatNumber(f.carbs)}g • F ${_formatNumber(f.fat)}g',
                                 trailing: '${f.calories.round()} kcal',
                                 onTap: () {
-                                  final cb = widget.onOpenNutrition;
-                                  if (cb != null) {
-                                    cb();
-                                  } else {
-                                    _openFoodDetailSheet(state, f);
-                                  }
+                                  _openFoodDetailSheet(state, f);
                                 },
                               );
                             }).toList(),
@@ -1026,6 +1104,44 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                                 },
                               );
                             }).toList(),
+                          ),
+                        if (showCommunity)
+                          _buildGroupSection(
+                            context,
+                            title: 'CHATS & COMMUNITY',
+                            count: postMatches.length + roomMatches.length,
+                            color: GrindColors.violet,
+                            children: [
+                              for (final room in roomMatches)
+                                _resultTile(
+                                  context,
+                                  icon: room.id.startsWith('dm:')
+                                      ? Icons.person_outline_rounded
+                                      : Icons.forum_outlined,
+                                  accent: GrindColors.violet,
+                                  title: room.name,
+                                  subtitle: room.description,
+                                  trailing: '',
+                                  onTap: () => openChatRoom(context, room),
+                                ),
+                              for (final post in postMatches)
+                                _resultTile(
+                                  context,
+                                  icon: Icons.article_outlined,
+                                  accent: GrindColors.violet,
+                                  title: post.authorName,
+                                  subtitle: post.content,
+                                  trailing: MaterialLocalizations.of(context)
+                                      .formatShortMonthDay(
+                                          post.createdAt.toLocal()),
+                                  onTap: () => Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) =>
+                                          const ChatsCommunityScreen(),
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                       ],
                     ),
@@ -2139,27 +2255,15 @@ class ContactSupportScreen extends StatefulWidget {
 class _ContactSupportScreenState extends State<ContactSupportScreen> {
   static const List<({String title, String body, IconData icon})> _faqItems = [
     (
-      title: 'Offline SQLite Logging',
+      title: 'Messages and community',
       body:
-          'Every workout session, set, meal log, body metric, workout plan, and chat draft is saved immediately to your local SQLite database. You can train in basement gyms or airplane mode with zero lag.',
-      icon: Icons.storage_rounded,
-    ),
-    (
-      title: 'Auto Cloud Sync Queue',
-      body:
-          'When logged into a cloud account without internet, GRIND-X queues your changes locally (shown by the amber pending badge). As soon as connectivity returns—or when you tap Force Cloud Sync Now in Profile & Settings—queued items sync automatically.',
-      icon: Icons.cloud_sync_rounded,
-    ),
-    (
-      title: 'Live Gym Socket Chats',
-      body:
-          'Real-time Socket.IO powers #General, #PRs, #Nutrition, and #Form Check rooms with live athlete counts, typing indicators, and instant PR or Last Workout sharing. Offline messages stay cached and transmit once reconnected.',
+          'Open Users to message another athlete. Messages expire after 14 days. Use Feed to publish a community update.',
       icon: Icons.forum_rounded,
     ),
     (
       title: 'Rest Timer & PR Detection',
       body:
-          'Any completed weighted set (> 0 kg) automatically checks your Personal Record history and updates your PR trophy wall locally and in the cloud. Customize your default rest timer (45s, 60s, 90s, or 120s) under Profile & Settings.',
+          'Any completed weighted set (> 0 kg) automatically checks your Personal Record history and updates your PR trophy wall. Customize your default rest timer (45s, 60s, 90s, or 120s) under Profile & Settings.',
       icon: Icons.timer_rounded,
     ),
   ];
@@ -2313,10 +2417,10 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
         ? GrindColors.blue
         : (isOnline ? GrindColors.emerald : GrindColors.amber);
     final String statusTitle = _checkingHealth
-        ? 'Checking Render Backend...'
+        ? 'Checking connection...'
         : (isOnline
-            ? 'Connected • Render Backend Online'
-            : 'Offline Mode • Backend Unreachable');
+            ? 'Connected'
+            : 'Offline');
     final checkedAt = _lastCheckedAt;
     final checkedText = checkedAt != null
         ? '${checkedAt.hour.toString().padLeft(2, '0')}:${checkedAt.minute.toString().padLeft(2, '0')}:${checkedAt.second.toString().padLeft(2, '0')}'
@@ -2337,7 +2441,7 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
               children: [
                 const Expanded(
                   child: Text(
-                    'BACKEND LIVE HEALTH STATUS',
+                    'CONNECTION STATUS',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w900,
@@ -2441,7 +2545,7 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Questions on splits, sync issues, or coaching? Drop us a message.',
+                'Questions on splits, the app, or coaching? Drop us a message.',
                 style: TextStyle(fontSize: 12.5, color: _mutedColor(context)),
               ),
               if (!state.isOnline) ...[
@@ -2569,7 +2673,7 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'OFFLINE-FIRST ATHLETE QUICK GUIDE & FAQ',
+              'ATHLETE QUICK GUIDE & FAQ',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w900,
