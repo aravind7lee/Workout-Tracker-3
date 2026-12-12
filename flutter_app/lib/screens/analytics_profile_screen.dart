@@ -15,6 +15,8 @@ import 'onboarding_screen.dart';
 import 'plans_splits_screen.dart';
 import 'profile_settings_screen.dart';
 import 'progress_tools_screens.dart';
+import 'body_weight_screen.dart';
+import 'training_insights_screen.dart';
 import 'workouts_history_details_screen.dart';
 
 class AnalyticsProfileScreen extends StatefulWidget {
@@ -36,165 +38,11 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
     'Sun'
   ];
 
-  Future<void> _openLogBodyMetricModal(AppState state) async {
-    final latestWeight = state.bodyMetrics.isNotEmpty
-        ? _formatNum(state.bodyMetrics.first.weight)
-        : '';
-    final weightCtrl = TextEditingController(text: latestWeight);
-    final bfCtrl = TextEditingController();
-    final notesCtrl = TextEditingController();
-    final formKey = GlobalKey<FormState>();
-    bool saving = false;
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setSheetState) {
-            final inset = MediaQuery.of(ctx).viewInsets.bottom;
-            return Padding(
-              padding: EdgeInsets.fromLTRB(16, 14, 16, 20 + inset),
-              child: SingleChildScrollView(
-                child: Form(
-                  key: formKey,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Center(
-                        child: Container(
-                          width: 42,
-                          height: 4.5,
-                          decoration: BoxDecoration(
-                            color: Theme.of(ctx).brightness == Brightness.dark
-                                ? GrindColors.darkBorderBright
-                                : GrindColors.lightBorder,
-                            borderRadius: BorderRadius.circular(99),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'Log Body Metric',
-                        style: TextStyle(
-                            fontSize: 18, fontWeight: FontWeight.w900),
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: weightCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true),
-                        decoration: const InputDecoration(
-                          labelText: 'Body Weight (kg)',
-                          hintText: 'e.g. 74.5',
-                        ),
-                        validator: (v) {
-                          if (v == null || v.trim().isEmpty) {
-                            return 'Enter weight';
-                          }
-                          final w = double.tryParse(v.trim());
-                          if (w == null || w < 20 || w > 350) {
-                            return 'Enter valid weight (20-350 kg)';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 10),
-                      TextFormField(
-                        controller: bfCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true),
-                        decoration: const InputDecoration(
-                          labelText: 'Body Fat % (optional)',
-                          hintText: 'e.g. 15.2',
-                        ),
-                        validator: (v) {
-                          if (v == null || v.trim().isEmpty) return null;
-                          final bf = double.tryParse(v.trim());
-                          if (bf == null || bf < 2 || bf > 70) {
-                            return 'Enter valid body fat % (2-70)';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 10),
-                      TextFormField(
-                        controller: notesCtrl,
-                        maxLines: 2,
-                        decoration: const InputDecoration(
-                          labelText: 'Notes (optional)',
-                          hintText: 'Morning weigh-in, fasted...',
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 48,
-                        child: FilledButton(
-                          style: FilledButton.styleFrom(
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          onPressed: saving
-                              ? null
-                              : () async {
-                                  if (!(formKey.currentState?.validate() ??
-                                      false)) {
-                                    return;
-                                  }
-                                  setSheetState(() => saving = true);
-                                  final now = DateTime.now();
-                                  final bfText = bfCtrl.text.trim();
-                                  final metric = BodyMetricRecord(
-                                    localId: 'bm-${now.millisecondsSinceEpoch}',
-                                    weight:
-                                        double.parse(weightCtrl.text.trim()),
-                                    bodyFatPercentage: bfText.isEmpty
-                                        ? null
-                                        : double.parse(bfText),
-                                    notes: notesCtrl.text.trim(),
-                                    date: now,
-                                  );
-                                  await state.logBodyMetric(metric);
-                                  if (!ctx.mounted) return;
-                                  Navigator.of(ctx).pop();
-                                  _showSnack(
-                                      'Logged ${_formatNum(metric.weight)} kg');
-                                },
-                          child: saving
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : const Text(
-                                  'Save Body Metric',
-                                  style: TextStyle(fontWeight: FontWeight.w800),
-                                ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
+  Future<void> _openLogBodyMetricModal() async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const BodyWeightScreen()),
     );
-
-    weightCtrl.dispose();
-    bfCtrl.dispose();
-    notesCtrl.dispose();
+    if (mounted && saved == true) _showSnack('Body weight logged.');
   }
 
   Future<void> _handleSyncNow(AppState state) async {
@@ -327,7 +175,7 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                 ),
                 const SizedBox(width: 8),
                 TextButton.icon(
-                  onPressed: () => _openLogBodyMetricModal(state),
+                  onPressed: () => _openLogBodyMetricModal(),
                   icon: const Icon(Icons.monitor_weight_outlined, size: 18),
                   label: const Text(
                     'Log Weight',
@@ -349,7 +197,7 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: TextButton.icon(
-              onPressed: () => _openLogBodyMetricModal(state),
+              onPressed: () => _openLogBodyMetricModal(),
               icon: const Icon(Icons.monitor_weight_outlined, size: 18),
               label: const Text(
                 'Log Weight',
@@ -555,8 +403,7 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
             accent: GrindColors.red,
             center: Text(
               '${(state.dailyStepProgress * 100).round()}%',
-              style:
-                  GrindText.metric(context, size: 15),
+              style: GrindText.metric(context, size: 15),
             ),
           ),
           const SizedBox(width: 14),
@@ -606,7 +453,8 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
             label.toUpperCase(),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: GrindText.mono(context, size: 9.5, color: _mutedColor(context)),
+            style:
+                GrindText.mono(context, size: 9.5, color: _mutedColor(context)),
           ),
           const SizedBox(height: 3),
           FittedBox(
@@ -782,6 +630,20 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
         icon: Icons.assessment_rounded,
         color: GrindColors.blue,
         onTap: () => push(const ProgressReportScreen()),
+      ),
+      (
+        title: 'Muscle focus',
+        subtitle: 'Training load across muscle groups',
+        icon: Icons.accessibility_new_rounded,
+        color: GrindColors.red,
+        onTap: () => push(const TrainingVolumeScreen()),
+      ),
+      (
+        title: 'Volume',
+        subtitle: 'Lifting volume by muscle',
+        icon: Icons.bar_chart_rounded,
+        color: GrindColors.red,
+        onTap: () => push(const TrainingVolumeScreen(showMap: false)),
       ),
       (
         title: 'Records',
@@ -1307,7 +1169,7 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  onPressed: () => _openLogBodyMetricModal(state),
+                  onPressed: () => _openLogBodyMetricModal(),
                   icon: const Icon(Icons.add_rounded, size: 17),
                   label: const Text(
                     'Log Metric',
@@ -1628,7 +1490,7 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
-                    ),
+                  ),
                 ),
               ],
             ),
@@ -1859,7 +1721,7 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                               style: const TextStyle(
                                 fontWeight: FontWeight.w900,
                                 fontSize: 13.5,
-                                ),
+                              ),
                             ),
                             if (pr.maxWeight > 0 && pr.maxReps > 0) ...[
                               const SizedBox(height: 3),
