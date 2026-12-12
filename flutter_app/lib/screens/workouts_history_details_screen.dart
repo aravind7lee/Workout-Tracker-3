@@ -111,6 +111,11 @@ class _WorkoutsHistoryScreenState extends State<WorkoutsHistoryScreen> {
       final date = DateUtils.dateOnly(workout.completedAt.toLocal());
       counts.update(date, (count) => count + 1, ifAbsent: () => 1);
     }
+    final prDays = <DateTime>{
+      for (final workout in workouts)
+        if (_hasPrInWorkout(workout, state.personalRecords))
+          DateUtils.dateOnly(workout.completedAt.toLocal()),
+    };
     final selected = workouts.where(
       (workout) =>
           DateUtils.isSameDay(workout.completedAt.toLocal(), _selectedDay),
@@ -179,44 +184,73 @@ class _WorkoutsHistoryScreenState extends State<WorkoutsHistoryScreen> {
                       DateTime(month.year, month.month, index - offset + 1);
                   final count = counts[date] ?? 0;
                   final active = date == _selectedDay;
+                  final pr = prDays.contains(date);
+                  final isToday = DateUtils.isSameDay(date, DateTime.now());
+                  final fill = pr
+                      ? GrindColors.red
+                      : count > 0
+                          ? GrindColors.actionOf(context)
+                          : null;
+                  final ink = fill == null
+                      ? null
+                      : pr
+                          ? Colors.white
+                          : GrindColors.onActionOf(context);
                   return Semantics(
                     selected: active,
                     button: true,
                     label:
-                        '${localizations.formatFullDate(date)}, $count workouts',
+                        '${localizations.formatFullDate(date)}, $count workouts${pr ? ', new PR' : ''}',
                     excludeSemantics: true,
                     child: InkWell(
                       borderRadius: BorderRadius.circular(24),
                       onTap: () => setState(() => _selectedDay = date),
                       child: Center(
                         child: Container(
-                          width: 32,
-                          height: 32,
+                          width: 34,
+                          height: 34,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: active
-                                ? GrindColors.actionOf(context)
-                                : count > 0
-                                    ? GrindColors.red.withValues(alpha: 0.15)
+                            color: fill,
+                            border: active
+                                ? Border.all(
+                                    color: GrindColors.red, width: 2)
+                                : isToday && fill == null
+                                    ? Border.all(
+                                        color: GrindColors.textOf(context),
+                                        width: 1.4)
                                     : null,
                           ),
                           child: Text(
                             '${date.day}',
-                            style: GrindText.caption(
-                              context,
-                              color: active
-                                  ? GrindColors.onActionOf(context)
-                                  : count > 0
-                                      ? GrindColors.redTextOf(context)
-                                      : null,
-                            ),
+                            style: GrindText.caption(context, color: ink)
+                                .copyWith(fontWeight: FontWeight.w800),
                           ),
                         ),
                       ),
                     ),
                   );
                 },
+              ),
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(
+                  children: [
+                    _CalendarLegendDot(
+                        color: GrindColors.actionOf(context), label: 'TRAINED'),
+                    const SizedBox(width: 14),
+                    const _CalendarLegendDot(
+                        color: GrindColors.red, label: 'NEW PR'),
+                    const Spacer(),
+                    Text(
+                      '${counts.keys.where((d) => d.year == month.year && d.month == month.month).length} DAYS',
+                      style: GrindText.mono(context,
+                          size: 10, color: GrindColors.mutedOf(context)),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -242,7 +276,6 @@ class _WorkoutsHistoryScreenState extends State<WorkoutsHistoryScreen> {
     final state = context.watch<AppState>();
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
-    final border = isDark ? GrindColors.darkBorder : GrindColors.lightBorder;
 
     final categories = _availableCategories(state.workouts);
     final filtered = _filteredWorkouts(state.workouts);
@@ -338,7 +371,6 @@ class _WorkoutsHistoryScreenState extends State<WorkoutsHistoryScreen> {
                     decoration: BoxDecoration(
                       color: Theme.of(context).cardTheme.color,
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: border),
                     ),
                     child: Row(
                       children: [
@@ -516,19 +548,6 @@ class _TimelineWorkoutCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
         color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
-        gradient: isDark
-            ? LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  hasPr
-                      ? Color.lerp(GrindColors.darkCardElevated,
-                          GrindColors.emerald, 0.12)!
-                      : GrindColors.darkCardElevated,
-                  GrindColors.darkCard,
-                ],
-              )
-            : null,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: hasPr
@@ -899,7 +918,6 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
                       color:
                           isDark ? GrindColors.darkCard : GrindColors.lightBg,
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: border),
                     ),
                     child: Text(
                       summary,
@@ -1020,7 +1038,6 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
     final workout = _findWorkout(state);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
-    final border = isDark ? GrindColors.darkBorder : GrindColors.lightBorder;
 
     if (workout == null) {
       return Scaffold(
@@ -1145,7 +1162,6 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
                               ? GrindColors.darkSurface
                               : GrindColors.lightBg,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: border),
                         ),
                         child: Text(
                           workout.notes,
@@ -1344,7 +1360,6 @@ class _ExerciseBreakdownCard extends StatelessWidget {
               decoration: BoxDecoration(
                 color: innerBg,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: border),
               ),
               child: Column(
                 children: [
@@ -1432,8 +1447,7 @@ class _ExerciseBreakdownCard extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
-                                color: GrindColors.blue,
-                              ),
+                                ),
                             ),
                           ),
                         ],
@@ -1509,6 +1523,31 @@ class _ExerciseBreakdownCard extends StatelessWidget {
       );
 }
 
+class _CalendarLegendDot extends StatelessWidget {
+  const _CalendarLegendDot({required this.color, required this.label});
+
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 6),
+        Text(label,
+            style: GrindText.mono(context,
+                size: 10, color: GrindColors.mutedOf(context))),
+      ],
+    );
+  }
+}
+
 class _MiniOverviewStat extends StatelessWidget {
   const _MiniOverviewStat({
     required this.label,
@@ -1528,15 +1567,13 @@ class _MiniOverviewStat extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          label,
-          style: TextStyle(
-              fontSize: 10, fontWeight: FontWeight.w800, color: muted),
+          label.toUpperCase(),
+          style: GrindText.mono(context, size: 10, color: muted),
         ),
         const SizedBox(height: 2),
         Text(
           value,
-          style: TextStyle(
-              fontSize: 15, fontWeight: FontWeight.w900, color: color),
+          style: GrindText.metric(context, size: 18),
         ),
       ],
     );
@@ -1559,25 +1596,27 @@ class _DetailStatTile extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(12),
+        color: GrindColors.cardOf(context),
+        borderRadius: BorderRadius.circular(GrindRadii.card),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            value,
-            style: TextStyle(
-                fontSize: 13.5, fontWeight: FontWeight.w900, color: color),
+            label.toUpperCase(),
+            style: GrindText.mono(context, size: 9.5, color: muted),
             overflow: TextOverflow.ellipsis,
           ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: TextStyle(
-                fontSize: 9.5, fontWeight: FontWeight.w800, color: muted),
-            overflow: TextOverflow.ellipsis,
+          const SizedBox(height: 3),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: GrindText.metric(context, size: 17),
+            ),
           ),
         ],
       ),
@@ -1638,12 +1677,12 @@ class _InlineMetric extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 14, color: color),
+        Icon(icon, size: 14, color: GrindColors.mutedOf(context)),
         const SizedBox(width: 4),
         Text(
           text,
-          style: TextStyle(
-              fontSize: 12.5, fontWeight: FontWeight.w700, color: color),
+          style: GrindText.mono(context,
+              size: 11.5, color: GrindColors.mutedOf(context)),
         ),
       ],
     );

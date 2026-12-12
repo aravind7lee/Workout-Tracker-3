@@ -266,20 +266,7 @@ class _LegendsScreenState extends State<LegendsScreen> {
       margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
         color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
-        gradient: isDark
-            ? LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Color.lerp(GrindColors.darkCardElevated, catColor, 0.12)!,
-                  GrindColors.darkCard,
-                ],
-              )
-            : null,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isDark ? catColor.withValues(alpha: 0.36) : GrindColors.lightBorder,
-        ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(15),
@@ -357,7 +344,6 @@ class _LegendsScreenState extends State<LegendsScreen> {
               decoration: BoxDecoration(
                 color: Theme.of(context).colorScheme.surface,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: _borderColor(context)),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -432,7 +418,6 @@ class _LegendsScreenState extends State<LegendsScreen> {
               decoration: BoxDecoration(
                 color: Theme.of(context).colorScheme.surface,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: _borderColor(context)),
               ),
               child: Column(
                 children: legend.sampleWorkout.asMap().entries.map((entry) {
@@ -476,8 +461,7 @@ class _LegendsScreenState extends State<LegendsScreen> {
                           style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w800,
-                            color: GrindColors.emerald,
-                          ),
+                            ),
                         ),
                         const SizedBox(width: 8),
                         Container(
@@ -1436,8 +1420,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w900,
                                 letterSpacing: 0.7,
-                                color: GrindColors.amber,
-                              ),
+                                ),
                             ),
                             const SizedBox(height: 6),
                             ...ex.commonMistakes.map(
@@ -2096,8 +2079,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                                 '${e.sets} × ${e.reps}',
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w800,
-                                  color: GrindColors.emerald,
-                                ),
+                                  ),
                               ),
                             ],
                           ),
@@ -2344,20 +2326,7 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
     return Container(
       decoration: BoxDecoration(
         color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
-        gradient: isDark
-            ? LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Color.lerp(GrindColors.darkCardElevated, statusColor, 0.12)!,
-                  GrindColors.darkCard,
-                ],
-              )
-            : null,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isDark ? statusColor.withValues(alpha: 0.38) : GrindColors.lightBorder,
-        ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -2498,8 +2467,7 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            color: GrindColors.amber,
-                          ),
+                            ),
                         ),
                       ),
                     ],

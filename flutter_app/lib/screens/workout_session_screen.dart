@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -312,78 +313,235 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
 
   Future<void> _openRestFocus() async {
     final updates = Stream<void>.periodic(const Duration(milliseconds: 250));
-    await showModalBottomSheet<void>(
+    await showGeneralDialog<void>(
       context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (sheet) => StreamBuilder<void>(
+      barrierLabel: 'Rest timer',
+      barrierColor: Colors.black,
+      transitionDuration: const Duration(milliseconds: 220),
+      transitionBuilder: (context, anim, _, child) => FadeTransition(
+        opacity: CurvedAnimation(parent: anim, curve: Curves.easeOut),
+        child: child,
+      ),
+      pageBuilder: (sheet, _, __) => StreamBuilder<void>(
         stream: updates,
-        builder: (context, _) {
-          final remaining = _restRemainingSeconds;
-          return SafeArea(
-            top: false,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text('Rest',
-                      textAlign: TextAlign.center,
-                      style: GrindText.pageTitle(context)),
-                  const SizedBox(height: 12),
-                  Text(
-                    '$_completedSetCount of $_totalSetCount sets completed',
-                    textAlign: TextAlign.center,
-                    style: GrindText.caption(context),
-                  ),
-                  const SizedBox(height: 20),
-                  Center(
-                    child: GrindRadialGauge(
-                      size: 180,
-                      strokeWidth: 8,
-                      progress:
-                          (remaining / _restPresetSeconds).clamp(0.0, 1.0),
-                      accent: GrindColors.red,
-                      semanticsLabel: 'Rest remaining',
-                      semanticsValue: _formatClock(remaining),
-                      center: Text(_formatClock(remaining),
-                          style: GrindText.metric(context, size: 42)),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 8,
-                    runSpacing: 6,
+        builder: (context, _) => _buildRestFocus(sheet),
+      ),
+    );
+  }
+
+  /// First exercise that still has an unfinished set, with that set's number.
+  ({String name, int setNo, double weight, int reps})? get _nextUpSet {
+    for (final ex in _activeExercises) {
+      for (var i = 0; i < ex.sets.length; i++) {
+        final s = ex.sets[i];
+        if (!s.completed) {
+          return (
+            name: ex.exerciseName,
+            setNo: i + 1,
+            weight: s.weight,
+            reps: s.reps
+          );
+        }
+      }
+    }
+    return null;
+  }
+
+  Widget _buildRestFocus(BuildContext sheet) {
+    final remaining = _restRemainingSeconds;
+    final total = _restPresetSeconds <= 0 ? 1 : _restPresetSeconds;
+    final elapsedShare = 1 - (remaining / total).clamp(0.0, 1.0);
+    final next = _nextUpSet;
+    final isImperial = context.read<AppState>().settings.units == 'imperial';
+    final unit = isImperial ? 'lb' : 'kg';
+    const dim = Color(0xB3FFFFFF);
+
+    Widget pill(String label, VoidCallback? onTap, {bool primary = false}) {
+      return Expanded(
+        child: FilledButton(
+          onPressed: onTap,
+          style: FilledButton.styleFrom(
+            backgroundColor:
+                primary ? Colors.white : Colors.white.withValues(alpha: 0.12),
+            foregroundColor: primary ? Colors.black : Colors.white,
+            disabledBackgroundColor: Colors.white.withValues(alpha: 0.06),
+            minimumSize: const Size.fromHeight(48),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+          ),
+          child: Text(label),
+        ),
+      );
+    }
+
+    return Material(
+      color: Colors.black,
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: RadialGradient(
+            center: Alignment(0, 1.15),
+            radius: 1.1,
+            colors: [Color(0xFFB3261C), Color(0x55E23B2E), Colors.black],
+            stops: [0, 0.45, 1],
+          ),
+        ),
+        child: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final ring = math.min(260.0, box.maxWidth - 80);
+              return SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: box.maxHeight - 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      OutlinedButton(
-                        onPressed: () => _adjustRest(-15),
-                        child: const Text('−15 sec'),
+                      Row(
+                        children: [
+                          IconButton(
+                            tooltip: 'Close rest timer',
+                            onPressed: () => Navigator.pop(sheet),
+                            icon: const Icon(Icons.close_rounded,
+                                color: Colors.white),
+                          ),
+                          Expanded(
+                            child: Column(
+                              children: [
+                                Text('Rest',
+                                    style: GrindText.body(context,
+                                            color: Colors.white)
+                                        .copyWith(fontWeight: FontWeight.w800)),
+                                Text(
+                                  '$_completedSetCount / $_totalSetCount SETS',
+                                  style: GrindText.mono(context,
+                                      size: 10.5, color: dim),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 48),
+                        ],
                       ),
-                      FilledButton(
-                        onPressed: _elapsedRunning ? _toggleRestTimer : null,
-                        child: Text(_restRunning ? 'Pause' : 'Start rest'),
+                      const SizedBox(height: 28),
+                      Center(
+                        child: Semantics(
+                          label: 'Rest remaining',
+                          value: _formatClock(remaining),
+                          child: GrindTickRing(
+                            size: ring,
+                            progress: elapsedShare,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                FittedBox(
+                                  child: Text(
+                                    _formatClock(remaining),
+                                    style: GrindText.metric(context,
+                                            size: 64, color: Colors.white)
+                                        .copyWith(
+                                            fontFeatures: const [
+                                          FontFeature.tabularFigures()
+                                        ]),
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  _restRunning ? '● RESTING' : 'PAUSED',
+                                  style: GrindText.mono(context,
+                                      size: 10.5,
+                                      color: _restRunning
+                                          ? GrindColors.redBright
+                                          : dim),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
-                      OutlinedButton(
-                        onPressed: () => _adjustRest(15),
-                        child: const Text('+15 sec'),
+                      const SizedBox(height: 28),
+                      Text(
+                        remaining <= 0 ? 'Ready to lift' : 'Recover',
+                        textAlign: TextAlign.center,
+                        style: GrindText.pageTitle(context, color: Colors.white),
                       ),
+                      const SizedBox(height: 6),
+                      Text(
+                        next == null
+                            ? 'All sets done. Finish when you are ready.'
+                            : 'Breathe slow. Next set is queued below.',
+                        textAlign: TextAlign.center,
+                        style: GrindText.caption(context, color: dim),
+                      ),
+                      const SizedBox(height: 22),
+                      if (next != null)
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.08),
+                            borderRadius:
+                                BorderRadius.circular(GrindRadii.card),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 36,
+                                height: 36,
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.1),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: const Icon(Icons.trending_up_rounded,
+                                    color: Colors.white, size: 18),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Up next · ${next.name}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GrindText.body(context,
+                                              color: Colors.white)
+                                          .copyWith(
+                                              fontWeight: FontWeight.w700),
+                                    ),
+                                    Text(
+                                      'SET ${next.setNo}  |  ${_formatWeight(isImperial ? next.weight * 2.20462 : next.weight)} $unit × ${next.reps}',
+                                      style: GrindText.mono(context,
+                                          size: 10.5, color: dim),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      const SizedBox(height: 18),
+                      Row(
+                        children: [
+                          pill('−15 sec', () => _adjustRest(-15)),
+                          const SizedBox(width: 8),
+                          pill(_restRunning ? 'Pause' : 'Start rest',
+                              _elapsedRunning ? _toggleRestTimer : null),
+                          const SizedBox(width: 8),
+                          pill('+15 sec', () => _adjustRest(15)),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(children: [
+                        pill('Skip rest', () {
+                          _adjustRest(-remaining);
+                          Navigator.pop(sheet);
+                        }, primary: true),
+                      ]),
                     ],
                   ),
-                  const SizedBox(height: 16),
-                  FilledButton.tonal(
-                    onPressed: () {
-                      _adjustRest(-remaining);
-                      Navigator.pop(sheet);
-                    },
-                    child: const Text('Skip rest'),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
+                ),
+              );
+            },
+          ),
+        ),
       ),
     );
   }
@@ -835,7 +993,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
                       children: [
                         Text(
                           'PER SIDE (${_formatWeight(loadedPerSide)} $unit each)',
-                          style: GrindText.eyebrow(GrindColors.cyan),
+                          style: GrindText.eyebrow(GrindColors.mutedOf(context)),
                         ),
                         const SizedBox(height: 8),
                         if (targetWeight <= barWeight)
@@ -1084,10 +1242,16 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
       }
 
       HapticFeedback.heavyImpact();
-      await showDialog<void>(
+      await showGeneralDialog<void>(
         context: context,
         barrierDismissible: false,
-        builder: (dialogCtx) => _WorkoutCompletionDialog(
+        barrierColor: Colors.black,
+        transitionDuration: const Duration(milliseconds: 260),
+        transitionBuilder: (context, anim, _, child) => FadeTransition(
+          opacity: CurvedAnimation(parent: anim, curve: Curves.easeOut),
+          child: child,
+        ),
+        pageBuilder: (dialogCtx, _, __) => _WorkoutCompletionDialog(
           session: session,
           completedSets: completedSetsTotal,
           streakDays: appState.currentStreakDays,
@@ -1705,17 +1869,6 @@ class _RestTimerBanner extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
       decoration: BoxDecoration(
         color: isDark ? GrindColors.darkBg : surface,
-        gradient: isDark
-            ? LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color.lerp(
-                      GrindColors.darkBg, timerColor, isRunning ? 0.12 : 0.04)!,
-                  GrindColors.darkBg,
-                ],
-              )
-            : null,
         border: Border(bottom: BorderSide(color: border)),
       ),
       child: Column(
@@ -1939,17 +2092,7 @@ class _PlanPickerBanner extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
-        gradient: isDark
-            ? const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [GrindColors.darkCardElevated, GrindColors.darkCard],
-              )
-            : null,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: isDark ? GrindColors.darkBorderBright : border,
-        ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -2026,8 +2169,7 @@ class _PlanPickerBanner extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
-                          color: GrindColors.cyanTextOf(context),
-                        ),
+                          ),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -2037,8 +2179,7 @@ class _PlanPickerBanner extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
-                        color: GrindColors.cyanTextOf(context),
-                      ),
+                        ),
                     ),
                     const SizedBox(width: 2),
                     Icon(
@@ -2123,7 +2264,6 @@ class _MetricTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final card = isDark ? GrindColors.darkCard : GrindColors.lightCard;
-    final border = isDark ? GrindColors.darkBorder : GrindColors.lightBorder;
     final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
 
     return Semantics(
@@ -2131,46 +2271,26 @@ class _MetricTile extends StatelessWidget {
       readOnly: true,
       child: ExcludeSemantics(
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
             color: card,
-            gradient: isDark
-                ? LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      Color.lerp(GrindColors.darkCardElevated, color, 0.12)!,
-                      GrindColors.darkCard,
-                    ],
-                  )
-                : null,
             borderRadius: BorderRadius.circular(GrindRadii.card),
-            border: Border.all(
-              color: isDark ? color.withValues(alpha: 0.34) : border,
-            ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                label,
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.6,
-                  color: muted,
-                ),
+                label.toUpperCase(),
+                style: GrindText.mono(context, size: 10, color: muted),
               ),
               const SizedBox(height: 4),
-              Text(
-                value,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w900,
-                  fontFeatures: GrindText.tabular,
-                  color: color,
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  value,
+                  style: GrindText.metric(context, size: 17),
                 ),
-                overflow: TextOverflow.ellipsis,
               ),
             ],
           ),
@@ -2229,13 +2349,6 @@ class _ActiveExerciseCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
-        gradient: isDark
-            ? const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFF141720), GrindColors.darkCard],
-              )
-            : null,
         borderRadius: BorderRadius.circular(GrindRadii.card),
         border: Border.all(
           color: ssGroup != null
@@ -2342,8 +2455,7 @@ class _ActiveExerciseCard extends StatelessWidget {
                             style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              color: GrindColors.blue,
-                            ),
+                              ),
                           ),
                           if (pr != null)
                             Text(
@@ -2351,8 +2463,7 @@ class _ActiveExerciseCard extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
-                                color: GrindColors.emeraldTextOf(context),
-                              ),
+                                ),
                             ),
                         ],
                       ),
@@ -2382,8 +2493,7 @@ class _ActiveExerciseCard extends StatelessWidget {
                                   style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w800,
-                                    color: GrindColors.amberTextOf(context),
-                                  ),
+                                    ),
                                 ),
                               ),
                             ],
@@ -2422,6 +2532,34 @@ class _ActiveExerciseCard extends StatelessWidget {
                 ),
               ],
             ),
+            if (_usesBarbell(entry.exerciseName) && entry.sets.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Builder(builder: (context) {
+                final working = entry.sets.firstWhere(
+                  (s) => !s.completed,
+                  orElse: () => entry.sets.last,
+                );
+                final shown =
+                    isImperial ? working.weight * 2.20462 : working.weight;
+                return Row(
+                  children: [
+                    Expanded(
+                      child: GrindBarbell(
+                        weight: shown,
+                        isImperial: isImperial,
+                        height: 40,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      '${_formatWeight(shown)} $unit',
+                      style: GrindText.mono(context,
+                          size: 11.5, weight: FontWeight.w800),
+                    ),
+                  ],
+                );
+              }),
+            ],
             const SizedBox(height: 10),
             Divider(height: 1, color: border),
             const SizedBox(height: 10),
@@ -3263,245 +3401,321 @@ class _WorkoutCompletionDialogState extends State<_WorkoutCompletionDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
     final isImperial = context.read<AppState>().settings.units == 'imperial';
     final unit = isImperial ? 'lb' : 'kg';
-    final displayVol = isImperial
-        ? widget.session.totalVolume * 2.20462
-        : widget.session.totalVolume;
-    final emeraldText = GrindColors.emeraldTextOf(context);
-    final amberText = GrindColors.amberTextOf(context);
-    final redText = GrindColors.redTextOf(context);
+    final s = widget.session;
+    final displayVol = isImperial ? s.totalVolume * 2.20462 : s.totalVolume;
+    const dim = Color(0xB3FFFFFF);
+    final date = s.completedAt;
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    ];
+    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    final dateLabel =
+        '${days[date.weekday - 1]}, ${months[date.month - 1]} ${date.day}';
+    final volLabel = displayVol >= 10000
+        ? '${(displayVol / 1000).toStringAsFixed(1)}k $unit'
+        : '${_formatWeight(displayVol)} $unit';
+    final topPr = widget.unlockedPrs.isEmpty ? null : widget.unlockedPrs.first;
 
-    return AlertDialog(
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            GrindTrainingHero(
-              asset: 'assets/images/strength-equipment.jpg',
-              minimumHeight: 132,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(Icons.check_circle_rounded,
-                      color: Colors.white, size: 24),
-                  const SizedBox(height: 6),
-                  Text('Workout complete',
-                      style: GrindText.pageTitle(context, color: Colors.white)),
-                  const SizedBox(height: 4),
-                  Text(widget.session.title,
-                      style: GrindText.caption(context,
-                          color: const Color(0xFFF1E9E5))),
-                ],
+    return Material(
+      color: Colors.black,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Image.asset(
+            'assets/images/strength-equipment.jpg',
+            fit: BoxFit.cover,
+            color: Colors.black.withValues(alpha: 0.72),
+            colorBlendMode: BlendMode.darken,
+            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+          ),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0x66000000), Color(0xE6000000), Colors.black],
+                stops: [0, 0.55, 1],
               ),
             ),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              alignment: WrapAlignment.center,
-              children: [
-                _SummaryStatChip(
-                  label: 'Duration',
-                  value: '${widget.session.durationMinutes} min',
-                  color: GrindColors.blue,
-                ),
-                _SummaryStatChip(
-                  label: 'Volume',
-                  value: '${_formatWeight(displayVol)} $unit',
-                  color: emeraldText,
-                ),
-                _SummaryStatChip(
-                  label: 'Sets',
-                  value: '${widget.completedSets}',
-                  color: redText,
-                ),
-                _SummaryStatChip(
-                  label: 'Calories',
-                  value: '~${widget.session.calories} kcal',
-                  color: amberText,
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: GrindColors.amber.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.local_fire_department_rounded,
-                    color: amberText,
-                    size: 18,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    '${widget.streakDays} day active streak!',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: amberText,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (widget.unlockedPrs.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: GrindColors.emerald.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'NEW PERSONAL RECORDS',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.6,
-                        color: emeraldText,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    ...widget.unlockedPrs.map(
-                      (pr) {
-                        final w =
-                            isImperial ? pr.maxWeight * 2.20462 : pr.maxWeight;
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 3),
-                          child: Text(
-                            '• ${pr.exerciseName}: ${_formatWeight(w)} $unit × ${pr.maxReps}',
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                            ),
+          ),
+          SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: IconButton(
+                          tooltip: 'Close',
+                          onPressed: () => Navigator.of(context).pop(),
+                          style: IconButton.styleFrom(
+                            backgroundColor:
+                                Colors.white.withValues(alpha: 0.12),
                           ),
-                        );
-                      },
-                    ),
-                  ],
+                          icon: const Icon(Icons.close_rounded,
+                              color: Colors.white, size: 20),
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      const Center(child: _CompletionMedal()),
+                      const SizedBox(height: 18),
+                      Text(
+                        'Workout complete',
+                        textAlign: TextAlign.center,
+                        style: GrindText.pageTitle(context, color: Colors.white),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${s.title} · $dateLabel',
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: GrindText.mono(context, size: 11, color: dim),
+                      ),
+                      const SizedBox(height: 22),
+                      GridView.count(
+                        crossAxisCount: 2,
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        mainAxisSpacing: 8,
+                        crossAxisSpacing: 8,
+                        childAspectRatio: 1.9,
+                        children: [
+                          _SummaryStatChip(
+                              label: 'Time', value: '${s.durationMinutes} min'),
+                          _SummaryStatChip(label: 'Volume', value: volLabel),
+                          _SummaryStatChip(
+                              label: 'Sets', value: '${widget.completedSets}'),
+                          _SummaryStatChip(
+                            label: 'Streak',
+                            value:
+                                '${widget.streakDays} day${widget.streakDays == 1 ? '' : 's'}',
+                          ),
+                        ],
+                      ),
+                      if (topPr != null) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.08),
+                            borderRadius:
+                                BorderRadius.circular(GrindRadii.card),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 7, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: GrindColors.red,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      'NEW PR',
+                                      style: GrindText.mono(context,
+                                          size: 10,
+                                          color: Colors.white,
+                                          weight: FontWeight.w800),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      widget.unlockedPrs.length > 1
+                                          ? '${widget.unlockedPrs.length} personal records'
+                                          : topPr.exerciseName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GrindText.body(context,
+                                              color: Colors.white)
+                                          .copyWith(
+                                              fontWeight: FontWeight.w800),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              ...widget.unlockedPrs.take(3).map((pr) {
+                                final w = isImperial
+                                    ? pr.maxWeight * 2.20462
+                                    : pr.maxWeight;
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 6),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          pr.exerciseName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: GrindText.caption(context,
+                                              color: dim),
+                                        ),
+                                      ),
+                                      Text(
+                                        '${_formatWeight(w)} $unit × ${pr.maxReps}',
+                                        style: GrindText.mono(context,
+                                            size: 11.5,
+                                            color: Colors.white,
+                                            weight: FontWeight.w700),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }),
+                              const SizedBox(height: 4),
+                              GrindBarbell(
+                                weight: isImperial
+                                    ? topPr.maxWeight * 2.20462
+                                    : topPr.maxWeight,
+                                isImperial: isImperial,
+                                height: 40,
+                                barColor: Colors.white.withValues(alpha: 0.5),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 14),
+                      Text(
+                        widget.isCloudSynced
+                            ? 'SAVED · SYNCED TO CLOUD'
+                            : (widget.isCloudUser
+                                ? 'SAVED OFFLINE · QUEUED FOR SYNC'
+                                : 'SAVED ON THIS DEVICE'),
+                        textAlign: TextAlign.center,
+                        style: GrindText.mono(context, size: 10, color: dim),
+                      ),
+                      const SizedBox(height: 18),
+                      FilledButton.icon(
+                        onPressed:
+                            (_sharing || _shared) ? null : _shareToCommunity,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: Colors.black,
+                          disabledBackgroundColor:
+                              Colors.white.withValues(alpha: 0.18),
+                          disabledForegroundColor: Colors.white,
+                          minimumSize: const Size.fromHeight(52),
+                        ),
+                        icon: _sharing
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2, color: Colors.white),
+                              )
+                            : Icon(
+                                _shared
+                                    ? Icons.check_rounded
+                                    : Icons.ios_share_rounded,
+                                size: 18,
+                              ),
+                        label: Text(
+                            _shared ? 'Shared to Community' : 'Share summary'),
+                      ),
+                      const SizedBox(height: 6),
+                      TextButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size.fromHeight(48),
+                        ),
+                        child: const Text('Done'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ],
-            const SizedBox(height: 12),
-            Text(
-              widget.isCloudSynced
-                  ? 'Saved locally & synced to cloud'
-                  : (widget.isCloudUser
-                      ? 'Saved offline — queued for cloud sync'
-                      : 'Saved locally on device (Offline mode)'),
-              style: TextStyle(fontSize: 11.5, color: muted),
-              textAlign: TextAlign.center,
             ),
-          ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Glowing red medallion used on the workout-complete screen.
+class _CompletionMedal extends StatelessWidget {
+  const _CompletionMedal();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 104,
+      height: 104,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(
+            color: GrindColors.red.withValues(alpha: 0.55),
+            blurRadius: 48,
+            spreadRadius: 6,
+          ),
+        ],
+        gradient: const RadialGradient(
+          colors: [Color(0xFFFF5A47), GrindColors.red, Color(0xFF9E1E14)],
+          stops: [0, 0.6, 1],
         ),
       ),
-      actions: [
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            OutlinedButton.icon(
-              onPressed: (_sharing || _shared) ? null : _shareToCommunity,
-              icon: _sharing
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Icon(
-                      _shared
-                          ? Icons.check_circle_rounded
-                          : Icons.share_rounded,
-                      size: 18,
-                      color: _shared ? GrindColors.emerald : GrindColors.red,
-                    ),
-              label: Text(
-                _shared ? 'Shared to Community!' : 'Share Workout to Community',
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  color: _shared ? GrindColors.emerald : null,
-                ),
-              ),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(44),
-                side: BorderSide(
-                  color: _shared
-                      ? GrindColors.emerald.withValues(alpha: 0.6)
-                      : GrindColors.red.withValues(alpha: 0.5),
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(44),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              child: const Text(
-                'Done',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-            ),
-          ],
+      child: Center(
+        child: Container(
+          width: 54,
+          height: 54,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(
+                color: Colors.white.withValues(alpha: 0.85), width: 3),
+          ),
+          child: const Icon(Icons.check_rounded, color: Colors.white, size: 28),
         ),
-      ],
+      ),
     );
   }
 }
 
 class _SummaryStatChip extends StatelessWidget {
-  const _SummaryStatChip({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
+  const _SummaryStatChip({required this.label, required this.value});
 
   final String label;
   final String value;
-  final Color color;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 114,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(12),
+        color: Colors.white.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(GrindRadii.card),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Text(
-            value,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w900,
-              color: color,
-            ),
+            label.toUpperCase(),
+            style: GrindText.mono(context,
+                size: 10, color: const Color(0xB3FFFFFF)),
           ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: GrindText.metric(context, size: 22, color: Colors.white),
+            ),
           ),
         ],
       ),
@@ -3536,6 +3750,20 @@ class _ActiveExerciseEntry {
       s.dispose();
     }
   }
+}
+
+bool _usesBarbell(String exerciseName) {
+  final n = exerciseName.toLowerCase();
+  if (n.contains('dumbbell') || n.contains('machine') || n.contains('cable')) {
+    return false;
+  }
+  return n.contains('barbell') ||
+      n.contains('deadlift') ||
+      n.contains('back squat') ||
+      n.contains('front squat') ||
+      n.contains('bench press') ||
+      n.contains('overhead press') ||
+      n.contains('military press');
 }
 
 class _EditableSetEntry {

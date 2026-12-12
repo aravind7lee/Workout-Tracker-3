@@ -751,7 +751,6 @@ class _CreatePlanSheetState extends State<_CreatePlanSheet> {
                         decoration: BoxDecoration(
                           color: card,
                           borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: border),
                         ),
                         child: Column(
                           children: [
@@ -848,7 +847,6 @@ class _DraftExerciseEditorTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: cardColor,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: borderColor),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1378,7 +1376,6 @@ class _ProSplitCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
-    final border = isDark ? GrindColors.darkBorder : GrindColors.lightBorder;
     final innerBg = isDark ? GrindColors.darkSurface : GrindColors.lightBg;
 
     final name = (split['name'] ?? 'Workout Split').toString();
@@ -1407,17 +1404,7 @@ class _ProSplitCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
         color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
-        gradient: isDark
-            ? const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFF16131A), GrindColors.darkCard],
-              )
-            : null,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isDark ? GrindColors.darkBorderBright : border,
-        ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -1490,8 +1477,7 @@ class _ProSplitCard extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: GrindColors.blue,
-                  ),
+                    ),
                 ),
               ),
             ],
@@ -1572,8 +1558,7 @@ class _ProSplitCard extends StatelessWidget {
                                 style: const TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w700,
-                                  color: GrindColors.emerald,
-                                ),
+                                  ),
                               ),
                             ),
                           ],
@@ -1609,7 +1594,6 @@ class _ProSplitCard extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: innerBg,
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: border),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1904,7 +1888,6 @@ class _CustomSplitCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
-    final border = isDark ? GrindColors.darkBorder : GrindColors.lightBorder;
     final innerBg = isDark ? GrindColors.darkSurface : GrindColors.lightBg;
 
     return Card(
@@ -1975,7 +1958,6 @@ class _CustomSplitCard extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: innerBg,
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: border),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -2000,8 +1982,7 @@ class _CustomSplitCard extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
-                                color: GrindColors.blue,
-                              ),
+                                ),
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -2438,7 +2419,6 @@ class _CustomSplitBuilderSheetState extends State<_CustomSplitBuilderSheet> {
                       decoration: BoxDecoration(
                         color: card,
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: border),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2485,8 +2465,7 @@ class _CustomSplitBuilderSheetState extends State<_CustomSplitBuilderSheet> {
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w700,
-                                  color: GrindColors.amber,
-                                ),
+                                  ),
                               ),
                             ),
                           ] else ...[

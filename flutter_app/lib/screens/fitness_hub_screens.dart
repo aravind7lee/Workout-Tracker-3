@@ -272,17 +272,7 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
     return Container(
       decoration: BoxDecoration(
         color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
-        gradient: isDark
-            ? const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFF21070C), GrindColors.darkCard],
-              )
-            : null,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isDark ? GrindColors.red.withValues(alpha: 0.42) : GrindColors.lightBorder,
-        ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -383,7 +373,6 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
                     Text(
                       'Checked In Today • Active Badge',
                       style: TextStyle(
-                        color: GrindColors.emerald,
                         fontWeight: FontWeight.w900,
                         fontSize: 13.5,
                       ),
@@ -488,17 +477,7 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
     return Container(
       decoration: BoxDecoration(
         color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
-        gradient: isDark
-            ? const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFF0A1914), GrindColors.darkCard],
-              )
-            : null,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isDark ? GrindColors.emerald.withValues(alpha: 0.34) : GrindColors.lightBorder,
-        ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -524,8 +503,7 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
                   style: const TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w800,
-                    color: GrindColors.emerald,
-                  ),
+                    ),
                 ),
               ],
             ),
@@ -705,8 +683,7 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
                   style: const TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w800,
-                    color: GrindColors.amber,
-                  ),
+                    ),
                 ),
               ],
             ),
@@ -809,8 +786,7 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
                               style: TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w900,
-                                color: GrindColors.emerald,
-                              ),
+                                ),
                             ),
                           )
                         else
@@ -1570,17 +1546,7 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
     return Container(
       decoration: BoxDecoration(
         color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
-        gradient: isDark
-            ? const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [GrindColors.darkCardElevated, GrindColors.darkCard],
-              )
-            : null,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isDark ? GrindColors.darkBorderBright : GrindColors.lightBorder,
-        ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(14),

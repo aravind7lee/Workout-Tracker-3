@@ -776,7 +776,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                     child: Text(
                       '${state.pendingSyncCount} Pending',
                       style: const TextStyle(
-                        color: GrindColors.amber,
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
                       ),
@@ -808,17 +807,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     return Container(
       decoration: BoxDecoration(
         color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
-        gradient: isDark
-            ? const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFF170B10), GrindColors.darkCard],
-              )
-            : null,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isDark ? GrindColors.darkBorderBright : GrindColors.lightBorder,
-        ),
       ),
       child: Material(
         color: Colors.transparent,

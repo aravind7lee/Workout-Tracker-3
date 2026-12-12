@@ -423,7 +423,7 @@ class PrivacyLegalScreen extends StatelessWidget {
                       Expanded(
                         child: Text(
                           'HEALTH & FITNESS DISCLAIMER',
-                          style: GrindText.eyebrow(GrindColors.amber),
+                          style: GrindText.eyebrow(GrindColors.mutedOf(context)),
                         ),
                       ),
                     ],
@@ -448,7 +448,7 @@ class PrivacyLegalScreen extends StatelessWidget {
                 children: [
                   Text(
                     'PRIVACY & DATA INVENTORY',
-                    style: GrindText.eyebrow(GrindColors.blue),
+                    style: GrindText.eyebrow(GrindColors.mutedOf(context)),
                   ),
                   const SizedBox(height: 10),
                   const _PolicyRow(
@@ -505,7 +505,7 @@ class PrivacyLegalScreen extends StatelessWidget {
                 children: [
                   Text(
                     'COMMUNITY GUIDELINES & MODERATION (EULA)',
-                    style: GrindText.eyebrow(GrindColors.emerald),
+                    style: GrindText.eyebrow(GrindColors.mutedOf(context)),
                   ),
                   const SizedBox(height: 8),
                   Text(

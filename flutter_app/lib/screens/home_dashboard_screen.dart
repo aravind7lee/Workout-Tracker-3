@@ -591,7 +591,6 @@ class HomeDashboardScreen extends StatelessWidget {
     final sensorColor = sensorStatus == StepSensorStatus.active
         ? GrindColors.emeraldTextOf(context)
         : GrindColors.amberTextOf(context);
-    final cyanText = GrindColors.cyanTextOf(context);
 
     return GrindSurfaceCard(
       onTap: openCardio,
@@ -637,7 +636,7 @@ class HomeDashboardScreen extends StatelessWidget {
                     Expanded(
                       child: Text(
                         'CARDIO & STEPS',
-                        style: GrindText.eyebrow(cyanText),
+                        style: GrindText.eyebrow(GrindColors.mutedOf(context)),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -750,7 +749,7 @@ class HomeDashboardScreen extends StatelessWidget {
               Expanded(
                 child: Text(
                   "TODAY'S FOCUS",
-                  style: GrindText.eyebrow(GrindColors.blue),
+                  style: GrindText.eyebrow(GrindColors.mutedOf(context)),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),

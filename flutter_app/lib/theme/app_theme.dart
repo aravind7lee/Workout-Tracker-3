@@ -469,7 +469,7 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: GrindColors.darkCard,
+        fillColor: GrindColors.darkCardElevated,
         hintStyle: const TextStyle(color: GrindColors.darkMuted, fontSize: 14),
         labelStyle: const TextStyle(color: GrindColors.darkMuted, fontSize: 13),
         prefixIconColor: GrindColors.darkMuted,
@@ -683,7 +683,7 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: GrindColors.lightCard,
+        fillColor: GrindColors.lightCardElevated,
         hintStyle: const TextStyle(color: GrindColors.lightMuted, fontSize: 14),
         labelStyle:
             const TextStyle(color: GrindColors.lightMuted, fontSize: 13),

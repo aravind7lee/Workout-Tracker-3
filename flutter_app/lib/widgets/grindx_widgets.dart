@@ -1550,3 +1550,225 @@ class _DrawerActionTile extends StatelessWidget {
     );
   }
 }
+
+/// ROOK-style loaded barbell: a thin bar with red plates stacked
+/// symmetrically. Plates are derived from the working weight per side.
+class GrindBarbell extends StatelessWidget {
+  const GrindBarbell({
+    super.key,
+    required this.weight,
+    this.isImperial = false,
+    this.height = 44,
+    this.barColor,
+    this.plateColor = GrindColors.red,
+  });
+
+  final double weight;
+  final bool isImperial;
+  final double height;
+  final Color? barColor;
+  final Color plateColor;
+
+  /// Greedy plate breakdown per side for the given total weight.
+  static List<double> platesPerSide(double total, {bool isImperial = false}) {
+    final bar = isImperial ? 45.0 : 20.0;
+    final sizes = isImperial
+        ? const [45.0, 35.0, 25.0, 10.0, 5.0, 2.5]
+        : const [25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25];
+    var side = ((total - bar) / 2).clamp(0.0, 400.0);
+    final plates = <double>[];
+    for (final p in sizes) {
+      while (side + 1e-6 >= p && plates.length < 8) {
+        plates.add(p);
+        side -= p;
+      }
+    }
+    return plates;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final plates = platesPerSide(weight, isImperial: isImperial);
+    final label = plates.isEmpty
+        ? 'Empty bar'
+        : '${plates.map((p) => p % 1 == 0 ? p.toStringAsFixed(0) : p.toString()).join(', ')} per side';
+    return Semantics(
+      label: 'Barbell loaded: $label',
+      child: SizedBox(
+        height: height,
+        width: double.infinity,
+        child: CustomPaint(
+          painter: _BarbellPainter(
+            plates: plates,
+            maxPlate: isImperial ? 45 : 25,
+            barColor: barColor ??
+                (isDark ? GrindColors.darkMuted : GrindColors.lightMuted),
+            plateColor: plateColor,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BarbellPainter extends CustomPainter {
+  _BarbellPainter({
+    required this.plates,
+    required this.maxPlate,
+    required this.barColor,
+    required this.plateColor,
+  });
+
+  final List<double> plates;
+  final double maxPlate;
+  final Color barColor;
+  final Color plateColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cy = size.height / 2;
+    final bar = Paint()
+      ..color = barColor
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(Offset(4, cy), Offset(size.width - 4, cy), bar);
+    // Collars.
+    final collar = Paint()..color = barColor;
+    final collarW = 4.0;
+    final innerGap = size.width * 0.24;
+    for (final x in [innerGap, size.width - innerGap - collarW]) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x, cy - size.height * 0.18, collarW,
+              size.height * 0.36),
+          const Radius.circular(1.5),
+        ),
+        collar,
+      );
+    }
+    final fill = Paint()..color = plateColor;
+    const plateW = 7.0;
+    const gap = 2.0;
+    void drawSide(bool left) {
+      var x = left ? innerGap - gap - plateW : size.width - innerGap + gap;
+      for (final p in plates) {
+        final h = size.height * (0.42 + 0.58 * (p / maxPlate).clamp(0.2, 1.0));
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(x, cy - h / 2, plateW, h),
+            const Radius.circular(2),
+          ),
+          fill,
+        );
+        x += left ? -(plateW + gap) : plateW + gap;
+      }
+    }
+
+    drawSide(true);
+    drawSide(false);
+  }
+
+  @override
+  bool shouldRepaint(covariant _BarbellPainter old) =>
+      old.plates.length != plates.length ||
+      old.barColor != barColor ||
+      old.plateColor != plateColor ||
+      !_listEquals(old.plates, plates);
+
+  static bool _listEquals(List<double> a, List<double> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+}
+
+/// ROOK coach dial: a ring of fine ticks where the elapsed share is lit in
+/// [activeColor]; the remaining ticks stay dim.
+class GrindTickRing extends StatelessWidget {
+  const GrindTickRing({
+    super.key,
+    required this.progress,
+    required this.child,
+    this.size = 240,
+    this.activeColor = GrindColors.red,
+    this.inactiveColor = const Color(0x40FFFFFF),
+    this.ticks = 72,
+  });
+
+  final double progress;
+  final Widget child;
+  final double size;
+  final Color activeColor;
+  final Color inactiveColor;
+  final int ticks;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _TickRingPainter(
+          progress: progress.clamp(0.0, 1.0),
+          activeColor: activeColor,
+          inactiveColor: inactiveColor,
+          ticks: ticks,
+        ),
+        child: Center(child: child),
+      ),
+    );
+  }
+}
+
+class _TickRingPainter extends CustomPainter {
+  _TickRingPainter({
+    required this.progress,
+    required this.activeColor,
+    required this.inactiveColor,
+    required this.ticks,
+  });
+
+  final double progress;
+  final Color activeColor;
+  final Color inactiveColor;
+  final int ticks;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final outer = size.width / 2 - 2;
+    final lit = (ticks * progress).round();
+    final paint = Paint()
+      ..strokeWidth = 2.4
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < ticks; i++) {
+      final a = -math.pi / 2 + (2 * math.pi * i / ticks);
+      final major = i % 6 == 0;
+      final inner = outer - (major ? 16 : 10);
+      paint.color = i < lit ? activeColor : inactiveColor;
+      canvas.drawLine(
+        c + Offset(math.cos(a) * inner, math.sin(a) * inner),
+        c + Offset(math.cos(a) * outer, math.sin(a) * outer),
+        paint,
+      );
+    }
+    // Inner disc.
+    canvas.drawCircle(
+      c,
+      outer - 26,
+      Paint()
+        ..color = const Color(0x14FFFFFF)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _TickRingPainter old) =>
+      old.progress != progress ||
+      old.activeColor != activeColor ||
+      old.inactiveColor != inactiveColor;
+}

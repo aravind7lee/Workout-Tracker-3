@@ -626,26 +626,9 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                     children: [
                       Row(
                         children: [
-                          Container(
-                            width: 8,
-                            height: 8,
-                            decoration: const BoxDecoration(
-                              color: GrindColors.amber,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          const Icon(Icons.edit_note_rounded, size: 20),
-                          const SizedBox(width: 6),
-                          const Expanded(
-                            child: Text(
-                              'PROFILE INFO',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 0.5,
-                              ),
-                            ),
+                          Expanded(
+                            child: Text('Profile info',
+                                style: GrindText.sectionTitle(context)),
                           ),
                           if (!_editingInfo)
                             FilledButton.icon(
@@ -654,8 +637,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                                 setState(() => _editingInfo = true);
                               },
                               style: FilledButton.styleFrom(
-                                backgroundColor: GrindColors.redDark,
-                                foregroundColor: Colors.white,
+                                minimumSize: const Size(0, 36),
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 14, vertical: 8),
                                 shape: RoundedRectangleBorder(
@@ -735,10 +717,6 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                                       onPressed: _savingInfo
                                           ? null
                                           : () => _saveProfileInfo(state),
-                                      style: FilledButton.styleFrom(
-                                        backgroundColor: GrindColors.emerald,
-                                        foregroundColor: Colors.white,
-                                      ),
                                       icon: _savingInfo
                                           ? const SizedBox(
                                               width: 16,
@@ -799,9 +777,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                                     width: 8,
                                     height: 8,
                                     decoration: BoxDecoration(
-                                      color: isOnline
-                                          ? GrindColors.red
-                                          : GrindColors.amber,
+                                      color: isOnline ? GrindColors.red : muted,
                                       shape: BoxShape.circle,
                                     ),
                                   ),
@@ -812,10 +788,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                                           ? 'Active • Real-time Sync'
                                           : 'Active • Offline SQLite Mode',
                                       overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: isOnline
-                                            ? GrindColors.red
-                                            : GrindColors.amber,
+                                      style: const TextStyle(
                                         fontWeight: FontWeight.w800,
                                         fontSize: 13.5,
                                       ),
@@ -836,8 +809,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                         const SizedBox(height: 4),
                         const Row(
                           children: [
-                            Icon(Icons.storage_rounded,
-                                size: 15, color: GrindColors.blue),
+                            Icon(Icons.storage_rounded, size: 15),
                             SizedBox(width: 5),
                             Expanded(
                               child: Text(
@@ -858,199 +830,80 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
 
               Card(
                 margin: EdgeInsets.zero,
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    children: [
-                      Row(
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+                      child: Row(
                         children: [
-                          Flexible(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 11, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: (isOnline
-                                        ? GrindColors.emerald
-                                        : GrindColors.amber)
-                                    .withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(
-                                  color: (isOnline
-                                          ? GrindColors.emerald
-                                          : GrindColors.amber)
-                                      .withValues(alpha: 0.45),
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    isOnline
-                                        ? Icons.local_fire_department_rounded
-                                        : Icons.wifi_off_rounded,
-                                    size: 14,
-                                    color: isOnline
-                                        ? GrindColors.emerald
-                                        : GrindColors.amber,
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Flexible(
-                                    child: Text(
-                                      isOnline ? 'LIVE SYNC' : 'OFFLINE MODE',
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w900,
-                                        color: isOnline
-                                            ? GrindColors.emerald
-                                            : GrindColors.amber,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: isOnline ? GrindColors.red : muted,
+                              shape: BoxShape.circle,
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Expanded(
+                          Text(
+                            isOnline ? 'LIVE SYNC' : 'OFFLINE MODE',
+                            style: GrindText.mono(context,
+                                size: 10.5, weight: FontWeight.w800),
+                          ),
+                          const Spacer(),
+                          Flexible(
                             child: Text(
-                              'Last sync: $syncLabel',
+                              'LAST SYNC $syncLabel',
                               textAlign: TextAlign.right,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 11.5, color: muted),
+                              style: GrindText.mono(context,
+                                  size: 10.5, color: muted),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: FilledButton.icon(
-                              onPressed: _refreshing
-                                  ? null
-                                  : () => _refreshProfile(state),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: GrindColors.redDark,
-                                foregroundColor: Colors.white,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                              ),
-                              icon: _refreshing
-                                  ? const SizedBox(
-                                      width: 15,
-                                      height: 15,
-                                      child: CircularProgressIndicator(
-                                          strokeWidth: 2, color: Colors.white),
-                                    )
-                                  : const Icon(Icons.refresh_rounded, size: 17),
-                              label: const Text('REFRESH',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 12.5)),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () async {
-                                await state.logout();
-                                if (!context.mounted) return;
-                                Navigator.of(context)
-                                    .popUntil((route) => route.isFirst);
-                              },
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: GrindColors.red,
-                                side: BorderSide(
-                                    color:
-                                        GrindColors.red.withValues(alpha: 0.5)),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                              ),
-                              icon: const Icon(Icons.logout_rounded, size: 17),
-                              label: const Text('LOGOUT',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 12.5)),
-                            ),
-                          ),
-                        ],
+                    ),
+                    _AccountActionRow(
+                      icon: Icons.refresh_rounded,
+                      label: 'Refresh profile',
+                      busy: _refreshing,
+                      onTap: _refreshing ? null : () => _refreshProfile(state),
+                    ),
+                    _AccountActionRow(
+                      icon: Icons.privacy_tip_outlined,
+                      label: 'Privacy & legal',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const PrivacyLegalScreen(),
+                        ),
                       ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => const PrivacyLegalScreen(),
-                                ),
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: GrindColors.blue,
-                                side: BorderSide(
-                                  color:
-                                      GrindColors.blue.withValues(alpha: 0.45),
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                              ),
-                              icon: const Icon(Icons.privacy_tip_outlined,
-                                  size: 16),
-                              label: const Text(
-                                'PRIVACY & LEGAL',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 11.5,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () async {
-                                final deleted = await showDeleteAccountDialog(
-                                    context, state);
-                                if (deleted && context.mounted) {
-                                  Navigator.of(context)
-                                      .popUntil((route) => route.isFirst);
-                                }
-                              },
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: GrindColors.red,
-                                side: BorderSide(
-                                  color:
-                                      GrindColors.red.withValues(alpha: 0.55),
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                              ),
-                              icon: const Icon(
-                                Icons.delete_forever_rounded,
-                                size: 16,
-                              ),
-                              label: const Text(
-                                'DELETE ACCOUNT',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 11.5,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+                    ),
+                    _AccountActionRow(
+                      icon: Icons.logout_rounded,
+                      label: 'Log out',
+                      onTap: () async {
+                        await state.logout();
+                        if (!context.mounted) return;
+                        Navigator.of(context)
+                            .popUntil((route) => route.isFirst);
+                      },
+                    ),
+                    _AccountActionRow(
+                      icon: Icons.delete_forever_rounded,
+                      label: 'Delete account',
+                      destructive: true,
+                      onTap: () async {
+                        final deleted =
+                            await showDeleteAccountDialog(context, state);
+                        if (deleted && context.mounted) {
+                          Navigator.of(context)
+                              .popUntil((route) => route.isFirst);
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 6),
+                  ],
                 ),
               ),
               const SizedBox(height: 14),
@@ -1716,4 +1569,63 @@ class _CircularCropOverlayPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _AccountActionRow extends StatelessWidget {
+  const _AccountActionRow({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.destructive = false,
+    this.busy = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+  final bool destructive;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final color =
+        destructive ? GrindColors.redTextOf(context) : GrindColors.textOf(context);
+    return InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 52),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: GrindColors.cardElevatedOf(context),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: busy
+                    ? const Padding(
+                        padding: EdgeInsets.all(9),
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Icon(icon, size: 18, color: color),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  style: GrindText.body(context, color: color)
+                      .copyWith(fontWeight: FontWeight.w700),
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded,
+                  color: GrindColors.mutedOf(context)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

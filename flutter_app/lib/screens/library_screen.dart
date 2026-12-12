@@ -499,17 +499,6 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
           Container(
             decoration: BoxDecoration(
               color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
-              gradient: isDark
-                  ? LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        Color.lerp(GrindColors.darkCardElevated,
-                            _muscleAccent(ex.muscleGroup), 0.12)!,
-                        GrindColors.darkCard,
-                      ],
-                    )
-                  : null,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
                 color: isDark
@@ -666,7 +655,6 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
               decoration: BoxDecoration(
                 color: cardBg,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: border),
               ),
               child: Column(
                 children: [
@@ -691,8 +679,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                               style: const TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w800,
-                                color: GrindColors.emerald,
-                              ),
+                                ),
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -783,8 +770,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
-                    color: GrindColors.amber,
-                  ),
+                    ),
                 ),
             ],
           ),
@@ -1003,7 +989,6 @@ class _ProgressionChartCard extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: isDark ? GrindColors.darkSurface : GrindColors.lightBg,
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: border),
                 ),
                 child: Column(
                   children: [
@@ -1676,8 +1661,7 @@ class _QuickLogSetDialogState extends State<_QuickLogSetDialog> {
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: GrindColors.emerald,
-                  ),
+                    ),
                 ),
               ),
             const Text(

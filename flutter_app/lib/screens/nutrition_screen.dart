@@ -301,8 +301,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
                                   fontSize: 10,
                                   fontWeight: FontWeight.w900,
                                   letterSpacing: 0.9,
-                                  color: GrindColors.orange,
-                                ),
+                                  ),
                               ),
                               Text(
                                 'Confirm Nutrition & Log',
@@ -724,8 +723,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
                                               style: const TextStyle(
                                                 fontSize: 10.5,
                                                 fontWeight: FontWeight.w700,
-                                                color: GrindColors.blue,
-                                              ),
+                                                ),
                                             ),
                                           ),
                                         ),
@@ -1236,8 +1234,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
                                 style: TextStyle(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w800,
-                                  color: GrindColors.emerald,
-                                ),
+                                  ),
                               ),
                             ),
                         ],
@@ -1440,8 +1437,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
                                       style: const TextStyle(
                                         fontSize: 11.5,
                                         fontWeight: FontWeight.w800,
-                                        color: GrindColors.blue,
-                                      ),
+                                        ),
                                     ),
                                   ),
                               ],
@@ -1994,8 +1990,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
                                   style: const TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w800,
-                                    color: GrindColors.blue,
-                                  ),
+                                    ),
                                 ),
                               ),
                             ),
@@ -2445,17 +2440,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
     return Container(
       decoration: BoxDecoration(
         color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
-        gradient: isDark
-            ? const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFF1D0A10), GrindColors.darkCard],
-              )
-            : null,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isDark ? GrindColors.red.withValues(alpha: 0.36) : GrindColors.lightBorder,
-        ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -2473,11 +2458,8 @@ class _NutritionScreenState extends State<NutritionScreen> {
                   children: [
                     Text(
                       headerTitle,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.8,
-                      ),
+                      style: GrindText.mono(context,
+                          size: 10.5, color: _mutedColor(context)),
                     ),
                     const SizedBox(height: 4),
                     Container(
@@ -2511,25 +2493,17 @@ class _NutritionScreenState extends State<NutritionScreen> {
                           horizontal: 10,
                           vertical: 8,
                         ),
-                        side: BorderSide(
-                          color: GrindColors.blue.withValues(alpha: 0.6),
-                        ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
                       ),
-                      icon: const Icon(
-                        Icons.calculate_rounded,
-                        size: 16,
-                        color: GrindColors.blue,
-                      ),
+                      icon: const Icon(Icons.calculate_rounded, size: 16),
                       label: const Text(
                         'TDEE Calc',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w800,
-                          color: GrindColors.blue,
-                        ),
+                          ),
                       ),
                     ),
                     OutlinedButton.icon(
@@ -2564,7 +2538,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
                   progress: calRatio,
                   size: 86,
                   strokeWidth: 8,
-                  accent: cal > targets.calories ? GrindColors.amber : GrindColors.red,
+                  accent: GrindColors.red,
                   center: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -2584,9 +2558,8 @@ class _NutritionScreenState extends State<NutritionScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      RichText(
-                        text: TextSpan(
-                          style: DefaultTextStyle.of(context).style,
+                      Text.rich(
+                        TextSpan(
                           children: [
                             TextSpan(
                               text: '${cal.round()}',
@@ -2611,7 +2584,9 @@ class _NutritionScreenState extends State<NutritionScreen> {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w800,
-                          color: remaining >= 0 ? GrindColors.emerald : GrindColors.amber,
+                          color: remaining >= 0
+                            ? _mutedColor(context)
+                            : GrindColors.redTextOf(context),
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -2622,7 +2597,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
                           minHeight: 8,
                           backgroundColor: _borderColor(context),
                           valueColor: AlwaysStoppedAnimation<Color>(
-                            cal > targets.calories ? GrindColors.amber : GrindColors.red,
+                            GrindColors.red,
                           ),
                         ),
                       ),
@@ -2640,7 +2615,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
                     label: 'Protein',
                     actual: pro,
                     target: targets.protein,
-                    color: GrindColors.blue,
+                    color: GrindColors.red,
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -2650,7 +2625,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
                     label: 'Carbs',
                     actual: carb,
                     target: targets.carbs,
-                    color: GrindColors.amber,
+                    color: GrindColors.textOf(context),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -2660,7 +2635,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
                     label: 'Fat',
                     actual: fat,
                     target: targets.fat,
-                    color: GrindColors.emerald,
+                    color: _mutedColor(context),
                   ),
                 ),
               ],
@@ -2739,11 +2714,8 @@ class _NutritionScreenState extends State<NutritionScreen> {
         ? avgProtein / weightKg
         : null;
 
-    final badgeColor = daysTracked >= 5
-        ? GrindColors.emerald
-        : daysTracked >= 3
-            ? GrindColors.amber
-            : _mutedColor(context);
+    final badgeColor =
+        daysTracked >= 5 ? GrindColors.red : _mutedColor(context);
 
     final tiles = <({String label, String value, String sub, Color accent})>[
       (
@@ -2805,13 +2777,9 @@ class _NutritionScreenState extends State<NutritionScreen> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      '7-DAY CALORIE & PROTEIN CONSISTENCY',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.7,
-                      ),
+                    Text(
+                      'Last 7 days',
+                      style: GrindText.sectionTitle(context),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -2857,10 +2825,8 @@ class _NutritionScreenState extends State<NutritionScreen> {
                 final barColor = !logged
                     ? _borderColor(context)
                     : diffRatio <= 0.15
-                        ? GrindColors.emerald
-                        : diffRatio <= 0.30
-                            ? GrindColors.amber
-                            : GrindColors.red;
+                        ? GrindColors.red
+                        : GrindColors.textOf(context);
                 final weekdayLabel = _weekdayNames[day.weekday - 1].substring(0, 1);
                 final isTodayBar = i == 6;
 
@@ -2951,7 +2917,6 @@ class _NutritionScreenState extends State<NutritionScreen> {
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _borderColor(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2971,7 +2936,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
             value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: GrindText.metric(context, size: 17).copyWith(color: accent),
+            style: GrindText.metric(context, size: 17),
           ),
           const SizedBox(height: 2),
           Text(
@@ -3002,23 +2967,22 @@ class _NutritionScreenState extends State<NutritionScreen> {
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _borderColor(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: _mutedColor(context),
-            ),
+            label.toUpperCase(),
+            style: GrindText.mono(context, size: 10, color: _mutedColor(context)),
           ),
           const SizedBox(height: 4),
-          Text(
-            '${actual.round()} / ${target.round()}g',
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              '${actual.round()} / ${target.round()}g',
+              style: GrindText.metric(context, size: 15),
+            ),
           ),
           const SizedBox(height: 6),
           ClipRRect(
@@ -3052,20 +3016,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
     return Container(
       decoration: BoxDecoration(
         color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
-        gradient: isDark
-            ? LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Color.lerp(GrindColors.darkCardElevated, accent, 0.14)!,
-                  GrindColors.darkCard,
-                ],
-              )
-            : null,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isDark ? accent.withValues(alpha: 0.36) : GrindColors.lightBorder,
-        ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -3156,8 +3107,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
                     style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w800,
-                      color: GrindColors.emerald,
-                    ),
+                      ),
                   ),
               ],
             ),
@@ -3697,7 +3647,6 @@ class _NutritionScreenState extends State<NutritionScreen> {
                 decoration: BoxDecoration(
                   color: Theme.of(context).colorScheme.surface,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: _borderColor(context)),
                 ),
                 child: Row(
                   children: [
@@ -3737,7 +3686,6 @@ class _NutritionScreenState extends State<NutritionScreen> {
                         decoration: BoxDecoration(
                           color: Theme.of(context).colorScheme.surface,
                           borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: _borderColor(context)),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -4091,8 +4039,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
                             style: TextStyle(
                               fontSize: 9.5,
                               fontWeight: FontWeight.w900,
-                              color: GrindColors.blue,
-                            ),
+                              ),
                           ),
                         ),
                       ],
@@ -4280,7 +4227,6 @@ class _NutritionScreenState extends State<NutritionScreen> {
             Text(
               'Synced',
               style: TextStyle(
-                color: GrindColors.emerald,
                 fontSize: 10,
                 fontWeight: FontWeight.w800,
               ),
@@ -4303,7 +4249,6 @@ class _NutritionScreenState extends State<NutritionScreen> {
           Text(
             'Offline',
             style: TextStyle(
-              color: GrindColors.amber,
               fontSize: 10,
               fontWeight: FontWeight.w800,
             ),

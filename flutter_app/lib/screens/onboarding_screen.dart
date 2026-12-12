@@ -828,7 +828,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Widget _buildSummaryScreen(BuildContext context, AppState state) {
     final muted = _muted(context);
-    final border = _border(context);
     final rec = _recommendedSplit;
     final goalObj = _goalOptions.firstWhere(
       (g) => g.id == _goal,
@@ -892,7 +891,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 child: const Text(
                   'ACTIVE & SYNCED',
                   style: TextStyle(
-                    color: GrindColors.emerald,
                     fontSize: 10,
                     fontWeight: FontWeight.w900,
                   ),
@@ -977,7 +975,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           decoration: BoxDecoration(
                             color: Theme.of(context).colorScheme.surface,
                             borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: border),
                           ),
                           child: Text(
                             'Day ${i + 1}: ${rec.days[i]}',
@@ -1478,7 +1475,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               decoration: BoxDecoration(
                 color: Theme.of(context).colorScheme.surface,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: border),
               ),
               child: Row(
                 children: ['metric', 'imperial'].map((u) {
@@ -1975,7 +1971,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             decoration: BoxDecoration(
               color: Theme.of(context).cardTheme.color,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: border),
             ),
             child: Row(
               children: [

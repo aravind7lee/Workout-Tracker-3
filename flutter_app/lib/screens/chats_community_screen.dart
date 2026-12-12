@@ -828,8 +828,7 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
-                              color: GrindColors.emerald,
-                            ),
+                              ),
                             overflow: TextOverflow.ellipsis,
                           ),
                           onPressed: () => _attachLastWorkoutToPost(state),
@@ -1570,8 +1569,7 @@ class _ChatConversationBodyState extends State<_ChatConversationBody> {
                           style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
-                            color: GrindColors.amber,
-                          ),
+                            ),
                         ),
                         onPressed: state.isCloudUser ? () => _shareLatestPr(state) : null,
                       ),
@@ -1587,8 +1585,7 @@ class _ChatConversationBodyState extends State<_ChatConversationBody> {
                           style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
-                            color: GrindColors.emerald,
-                          ),
+                            ),
                         ),
                         onPressed: state.isCloudUser ? () => _shareLastWorkout(state) : null,
                       ),

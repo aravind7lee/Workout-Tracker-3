@@ -408,7 +408,6 @@ class _MainShellState extends State<MainShell> {
                         ? GrindColors.darkCard
                         : GrindColors.lightSurface,
                     borderRadius: BorderRadius.circular(GrindRadii.pill),
-                    border: Border.all(color: borderColor),
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black
