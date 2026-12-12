@@ -1,16 +1,17 @@
 import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../models/app_models.dart';
 import '../services/fcm_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
+import 'data_export_screen.dart';
 import 'explore_extras_screens.dart';
 import 'my_profile_screen.dart';
 import 'privacy_legal_screen.dart';
+import 'training_settings_screens.dart';
+import 'workout_reminders_screen.dart';
 
 class AppSettingsScreen extends StatefulWidget {
   final VoidCallback? onOpenOnboarding;
@@ -222,55 +223,12 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     }
   }
 
-  Future<void> _exportAllLocalData(AppState state) async {
-    final payload = {
-      'exportedAt': DateTime.now().toIso8601String(),
-      'app': 'GRIND-X',
-      'user': state.currentUser?.toJson(),
-      'settings': state.settings.toJson(),
-      'workouts': state.workouts
-          .map((w) => {
-                'localId': w.localId,
-                if (w.remoteId != null) 'remoteId': w.remoteId,
-                'synced': w.synced,
-                ...w.toApiPayload(),
-              })
-          .toList(),
-      'plans': state.plans
-          .map((p) => {
-                'localId': p.localId,
-                if (p.remoteId != null) 'remoteId': p.remoteId,
-                'updatedAt': p.updatedAt.toIso8601String(),
-                'synced': p.synced,
-                ...p.toApiPayload(),
-              })
-          .toList(),
-      'customSplits': state.customSplits.map((s) => s.toJson()).toList(),
-      'meals': state.meals
-          .map((m) => {
-                'localId': m.localId,
-                if (m.remoteId != null) 'remoteId': m.remoteId,
-                'synced': m.synced,
-                ...m.toApiPayload(),
-              })
-          .toList(),
-      'bodyMetrics': state.bodyMetrics
-          .map((b) => {
-                'localId': b.localId,
-                if (b.remoteId != null) 'remoteId': b.remoteId,
-                'synced': b.synced,
-                ...b.toApiPayload(),
-              })
-          .toList(),
-      'nutritionTargets': state.nutritionTargets.toJson(),
-    };
-
-    final jsonText = const JsonEncoder.withIndent('  ').convert(payload);
-    await Clipboard.setData(ClipboardData(text: jsonText));
-    if (!mounted) return;
-    _showSnack(
-      'Exported JSON to clipboard (${state.workouts.length} workouts, ${state.plans.length} plans, ${state.meals.length} meals).',
-    );
+  Future<void> _openSettingsPage(Widget page) async {
+    await Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => page));
+    if (mounted) {
+      setState(() => _settingsDraft = context.read<AppState>().settings);
+    }
   }
 
   Future<void> _handleForceSync(AppState state) async {
@@ -739,6 +697,41 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
         children: [
           _buildAccountHeaderBanner(context, state),
           const SizedBox(height: 14),
+          GrindSurfaceCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.tune_rounded),
+                  title: const Text('Preferences'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () =>
+                      _openSettingsPage(const TrainingPreferencesScreen()),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.notifications_none_rounded),
+                  title: const Text('Notifications'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () =>
+                      _openSettingsPage(const TrainingNotificationsScreen()),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.schedule_outlined),
+                  title: const Text('Reminders'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () =>
+                      _openSettingsPage(const WorkoutRemindersScreen()),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.file_download_outlined),
+                  title: const Text('Export data'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _openSettingsPage(const DataExportScreen()),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
           _buildProfileEditorCard(context, state),
           const SizedBox(height: 14),
           _buildPreferencesNotificationsCard(context, state),
@@ -826,99 +819,99 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                   showOnlineDot: true,
                   isOnlineDot: state.isCloudUser && state.isOnline,
                 ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      displayName,
-                      style: const TextStyle(
-                          fontSize: 16, fontWeight: FontWeight.w900),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      displayEmail,
-                      style:
-                          TextStyle(fontSize: 12, color: _mutedColor(context)),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: (isGuest
-                                    ? GrindColors.amber
-                                    : GrindColors.emerald)
-                                .withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        displayName,
+                        style: const TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.w900),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        displayEmail,
+                        style: TextStyle(
+                            fontSize: 12, color: _mutedColor(context)),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
                               color: (isGuest
                                       ? GrindColors.amber
                                       : GrindColors.emerald)
-                                  .withValues(alpha: 0.45),
+                                  .withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: (isGuest
+                                        ? GrindColors.amber
+                                        : GrindColors.emerald)
+                                    .withValues(alpha: 0.45),
+                              ),
+                            ),
+                            child: Text(
+                              isGuest
+                                  ? 'Offline Guest • Local SQLite'
+                                  : 'Cloud Account • Sync Enabled',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                color: isGuest
+                                    ? GrindColors.amber
+                                    : GrindColors.emerald,
+                              ),
                             ),
                           ),
-                          child: Text(
-                            isGuest
-                                ? 'Offline Guest • Local SQLite'
-                                : 'Cloud Account • Sync Enabled',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              color: isGuest
-                                  ? GrindColors.amber
-                                  : GrindColors.emerald,
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: GrindColors.red.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              '${state.currentStreakDays}d Streak',
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                color: GrindColors.red,
+                              ),
                             ),
                           ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: GrindColors.red.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            '${state.currentStreakDays}d Streak',
-                            style: const TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              color: GrindColors.red,
-                            ),
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.camera_alt_outlined,
+                        size: 18, color: GrindColors.red),
+                    SizedBox(height: 2),
+                    Text(
+                      'Photo',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        color: GrindColors.red,
+                      ),
                     ),
                   ],
                 ),
-              ),
-              const Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.camera_alt_outlined,
-                      size: 18, color: GrindColors.red),
-                  SizedBox(height: 2),
-                  Text(
-                    'Photo',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      color: GrindColors.red,
-                    ),
-                  ),
-                ],
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
       ),
     );
   }
@@ -1442,7 +1435,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               contentPadding: EdgeInsets.zero,
               activeTrackColor: GrindColors.red,
               title: const Text(
-                'Workout Reminders',
+                'Cloud workout alerts',
                 style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
               ),
               subtitle: Text(
@@ -1616,10 +1609,10 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                onPressed: () => _exportAllLocalData(state),
+                onPressed: () => _openSettingsPage(const DataExportScreen()),
                 icon: const Icon(Icons.copy_all_rounded, size: 19),
                 label: const Text(
-                  'Export All Local Data (JSON)',
+                  'Export Local Data',
                   style: TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),

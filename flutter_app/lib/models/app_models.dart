@@ -473,6 +473,7 @@ class WorkoutSessionRecord {
   final bool synced;
   final bool isPublic;
   final String notes;
+  final int? rating;
 
   const WorkoutSessionRecord({
     required this.localId,
@@ -488,6 +489,7 @@ class WorkoutSessionRecord {
     this.synced = false,
     this.isPublic = false,
     this.notes = '',
+    this.rating,
   });
 
   WorkoutSessionRecord copyWith({
@@ -504,6 +506,7 @@ class WorkoutSessionRecord {
     bool? synced,
     bool? isPublic,
     String? notes,
+    int? rating,
   }) {
     return WorkoutSessionRecord(
       localId: localId ?? this.localId,
@@ -519,6 +522,7 @@ class WorkoutSessionRecord {
       synced: synced ?? this.synced,
       isPublic: isPublic ?? this.isPublic,
       notes: notes ?? this.notes,
+      rating: rating ?? this.rating,
     );
   }
 
@@ -548,6 +552,10 @@ class WorkoutSessionRecord {
       synced: json['synced'] == true || json['_id'] != null,
       isPublic: json['isPublic'] == true,
       notes: (json['notes'] ?? '').toString(),
+      rating: switch (json['rating']) {
+        final int value when value >= 1 && value <= 5 => value,
+        _ => null,
+      },
     );
   }
 
@@ -1702,5 +1710,34 @@ class CardioSessionRecord {
         'source': source,
         'notes': notes,
         'completedAt': completedAt.toIso8601String(),
+      };
+}
+
+class TrainingNotificationRecord {
+  const TrainingNotificationRecord({
+    required this.id,
+    required this.title,
+    required this.body,
+    required this.receivedAt,
+  });
+
+  final String id;
+  final String title;
+  final String body;
+  final DateTime receivedAt;
+
+  factory TrainingNotificationRecord.fromJson(Map<String, dynamic> json) =>
+      TrainingNotificationRecord(
+        id: json['id'] as String,
+        title: json['title'] as String,
+        body: json['body'] as String,
+        receivedAt: DateTime.parse(json['receivedAt'] as String),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'body': body,
+        'receivedAt': receivedAt.toIso8601String(),
       };
 }

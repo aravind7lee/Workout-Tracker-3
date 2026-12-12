@@ -9,6 +9,9 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/app_models.dart';
+import 'workout_reminders.dart';
+
 enum FcmStatus {
   uninitialized,
   notConfigured,
@@ -262,6 +265,7 @@ class FcmService {
   StreamSubscription<String>? _onTokenRefreshSub;
 
   VoidCallback? onStatusChanged;
+  ValueChanged<TrainingNotificationRecord>? onNotificationReceived;
   void Function(NotificationRouteTarget target)? onNotificationTapped;
   Future<void> Function(String token)? onTokenRefreshForSync;
 
@@ -376,6 +380,10 @@ class FcmService {
     final firebaseOk = await ensureFirebaseInitializedForBackground();
     if (!firebaseOk) {
       _firebaseReady = false;
+      try {
+        await _ensureLocalNotifications();
+        await _checkLocalLaunchNotification();
+      } catch (_) {}
       _setStatus(
         FcmStatus.notConfigured,
         detail:
@@ -388,7 +396,7 @@ class FcmService {
 
     try {
       FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
-      await _setupLocalNotificationsPlugin();
+      await _ensureLocalNotifications();
       await _wireMessagingStreams();
       await _checkLaunchNotification();
 
@@ -416,6 +424,34 @@ class FcmService {
         FcmStatus.error,
         detail: 'Push setup encountered an error: ${e.toString()}',
       );
+    }
+  }
+
+  Future<void>? _localNotificationsSetup;
+
+  Future<void> applyWorkoutReminderSchedule(WorkoutReminderSchedule schedule,
+      {bool requestPermissions = true}) async {
+    if (!isSupportedMobilePlatform) {
+      if (!schedule.enabled) return;
+      throw UnsupportedError('Workout reminders require Android or iOS');
+    }
+    await _ensureLocalNotifications();
+    await WorkoutReminderScheduler.apply(
+      _localNotifications,
+      schedule,
+      payload: const NotificationRouteTarget(
+        destination: NotificationDestination.home,
+      ).toPayloadJson(),
+      requestPermissions: requestPermissions,
+    );
+  }
+
+  Future<void> _ensureLocalNotifications() async {
+    try {
+      await (_localNotificationsSetup ??= _setupLocalNotificationsPlugin());
+    } catch (_) {
+      _localNotificationsSetup = null;
+      rethrow;
     }
   }
 
@@ -471,6 +507,7 @@ class FcmService {
 
     _onOpenedAppSub =
         FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+      _recordNotification(message);
       final target = NotificationPayloadParser.parseDataMap(
         message.data,
         fallbackMessageId: message.messageId,
@@ -496,6 +533,7 @@ class FcmService {
     try {
       final initialMsg = await FirebaseMessaging.instance.getInitialMessage();
       if (initialMsg != null) {
+        _recordNotification(initialMsg);
         final target = NotificationPayloadParser.parseDataMap(
           initialMsg.data,
           fallbackMessageId: initialMsg.messageId,
@@ -505,24 +543,43 @@ class FcmService {
           return;
         }
       }
-
-      final launchDetails =
-          await _localNotifications.getNotificationAppLaunchDetails();
-      if (launchDetails?.didNotificationLaunchApp == true) {
-        final target = NotificationPayloadParser.parseJsonString(
-          launchDetails?.notificationResponse?.payload,
-        );
-        if (target != null) {
-          _dispatchNotificationTap(target);
-        }
-      }
     } catch (_) {}
+    await _checkLocalLaunchNotification();
+  }
+
+  Future<void> _checkLocalLaunchNotification() async {
+    final launchDetails =
+        await _localNotifications.getNotificationAppLaunchDetails();
+    if (launchDetails?.didNotificationLaunchApp != true) return;
+    final target = NotificationPayloadParser.parseJsonString(
+      launchDetails?.notificationResponse?.payload,
+    );
+    if (target != null) _dispatchNotificationTap(target);
   }
 
   void _dispatchNotificationTap(NotificationRouteTarget target) {
     final dedupKey = target.eventKey ?? target.toPayloadJson();
     if (!_tapDeduper.markIfUnseen(dedupKey)) return;
     onNotificationTapped?.call(target);
+  }
+
+  void _recordNotification(RemoteMessage message) {
+    final title = (message.notification?.title ?? message.data['title'] ?? '')
+        .toString()
+        .trim();
+    final body = (message.notification?.body ?? message.data['body'] ?? '')
+        .toString()
+        .trim();
+    if (title.isEmpty && body.isEmpty) return;
+    final timestamp = message.sentTime ?? DateTime.now();
+    onNotificationReceived?.call(TrainingNotificationRecord(
+      id: message.messageId ??
+          message.data['dedupKey']?.toString() ??
+          '${timestamp.millisecondsSinceEpoch}-$title-$body',
+      title: title.isEmpty ? 'GrindX' : title,
+      body: body,
+      receivedAt: timestamp,
+    ));
   }
 
   Future<void> _handleForegroundMessage(RemoteMessage message) async {
@@ -534,6 +591,8 @@ class FcmService {
     if (!_foregroundDeduper.markIfUnseen(dedupKey)) {
       return;
     }
+
+    _recordNotification(message);
 
     // On iOS, native foreground presentation handles banner/sound cleanly via
     // setForegroundNotificationPresentationOptions; skip local notifications to prevent duplicates.

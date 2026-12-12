@@ -91,6 +91,7 @@ class _BodyWeightScreenState extends State<BodyWeightScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
             children: [
+              const GrindDataNotice(),
               GrindSurfaceCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

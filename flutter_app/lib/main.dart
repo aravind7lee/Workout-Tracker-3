@@ -59,6 +59,12 @@ class _GrindXAppState extends State<GrindXApp> with WidgetsBindingObserver {
             theme: AppTheme.lightTheme,
             darkTheme: AppTheme.darkTheme,
             themeMode: state.themeMode,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                alwaysUse24HourFormat: state.settings.timeFormat == '24h',
+              ),
+              child: child ?? const SizedBox.shrink(),
+            ),
             home: const SplashScreen(),
           );
         },

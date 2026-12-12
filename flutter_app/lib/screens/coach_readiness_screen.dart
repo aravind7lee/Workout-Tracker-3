@@ -76,7 +76,10 @@ class CoachReadinessScreen extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           children: [
-            if (!hasHistory)
+            const GrindDataNotice(),
+            if (!hasHistory && state.isOnline && state.isSyncing)
+              const GrindSkeletonState(label: 'Loading training history')
+            else if (!hasHistory)
               const GrindEmptyState(
                 icon: Icons.insights_outlined,
                 title: 'No recent training logged',

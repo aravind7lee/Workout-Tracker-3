@@ -136,44 +136,49 @@ class RecordsScreen extends StatelessWidget {
     final unit = imperial ? 'lb' : 'kg';
     final prs = state.personalRecords.values.toList()
       ..sort((a, b) => b.achievedAt.compareTo(a.achievedAt));
-    final muted = GrindColors.mutedOf(context);
-
     return Scaffold(
       backgroundColor: GrindColors.bgOf(context),
       appBar: AppBar(title: const Text('Records')),
       body: GrindPageContainer(
-        child: prs.isEmpty
-            ? Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(32),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.emoji_events_outlined, size: 44, color: muted),
-                      const SizedBox(height: 12),
-                      Text('No records yet',
-                          style: GrindText.sectionTitle(context)),
-                      const SizedBox(height: 6),
-                      Text('Log a few sets and your best lifts show up here.',
-                          textAlign: TextAlign.center,
-                          style: GrindText.caption(context, color: muted)),
-                    ],
-                  ),
-                ),
-              )
-            : GridView.builder(
-                padding: EdgeInsets.fromLTRB(GrindLayout.gutter(context), 8,
-                    GrindLayout.gutter(context), 28),
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 220,
-                  mainAxisExtent: 150,
-                  mainAxisSpacing: 10,
-                  crossAxisSpacing: 10,
-                ),
-                itemCount: prs.length,
-                itemBuilder: (context, i) => _RecordTile(
-                    record: prs[i], imperial: imperial, unit: unit),
-              ),
+        child: Column(
+          children: [
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: GrindDataNotice(),
+            ),
+            Expanded(
+              child: prs.isEmpty
+                  ? ListView(
+                      padding: const EdgeInsets.all(16),
+                      children: [
+                        if (state.isOnline && state.isSyncing)
+                          const GrindSkeletonState(label: 'Loading records')
+                        else
+                          const GrindEmptyState(
+                            icon: Icons.emoji_events_outlined,
+                            title: 'No records yet',
+                            subtitle:
+                                'Log a weighted set to see your best lifts.',
+                          ),
+                      ],
+                    )
+                  : GridView.builder(
+                      padding: EdgeInsets.fromLTRB(GrindLayout.gutter(context),
+                          8, GrindLayout.gutter(context), 28),
+                      gridDelegate:
+                          const SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: 220,
+                        mainAxisExtent: 150,
+                        mainAxisSpacing: 10,
+                        crossAxisSpacing: 10,
+                      ),
+                      itemCount: prs.length,
+                      itemBuilder: (context, i) => _RecordTile(
+                          record: prs[i], imperial: imperial, unit: unit),
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -227,7 +232,8 @@ class _RecordTile extends StatelessWidget {
               children: [
                 Text(_fmt(w), style: GrindText.metric(context, size: 26)),
                 const SizedBox(width: 4),
-                Text(unit, style: GrindText.mono(context, size: 10, color: muted)),
+                Text(unit,
+                    style: GrindText.mono(context, size: 10, color: muted)),
               ],
             ),
             Text('× ${record.maxReps}  |  ${d.day}/${d.month}/${d.year % 100}',

@@ -214,8 +214,7 @@ class _WorkoutsHistoryScreenState extends State<WorkoutsHistoryScreen> {
                             shape: BoxShape.circle,
                             color: fill,
                             border: active
-                                ? Border.all(
-                                    color: GrindColors.red, width: 2)
+                                ? Border.all(color: GrindColors.red, width: 2)
                                 : isToday && fill == null
                                     ? Border.all(
                                         color: GrindColors.textOf(context),
@@ -289,6 +288,10 @@ class _WorkoutsHistoryScreenState extends State<WorkoutsHistoryScreen> {
       body: GrindPageContainer(
         child: Column(
           children: [
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: GrindDataNotice(),
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
               child: SizedBox(
@@ -407,54 +410,36 @@ class _WorkoutsHistoryScreenState extends State<WorkoutsHistoryScreen> {
               child: _calendarView
                   ? _buildCalendar(context, filtered, state)
                   : filtered.isEmpty
-                      ? Center(
-                          child: SingleChildScrollView(
-                            padding: const EdgeInsets.all(24),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.history_rounded,
-                                    size: 48, color: muted),
-                                const SizedBox(height: 12),
-                                Text(
-                                  state.workouts.isEmpty
-                                      ? 'No workouts logged yet'
-                                      : 'No workouts match your filter',
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  state.workouts.isEmpty
-                                      ? 'Complete a session in Train or Quick Log an exercise to build your timeline.'
-                                      : 'Try another search query or reset your category filter.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(fontSize: 13, color: muted),
-                                ),
-                                if (_query.isNotEmpty ||
-                                    _selectedCategory != 'All') ...[
-                                  const SizedBox(height: 14),
-                                  FilledButton(
-                                    onPressed: () {
-                                      _searchCtrl.clear();
-                                      setState(() {
-                                        _query = '';
-                                        _selectedCategory = 'All';
-                                      });
-                                    },
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: GrindColors.red,
-                                      foregroundColor: Colors.white,
-                                    ),
-                                    child: const Text('Clear Filters'),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
+                      ? ListView(
+                          padding: const EdgeInsets.all(16),
+                          children: [
+                            if (state.workouts.isEmpty &&
+                                state.isOnline &&
+                                state.isSyncing)
+                              const GrindSkeletonState(
+                                  label: 'Loading workouts')
+                            else
+                              GrindEmptyState(
+                                icon: Icons.history_rounded,
+                                title: state.workouts.isEmpty
+                                    ? 'No workouts logged yet'
+                                    : 'No workouts match your filter',
+                                subtitle: state.workouts.isEmpty
+                                    ? 'Complete a session to build your timeline.'
+                                    : 'Try another search or reset the category.',
+                                actionLabel: 'Clear filters',
+                                onAction: _query.isNotEmpty ||
+                                        _selectedCategory != 'All'
+                                    ? () {
+                                        _searchCtrl.clear();
+                                        setState(() {
+                                          _query = '';
+                                          _selectedCategory = 'All';
+                                        });
+                                      }
+                                    : null,
+                              ),
+                          ],
                         )
                       : ListView.builder(
                           padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
@@ -571,8 +556,7 @@ class _TimelineWorkoutCard extends StatelessWidget {
                         Text('${localDt.day}',
                             style: GrindText.metric(context, size: 18)),
                         Text(_weekdays[localDt.weekday - 1],
-                            style:
-                                GrindText.caption(context, color: muted)),
+                            style: GrindText.caption(context, color: muted)),
                       ],
                     ),
                   ),
@@ -593,7 +577,8 @@ class _TimelineWorkoutCard extends StatelessWidget {
                           '${workout.durationMinutes} min | $volLabel | $totalSets sets',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: GrindText.mono(context, size: 11, color: muted),
+                          style:
+                              GrindText.mono(context, size: 11, color: muted),
                         ),
                         if (queued)
                           Text('QUEUED FOR SYNC',
@@ -731,8 +716,7 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
                 }
                 Navigator.of(dialogCtx).pop(true);
               },
-              style: FilledButton.styleFrom(
-              ),
+              style: FilledButton.styleFrom(),
               child: const Text('Save Changes'),
             ),
           ],
@@ -1093,6 +1077,12 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
                           fontWeight: FontWeight.w600,
                           color: muted),
                     ),
+                    if (workout.rating case final rating?)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Text('Session rating $rating/5',
+                            style: GrindText.mono(context)),
+                      ),
                     if (workout.notes.trim().isNotEmpty) ...[
                       const SizedBox(height: 12),
                       Container(
@@ -1388,7 +1378,7 @@ class _ExerciseBreakdownCard extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
-                                ),
+                              ),
                             ),
                           ),
                         ],
@@ -1619,11 +1609,23 @@ const List<String> _months = [
 
 String _monthName(DateTime d) {
   const names = [
-    'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December'
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December'
   ];
   final now = DateTime.now();
-  return d.year == now.year ? names[d.month - 1] : '${names[d.month - 1]} ${d.year}';
+  return d.year == now.year
+      ? names[d.month - 1]
+      : '${names[d.month - 1]} ${d.year}';
 }
 
 int _monthCount(List<WorkoutSessionRecord> list, DateTime d) => list.where((w) {

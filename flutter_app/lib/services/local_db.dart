@@ -15,12 +15,13 @@ class LocalDb {
     final path = p.join(dir, 'grindx_offline_v1.db');
     _db = await openDatabase(
       path,
-      version: 5,
+      version: 6,
       onCreate: (db, version) async {
         await _createV1Tables(db);
         await _createV2Tables(db);
         await _createV3Tables(db);
         await _createV4Tables(db);
+        await db.execute('ALTER TABLE workouts ADD COLUMN rating INTEGER');
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -35,6 +36,9 @@ class LocalDb {
         if (oldVersion >= 3 && oldVersion < 5) {
           await db.execute(
               'ALTER TABLE cardio_sessions ADD COLUMN duration_seconds INTEGER');
+        }
+        if (oldVersion < 6) {
+          await db.execute('ALTER TABLE workouts ADD COLUMN rating INTEGER');
         }
       },
     );
@@ -300,6 +304,7 @@ class LocalDb {
         synced: (r['synced'] as int) == 1,
         isPublic: (r['is_public'] as int? ?? 0) == 1,
         notes: (r['notes'] as String?) ?? '',
+        rating: r['rating'] as int?,
       );
     }).toList();
   }
@@ -323,6 +328,7 @@ class LocalDb {
         'synced': w.synced ? 1 : 0,
         'is_public': w.isPublic ? 1 : 0,
         'notes': w.notes,
+        'rating': w.rating,
       },
       conflictAlgorithm: ConflictAlgorithm.replace,
     );

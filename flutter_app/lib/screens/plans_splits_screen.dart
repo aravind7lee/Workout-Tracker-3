@@ -5,6 +5,7 @@ import '../models/app_models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
+import 'plan_week_calendar_screen.dart';
 import 'program_schedule_screen.dart';
 import 'workout_session_screen.dart';
 
@@ -36,6 +37,14 @@ class PlansSplitsScreen extends StatelessWidget {
         appBar: AppBar(
           title: const Text('Workouts'),
           actions: [
+            IconButton(
+              onPressed: () =>
+                  Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => const PlanWeekCalendarScreen(),
+              )),
+              tooltip: 'Week calendar',
+              icon: const Icon(Icons.calendar_view_week_outlined),
+            ),
             if (onOpenExercises != null)
               IconButton(
                 onPressed: onOpenExercises,

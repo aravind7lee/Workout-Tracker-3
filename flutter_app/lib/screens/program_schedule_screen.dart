@@ -18,11 +18,13 @@ class ProgramScheduleScreen extends StatefulWidget {
     required this.title,
     required this.sessions,
     this.program = false,
+    this.onEditDay,
   });
 
   final String title;
   final List<ScheduledTraining> sessions;
   final bool program;
+  final ValueChanged<int>? onEditDay;
 
   @override
   State<ProgramScheduleScreen> createState() => _ProgramScheduleScreenState();
@@ -48,6 +50,7 @@ class _ProgramScheduleScreenState extends State<ProgramScheduleScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
           children: [
+            const GrindDataNotice(),
             Text(widget.title, style: GrindText.pageTitle(context)),
             const SizedBox(height: 8),
             if (widget.program)
@@ -117,6 +120,17 @@ class _ProgramScheduleScreenState extends State<ProgramScheduleScreen> {
             Text(l10n.formatFullDate(date(_day)),
                 style: GrindText.body(context)),
             const SizedBox(height: 12),
+            if (widget.onEditDay case final edit?)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: () => edit(_day),
+                  style:
+                      OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+                  icon: const Icon(Icons.edit_calendar_outlined),
+                  label: const Text('Assign routines'),
+                ),
+              ),
             if (days.isEmpty)
               const GrindEmptyState(
                 icon: Icons.event_available_rounded,

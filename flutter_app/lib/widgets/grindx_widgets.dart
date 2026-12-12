@@ -326,26 +326,29 @@ class GrindSurfaceCard extends StatelessWidget {
     // Flat ROOK surfaces: tinted gradients/glows collapse to the base fill and
     // only strong (selection/state) accent borders are drawn.
     final resolvedGradient = gradientColors;
-    final showBorder =
-        accentBorderColor != null && accentBorderColor!.a >= 0.6;
+    final showBorder = accentBorderColor != null && accentBorderColor!.a >= 0.6;
     final flatTint = resolvedGradient != null && resolvedGradient.isNotEmpty
-        ? Color.alphaBlend(resolvedGradient.first.withValues(
-            alpha: (resolvedGradient.first.a * 0.6).clamp(0.0, 1.0)), bg)
+        ? Color.alphaBlend(
+            resolvedGradient.first.withValues(
+                alpha: (resolvedGradient.first.a * 0.6).clamp(0.0, 1.0)),
+            bg)
         : bg;
 
     final decoration = BoxDecoration(
       color: flatTint,
       borderRadius: BorderRadius.circular(radius),
-      border: showBorder
-          ? Border.all(color: accentBorderColor!, width: 1.4)
-          : null,
+      border:
+          showBorder ? Border.all(color: accentBorderColor!, width: 1.4) : null,
     );
 
     if (onTap == null) {
       return Container(
         margin: margin,
         decoration: decoration,
-        child: Padding(padding: padding, child: child),
+        child: Material(
+          type: MaterialType.transparency,
+          child: Padding(padding: padding, child: child),
+        ),
       );
     }
 
@@ -908,6 +911,64 @@ class GrindLoadingState extends StatelessWidget {
       ),
     );
   }
+}
+
+class GrindSkeletonState extends StatelessWidget {
+  const GrindSkeletonState({super.key, required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        liveRegion: true,
+        label: label,
+        child: ExcludeSemantics(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(label, style: GrindText.caption(context)),
+              const SizedBox(height: 12),
+              for (final height in [72.0, 56.0, 56.0])
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: GrindSurfaceCard(child: SizedBox(height: height - 32)),
+                ),
+            ],
+          ),
+        ),
+      );
+}
+
+class GrindOfflineState extends StatelessWidget {
+  const GrindOfflineState({super.key});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        liveRegion: true,
+        child: GrindSurfaceCard(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(
+            children: [
+              const Icon(Icons.cloud_off_outlined, size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                  child: Text('Offline · Showing data from this device',
+                      style: GrindText.caption(context))),
+            ],
+          ),
+        ),
+      );
+}
+
+class GrindDataNotice extends StatelessWidget {
+  const GrindDataNotice({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      context.select<AppState?, bool>((state) => state?.isOnline == false)
+          ? const GrindOfflineState()
+          : const SizedBox.shrink();
 }
 
 /// Slide-out Sidebar Drawer matching GRIND-X navigation architecture with
@@ -1640,8 +1701,8 @@ class _BarbellPainter extends CustomPainter {
     for (final x in [innerGap, size.width - innerGap - collarW]) {
       canvas.drawRRect(
         RRect.fromRectAndRadius(
-          Rect.fromLTWH(x, cy - size.height * 0.18, collarW,
-              size.height * 0.36),
+          Rect.fromLTWH(
+              x, cy - size.height * 0.18, collarW, size.height * 0.36),
           const Radius.circular(1.5),
         ),
         collar,

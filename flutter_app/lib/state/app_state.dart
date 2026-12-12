@@ -13,6 +13,7 @@ import '../services/local_db.dart';
 import '../services/moderation_filter.dart';
 import '../services/socket_service.dart';
 import '../services/step_tracker_service.dart';
+import '../services/workout_reminders.dart';
 
 class AppState extends ChangeNotifier {
   final LocalDb _db = LocalDb.instance;
@@ -1183,14 +1184,17 @@ class AppState extends ChangeNotifier {
   // ---- WORKOUT LOGGING, UPDATING, DELETING ----
   Future<void> logWorkout(WorkoutSessionRecord session) async {
     await _db.upsertWorkout(session);
-    _workouts = [session, ..._workouts];
+    _workouts = [
+      session,
+      ..._workouts.where((item) => item.localId != session.localId)
+    ];
     _streakCheckInDates.add(_dateKeyFor(session.completedAt));
     await _db.setKV(
         'streak_checkin_dates', jsonEncode(_streakCheckInDates.toList()));
 
     for (final ex in session.exercises) {
       for (final s in ex.sets) {
-        if (!s.completed || s.weight <= 0) continue;
+        if (!s.completed || s.weight <= 0 || s.setType == 'warmup') continue;
         final existing = _personalRecords[ex.exerciseName];
         if (existing == null ||
             s.weight > existing.maxWeight ||
@@ -1295,6 +1299,26 @@ class AppState extends ChangeNotifier {
   }
 
   // ---- PLANS & CUSTOM SPLITS ----
+  String get _planCalendarKey =>
+      'plan_calendar_${_currentUser?.id ?? 'device'}';
+
+  Future<Map<int, Set<String>>> loadPlanCalendar() async {
+    final raw = await _db.getKV(_planCalendarKey);
+    if (raw == null) return {};
+    final map = jsonDecode(raw) as Map;
+    return {
+      for (int day = 1; day <= 7; day++)
+        day: (map['$day'] as List? ?? const []).whereType<String>().toSet(),
+    };
+  }
+
+  Future<void> savePlanCalendar(Map<int, Set<String>> schedule) => _db.setKV(
+      _planCalendarKey,
+      jsonEncode({
+        for (final entry in schedule.entries)
+          '${entry.key}': entry.value.toList(),
+      }));
+
   Future<void> savePlan(WorkoutPlanRecord plan) async {
     final isEdit = plan.remoteId != null && plan.remoteId!.isNotEmpty;
     await _db.upsertPlan(plan);
@@ -1963,7 +1987,73 @@ class AppState extends ChangeNotifier {
   }
 
   // ---- PUSH NOTIFICATIONS (FCM) ----
+  static const _workoutReminderKey = 'workout_reminder_schedule';
+
+  Future<WorkoutReminderSchedule> loadWorkoutReminderSchedule() async {
+    final data = await _db.getKV(_workoutReminderKey);
+    return data == null
+        ? const WorkoutReminderSchedule()
+        : WorkoutReminderSchedule.fromJson(
+            Map<String, dynamic>.from(jsonDecode(data) as Map),
+          );
+  }
+
+  Future<void> saveWorkoutReminderSchedule(WorkoutReminderSchedule next) async {
+    final previous = await loadWorkoutReminderSchedule();
+    try {
+      await _fcm.applyWorkoutReminderSchedule(next);
+      await _db.setKV(_workoutReminderKey, jsonEncode(next.toJson()));
+    } on WorkoutReminderPermissionException {
+      rethrow;
+    } catch (_) {
+      try {
+        await _fcm.applyWorkoutReminderSchedule(previous,
+            requestPermissions: false);
+      } catch (_) {}
+      rethrow;
+    }
+  }
+
+  Future<void> _notificationWrites = Future.value();
+
+  Future<List<TrainingNotificationRecord>> _readTrainingNotifications(
+      String key) async {
+    final data = await _db.getKV(key);
+    if (data == null) return [];
+    final rows = jsonDecode(data) as List;
+    return [
+      for (final row in rows)
+        TrainingNotificationRecord.fromJson(
+            Map<String, dynamic>.from(row as Map)),
+    ];
+  }
+
+  Future<List<TrainingNotificationRecord>> loadTrainingNotifications() async {
+    final user = _currentUser;
+    if (user == null || user.isOfflineGuest) return [];
+    await _notificationWrites;
+    return _readTrainingNotifications('notification_inbox_${user.id}');
+  }
+
   void _wireFcmListeners() {
+    _fcm.onNotificationReceived = (alert) {
+      final user = _currentUser;
+      if (user == null || user.isOfflineGuest) return;
+      final key = 'notification_inbox_${user.id}';
+      _notificationWrites = _notificationWrites.then((_) async {
+        final previous = await _readTrainingNotifications(key);
+        if (previous.any((item) => item.id == alert.id)) return;
+        await _db.setKV(
+            key,
+            jsonEncode([
+              alert.toJson(),
+              for (final item in previous.take(99)) item.toJson(),
+            ]));
+      }).catchError((Object error, StackTrace trace) {
+        debugPrint(
+            'Could not store a training notification: ${error.runtimeType}');
+      });
+    };
     _fcm.onStatusChanged = () {
       notifyListeners();
     };
@@ -2795,7 +2885,19 @@ class AppState extends ChangeNotifier {
         try {
           switch (type) {
             case 'workout':
-              await _api.createWorkout(payload);
+              final response = await _api.createWorkout(payload);
+              final rawWorkout = response['workout'];
+              if (rawWorkout is Map && rawWorkout['_id'] != null) {
+                final localId = item['local_id'] as String;
+                final existing =
+                    _workouts.where((w) => w.localId == localId).firstOrNull;
+                if (existing != null) {
+                  await _db.upsertWorkout(existing.copyWith(
+                    remoteId: rawWorkout['_id'].toString(),
+                    synced: true,
+                  ));
+                }
+              }
               break;
             case 'plan':
               await _api.createPlan(payload);
@@ -2903,9 +3005,25 @@ class AppState extends ChangeNotifier {
 
       try {
         final remoteWorkouts = await _api.fetchWorkouts();
+        final localById = <String, WorkoutSessionRecord>{};
+        for (final workout in await _db.getWorkouts()) {
+          localById[workout.localId] = workout;
+          if (workout.remoteId case final remoteId?) {
+            localById[remoteId] = workout;
+          }
+        }
         for (final raw in remoteWorkouts) {
-          await _db.upsertWorkout(WorkoutSessionRecord.fromJson(
-              Map<String, dynamic>.from(raw as Map)));
+          final map = Map<String, dynamic>.from(raw as Map);
+          final remote = WorkoutSessionRecord.fromJson(map);
+          final local = localById[map['clientLocalId']?.toString()] ??
+              localById[remote.localId] ??
+              localById[remote.remoteId];
+          await _db.upsertWorkout(local == null
+              ? remote
+              : remote.copyWith(
+                  localId: local.localId,
+                  rating: remote.rating ?? local.rating,
+                ));
         }
       } catch (_) {}
 
@@ -3061,6 +3179,9 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _wipeAllLocalAccountState() async {
+    try {
+      await _fcm.applyWorkoutReminderSchedule(const WorkoutReminderSchedule());
+    } catch (_) {}
     await resetCardioTimer();
     _socket.disconnect();
     _token = null;
@@ -3070,6 +3191,7 @@ class AppState extends ChangeNotifier {
     _backendFcmConfigured = null;
     _pendingNotificationRoute = null;
     _api.setToken(null);
+    await _notificationWrites;
     await _db.clearAllUserData();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('auth_token');

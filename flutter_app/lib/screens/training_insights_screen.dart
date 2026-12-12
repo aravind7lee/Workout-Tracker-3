@@ -87,6 +87,7 @@ class _TrainingVolumeScreenState extends State<TrainingVolumeScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           children: [
+            const GrindDataNotice(),
             Wrap(
               spacing: 8,
               children: [
@@ -103,7 +104,9 @@ class _TrainingVolumeScreenState extends State<TrainingVolumeScreen> {
               ],
             ),
             const SizedBox(height: 16),
-            if (rows.isEmpty)
+            if (rows.isEmpty && state.isOnline && state.isSyncing)
+              const GrindSkeletonState(label: 'Loading training volume')
+            else if (rows.isEmpty)
               const GrindEmptyState(
                 icon: Icons.monitor_weight_outlined,
                 title: 'No lifting volume yet',
@@ -164,7 +167,7 @@ class _TrainingVolumeScreenState extends State<TrainingVolumeScreen> {
                               Expanded(
                                   child: Text(row.key,
                                       style: GrindText.body(context))),
-                              Flexible(
+                              Expanded(
                                   child: Text(volume(row.value),
                                       textAlign: TextAlign.end,
                                       style: GrindText.mono(context))),
