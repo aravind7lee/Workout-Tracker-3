@@ -97,6 +97,30 @@ class GpsTrackerService {
     return true;
   }
 
+  /// Gets a map preview without starting a workout or recording a route point.
+  Future<CardioRoutePoint?> previewLocation() async {
+    if (!await checkAvailabilityAndPermission(requestIfNeeded: true)) {
+      return null;
+    }
+    final position = await Geolocator.getCurrentPosition(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.high,
+        timeLimit: Duration(seconds: 12),
+      ),
+    );
+    if (!position.latitude.isFinite ||
+        !position.longitude.isFinite ||
+        !position.accuracy.isFinite ||
+        position.accuracy < 0 ||
+        position.accuracy > 35) {
+      return null;
+    }
+    status = GpsTrackerStatus.active;
+    statusDetail = 'GPS locked (±${position.accuracy.round()} m)';
+    onChanged?.call();
+    return CardioRoutePoint(lat: position.latitude, lng: position.longitude);
+  }
+
   Future<bool> startTracking() async {
     final ok = await checkAvailabilityAndPermission(requestIfNeeded: true);
     if (!ok) return false;

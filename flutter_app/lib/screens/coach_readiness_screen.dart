@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
+import '../widgets/grind_glass_button.dart';
 import 'training_insights_screen.dart';
 
 class CoachReadinessScreen extends StatelessWidget {
@@ -88,30 +89,53 @@ class CoachReadinessScreen extends StatelessWidget {
               )
             else ...[
               if (!suggestionsOnly) ...[
-                GrindSurfaceCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Semantics(
-                        label: 'Training readiness $score out of 100',
-                        excludeSemantics: true,
-                        child: Center(
-                          child: GrindTickRing(
-                            size: 152,
-                            progress: score / 100,
-                            inactiveColor: GrindColors.mutedOf(context)
-                                .withValues(alpha: .35),
-                            child: Text('$score',
-                                style: GrindText.pageTitle(context)),
+                DecoratedBox(
+                  decoration: const BoxDecoration(
+                    borderRadius: BorderRadius.all(Radius.circular(24)),
+                    gradient: RadialGradient(
+                      center: Alignment(0, 1),
+                      radius: 1.15,
+                      colors: [
+                        Color(0xFF70251C),
+                        Color(0xFF200F0C),
+                        Color(0xFF181615)
+                      ],
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Semantics(
+                          label: 'Training readiness $score out of 100',
+                          excludeSemantics: true,
+                          child: Center(
+                            child: GrindTickRing(
+                              size: 172,
+                              progress: score / 100,
+                              inactiveColor: GrindColors.mutedOf(context)
+                                  .withValues(alpha: .35),
+                              child: Text('$score',
+                                  style: GrindText.metric(context,
+                                      size: 56, color: Colors.white)),
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'The score starts at 100 and drops with more sessions, fewer rest days, or a higher volume than last week. Sleep and physical condition aren’t measured.',
-                        style: GrindText.body(context),
-                      ),
-                    ],
+                        const SizedBox(height: 16),
+                        Text('Training readiness',
+                            textAlign: TextAlign.center,
+                            style:
+                                GrindText.body(context, color: Colors.white)),
+                        const SizedBox(height: 6),
+                        Text(
+                          'The score starts at 100 and drops with more sessions, fewer rest days, or a higher volume than last week. Sleep and physical condition aren’t measured.',
+                          textAlign: TextAlign.center,
+                          style:
+                              GrindText.caption(context, color: Colors.white70),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -130,17 +154,13 @@ class CoachReadinessScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 16),
-                FilledButton(
+                GrindGlassButton(
                   onPressed: () =>
                       Navigator.of(context).push(MaterialPageRoute<void>(
                     builder: (_) =>
                         const CoachReadinessScreen(suggestionsOnly: true),
                   )),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                    shape: const StadiumBorder(),
-                  ),
-                  child: const Text('See suggestions'),
+                  label: const Text('See suggestions'),
                 ),
               ] else
                 for (final (title, detail) in advice)

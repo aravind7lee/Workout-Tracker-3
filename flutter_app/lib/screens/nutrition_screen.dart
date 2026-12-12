@@ -2277,26 +2277,31 @@ class _NutritionScreenState extends State<NutritionScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 12, 2),
-            child: Row(
-              children: [
-                const Text(
-                  'Nutrition',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 0.7,
+            child: SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                children: [
+                  const Text(
+                    'Nutrition',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.7,
+                    ),
                   ),
-                ),
-                const Spacer(),
-                TextButton.icon(
-                  onPressed: () => _openCustomMealModal(state),
-                  icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
-                  label: const Text(
-                    'Custom Meal',
-                    style: TextStyle(fontWeight: FontWeight.w800),
+                  TextButton.icon(
+                    onPressed: () => _openCustomMealModal(state),
+                    icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
+                    label: const Text(
+                      'Custom Meal',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           Expanded(child: listContent),

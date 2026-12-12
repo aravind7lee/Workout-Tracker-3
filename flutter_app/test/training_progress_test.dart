@@ -136,11 +136,30 @@ void main() {
             ),
           ));
           await tester.pump();
-          expect(
-              find.text(
-                  hasWorkout ? 'Volume by muscle' : 'No lifting volume yet'),
-              findsOneWidget);
-          if (hasWorkout) expect(find.text('220 lb'), findsNWidgets(2));
+          if (map) {
+            expect(find.text('Load map'), findsOneWidget);
+            expect(
+                find.text(hasWorkout
+                    ? '220 lb total volume'
+                    : 'No lifting volume yet'),
+                findsOneWidget);
+            final chest = find.text('Chest').first;
+            await tester.ensureVisible(chest);
+            await tester.tap(chest);
+            await tester.pump();
+            final list = find.byType(Scrollable).first;
+            tester.state<ScrollableState>(list).position.jumpTo(0);
+            await tester.pump();
+            expect(
+                find.text(
+                    hasWorkout ? 'Chest · 220 lb' : 'No lifting volume yet'),
+                findsOneWidget);
+          } else if (hasWorkout) {
+            expect(find.text('Volume by muscle'), findsOneWidget);
+            expect(find.text('220 lb'), findsNWidgets(2));
+          } else {
+            expect(find.text('No lifting volume yet'), findsOneWidget);
+          }
           expect(tester.takeException(), isNull);
         }
       });

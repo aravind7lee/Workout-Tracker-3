@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -259,7 +261,7 @@ class _MainShellState extends State<MainShell> {
     _maybeAutoLaunchOnboarding(state);
     _maybeHandlePendingNotificationRoute(state);
 
-    final isDark = state.isDark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final borderColor = GrindColors.borderOf(context);
     final isTabletRail = GrindLayout.isWideTablet(context);
     void openMenu() => _scaffoldKey.currentState?.openEndDrawer();
@@ -287,24 +289,27 @@ class _MainShellState extends State<MainShell> {
       ],
     );
 
-    const tabs = [0, 7, 5, 6];
-    const labels = ['Home', 'Workouts', 'Progress', 'Profile'];
+    const tabs = [0, 7, 5, 3, 6];
+    const labels = ['Home', 'Workouts', 'Progress', 'Nutrition', 'Profile'];
     const icons = [
       Icons.home_outlined,
       Icons.fitness_center_rounded,
       Icons.bar_chart_rounded,
+      Icons.restaurant_rounded,
       Icons.person_outline_rounded,
     ];
     const selectedIcons = [
       Icons.home_rounded,
       Icons.fitness_center_rounded,
       Icons.bar_chart_rounded,
+      Icons.restaurant_rounded,
       Icons.person_rounded,
     ];
     final tab = switch (_currentIndex) {
       1 || 2 || 7 => 1,
       5 => 2,
-      6 => 3,
+      3 => 3,
+      6 => 4,
       _ => 0,
     };
     final hasOwnHeader = _currentIndex == 6 || _currentIndex == 7;
@@ -403,36 +408,56 @@ class _MainShellState extends State<MainShell> {
             : SafeArea(
                 top: false,
                 minimum: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-                child: Container(
-                  padding: const EdgeInsets.all(6),
+                child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: isDark
-                        ? GrindColors.darkCard
-                        : GrindColors.lightSurface,
                     borderRadius: BorderRadius.circular(GrindRadii.pill),
                     boxShadow: [
                       BoxShadow(
                         color:
-                            Colors.black.withValues(alpha: isDark ? 0.5 : 0.08),
+                            Colors.black.withValues(alpha: isDark ? .32 : .11),
                         blurRadius: 24,
-                        offset: const Offset(0, 8),
+                        offset: const Offset(0, 7),
                       ),
                     ],
                   ),
-                  child: Row(
-                    children: [
-                      for (var index = 0; index < labels.length; index++)
-                        Expanded(
-                          child: _PillNavItem(
-                            label: labels[index],
-                            icon: tab == index
-                                ? selectedIcons[index]
-                                : icons[index],
-                            selected: tab == index,
-                            onTap: () => _navigateToTab(tabs[index]),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(GrindRadii.pill),
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(GrindRadii.pill),
+                          border: Border.all(color: borderColor),
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: isDark
+                                ? const [Color(0xEF292622), Color(0xF6191716)]
+                                : const [Color(0xFCFFFFFF), Color(0xF2EFEBE7)],
                           ),
                         ),
-                    ],
+                        child: Padding(
+                          padding: const EdgeInsets.all(5),
+                          child: Row(
+                            children: [
+                              for (var index = 0;
+                                  index < labels.length;
+                                  index++)
+                                Expanded(
+                                  child: _PillNavItem(
+                                    label: labels[index],
+                                    icon: tab == index
+                                        ? selectedIcons[index]
+                                        : icons[index],
+                                    selected: tab == index,
+                                    onTap: () => _navigateToTab(tabs[index]),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -441,7 +466,6 @@ class _MainShellState extends State<MainShell> {
   }
 }
 
-/// ROOK-style floating pill tab: selected item sits in a soft grey capsule.
 class _PillNavItem extends StatelessWidget {
   final String label;
   final IconData icon;
@@ -464,6 +488,7 @@ class _PillNavItem extends StatelessWidget {
       selected: selected,
       button: true,
       label: label,
+      onTap: onTap,
       child: ExcludeSemantics(
         child: Material(
           color: Colors.transparent,
@@ -488,16 +513,24 @@ class _PillNavItem extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(icon, size: 21, color: selected ? text : muted),
+                  Icon(icon,
+                      size: 21,
+                      color: selected
+                          ? Theme.of(context).colorScheme.primary
+                          : muted),
                   const SizedBox(height: 3),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                      color: selected ? text : muted,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight:
+                            selected ? FontWeight.w800 : FontWeight.w600,
+                        color: selected ? text : muted,
+                      ),
                     ),
                   ),
                 ],

@@ -27,6 +27,11 @@ class _TrainingState extends AppState {
   UserSettingsRecord? savedSettings;
   final inbox = Completer<List<TrainingNotificationRecord>>();
   Map<int, Set<String>> planCalendar = {};
+  final List<WorkoutSessionRecord> history = [];
+
+  @override
+  List<WorkoutSessionRecord> get workouts => history;
+
   @override
   List<WorkoutPlanRecord> get plans => [
         WorkoutPlanRecord(
@@ -119,6 +124,45 @@ Widget _app(_TrainingState state, ThemeData theme, Widget screen) =>
     );
 
 void main() {
+  testWidgets('Load coach applies progression to the next working set',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final state = _TrainingState();
+    addTearDown(state.dispose);
+    for (final daysAgo in [2, 5]) {
+      state.history.add(WorkoutSessionRecord(
+        localId: 'bench-$daysAgo',
+        title: 'Bench day',
+        durationMinutes: 30,
+        calories: 0,
+        totalVolume: 500,
+        completedAt: DateTime.now().subtract(Duration(days: daysAgo)),
+        exercises: const [
+          WorkoutExerciseLog(
+            exerciseName: 'Bench press',
+            muscle: 'Chest',
+            sets: [ExerciseSetLog(reps: 10, weight: 50, rpe: 8)],
+          ),
+        ],
+      ));
+    }
+    await tester.pumpWidget(_app(state, AppTheme.darkTheme,
+        WorkoutSessionScreen(initialPlan: state.plans.first)));
+    await tester.tap(find.text('Start workout'));
+    await tester.pump();
+    final coach = find.text('Load coach').first;
+    await Scrollable.ensureVisible(tester.element(coach), alignment: .35);
+    await tester.pump();
+    await tester.tap(coach.hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('Coach suggests'), findsOneWidget);
+    await tester.tap(find.text('Use 52.5 kg'));
+    await tester.pumpAndSettle();
+    expect(find.text('52.5 kg'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('Reminders use local recurrence and cancel unused weekdays',
       (tester) async {
     final messenger = tester.binding.defaultBinaryMessenger;

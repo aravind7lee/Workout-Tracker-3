@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/grindx_widgets.dart';
 import 'auth_screen.dart';
 import 'main_shell.dart';
 
 class SplashScreen extends StatefulWidget {
-  final VoidCallback? onFinished;
-
   const SplashScreen({super.key, this.onFinished});
+
+  final VoidCallback? onFinished;
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -16,97 +18,71 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  late final Animation<double> _fadeAnimation;
-  late final Animation<double> _scaleAnimation;
-  late final Animation<double> _progressAnimation;
+  late final AnimationController _entrance = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 650),
+  )..addStatusListener((status) {
+      if (status == AnimationStatus.completed) _scheduleRoute();
+    });
   bool _hasRouted = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 650),
-    );
-    _fadeAnimation = CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeOutCubic,
-    );
-    _scaleAnimation = Tween<double>(begin: 0.88, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOutBack),
-    );
-    _progressAnimation = CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeInOutCubic,
-    );
-
-    _controller.addStatusListener((status) {
-      if (status == AnimationStatus.completed) {
-        _attemptRoute();
+  void _scheduleRoute() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _hasRouted || !_entrance.isCompleted) return;
+      final state = context.read<AppState>();
+      if (!state.initialized) return;
+      _hasRouted = true;
+      final finished = widget.onFinished;
+      if (finished != null) {
+        finished();
+        return;
       }
+      Navigator.of(context).pushReplacement(
+        PageRouteBuilder<void>(
+          pageBuilder: (_, __, ___) =>
+              state.isLoggedIn ? const MainShell() : const AuthScreen(),
+          transitionDuration: GrindLayout.motionDuration(
+            context,
+            const Duration(milliseconds: 260),
+          ),
+          transitionsBuilder: (_, animation, __, child) => FadeTransition(
+            opacity: animation.drive(CurveTween(curve: Curves.easeOutCubic)),
+            child: child,
+          ),
+        ),
+      );
     });
-
-    _controller.forward();
-  }
-
-  void _attemptRoute() {
-    if (!mounted || _hasRouted) return;
-    final appState = context.read<AppState>();
-    if (!appState.initialized || !_controller.isCompleted) return;
-
-    _hasRouted = true;
-    if (widget.onFinished != null) {
-      widget.onFinished!();
-      return;
-    }
-
-    final Widget destination =
-        appState.isLoggedIn ? const MainShell() : const AuthScreen();
-    final transitionDuration = GrindLayout.motionDuration(
-      context,
-      const Duration(milliseconds: 260),
-    );
-    Navigator.of(context).pushReplacement(
-      PageRouteBuilder<void>(
-        pageBuilder: (_, __, ___) => destination,
-        transitionDuration: transitionDuration,
-        transitionsBuilder: (_, animation, __, child) {
-          return FadeTransition(opacity: animation, child: child);
-        },
-      ),
-    );
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (GrindLayout.reduceMotion(context) && !_controller.isCompleted) {
-      _controller.value = 1.0;
+    if (GrindLayout.reduceMotion(context)) {
+      _entrance.value = 1;
+    } else if (_entrance.isDismissed) {
+      _entrance.forward();
     }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _entrance.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final appState = context.watch<AppState>();
-    if (appState.initialized && _controller.isCompleted && !_hasRouted) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _attemptRoute());
-    }
+    final ready = context.select((AppState state) => state.initialized);
+    if (ready && _entrance.isCompleted && !_hasRouted) _scheduleRoute();
     return Scaffold(
-      backgroundColor: GrindColors.darkBg,
+      backgroundColor: const Color(0xFF100D0C),
       body: DecoratedBox(
         decoration: const BoxDecoration(
           gradient: RadialGradient(
-            center: Alignment(0, 1.02),
-            radius: 0.94,
-            colors: [Color(0xFFD73523), Color(0xFF4E130D), Color(0xFF090807)],
-            stops: [0, 0.36, 0.85],
+            center: Alignment(0, .18),
+            radius: .83,
+            colors: [Color(0xFF462018), Color(0xFF18100E), Color(0xFF100D0C)],
+            stops: [0, .62, 1],
           ),
         ),
         child: SafeArea(
@@ -114,47 +90,102 @@ class _SplashScreenState extends State<SplashScreen>
             fit: StackFit.expand,
             children: [
               Center(
-                child: FadeTransition(
-                  opacity: _fadeAnimation,
-                  child: ScaleTransition(
-                    scale: _scaleAnimation,
+                child: AnimatedBuilder(
+                  animation: _entrance,
+                  child: RepaintBoundary(
                     child: Semantics(
                       header: true,
                       label: 'GrindX',
-                      child: Image.asset(
-                        'assets/images/logo.png',
-                        width: 174,
-                        excludeFromSemantics: true,
-                      ),
+                      excludeSemantics: true,
+                      child: const GrindBrandLogo(height: 85, maxWidth: 210),
+                    ),
+                  ),
+                  builder: (context, child) {
+                    final settled =
+                        Curves.easeOutCubic.transform(_entrance.value);
+                    return Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Opacity(
+                          opacity: settled,
+                          child: Transform.scale(
+                            scale: .92 + .08 * settled,
+                            child: CustomPaint(
+                              size: const Size.square(254),
+                              painter: const _LaunchPlatePainter(),
+                            ),
+                          ),
+                        ),
+                        Opacity(
+                          opacity: settled,
+                          child: Transform(
+                            alignment: Alignment.center,
+                            transform: Matrix4.identity()
+                              ..setEntry(3, 2, .0013)
+                              ..rotateX((1 - settled) * .30),
+                            child: child,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+              if (!ready)
+                const Align(
+                  alignment: Alignment(0, .79),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16),
+                    child: Text(
+                      'Opening GrindX',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                          color: Colors.white70, fontWeight: FontWeight.w600),
                     ),
                   ),
                 ),
-              ),
-              Positioned(
-                bottom: 26,
-                left: 0,
-                right: 0,
-                child: Center(
-                  child: SizedBox(
-                    width: 106,
-                    child: AnimatedBuilder(
-                      animation: _progressAnimation,
-                      builder: (_, __) => LinearProgressIndicator(
-                        semanticsLabel: 'Opening GrindX',
-                        value: _progressAnimation.value,
-                        minHeight: 3,
-                        borderRadius: BorderRadius.circular(4),
-                        color: Colors.white,
-                        backgroundColor: Colors.white24,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
             ],
           ),
         ),
       ),
     );
   }
+}
+
+class _LaunchPlatePainter extends CustomPainter {
+  const _LaunchPlatePainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final radius = size.shortestSide / 2 - 6;
+    final plate = Rect.fromCircle(center: center, radius: radius);
+    canvas.drawCircle(
+        center,
+        radius,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF4A3028), Color(0xFF1D1614), Color(0xFF2A1A16)],
+          ).createShader(plate));
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..color = const Color(0xFF6C4134);
+    canvas.drawCircle(center, radius, ring);
+    canvas.drawCircle(
+        center, radius - 7, ring..color = const Color(0xFF36241E));
+    canvas.drawArc(
+        plate.deflate(3),
+        -2.65,
+        .82,
+        false,
+        ring
+          ..color = const Color(0xFFD85B40)
+          ..strokeWidth = 2
+          ..strokeCap = StrokeCap.round);
+  }
+
+  @override
+  bool shouldRepaint(_LaunchPlatePainter oldDelegate) => false;
 }

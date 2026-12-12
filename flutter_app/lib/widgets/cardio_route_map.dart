@@ -12,11 +12,13 @@ class CardioRouteMap extends StatefulWidget {
     required this.points,
     required this.height,
     this.follow = false,
+    this.referencePoints = const [],
   });
 
   final List<CardioRoutePoint> points;
   final double height;
   final bool follow;
+  final List<CardioRoutePoint> referencePoints;
 
   @override
   State<CardioRouteMap> createState() => _CardioRouteMapState();
@@ -60,7 +62,16 @@ class _CardioRouteMapState extends State<CardioRouteMap> {
       if (route.isEmpty || point.startsSegment) route.add([]);
       route.last.add(_coordinate(point));
     }
-    final end = _coordinate(points.last);
+    final guide = <List<LatLng>>[];
+    for (final point in widget.referencePoints) {
+      if (guide.isEmpty || point.startsSegment) guide.add([]);
+      guide.last.add(_coordinate(point));
+    }
+    if (points.isEmpty && guide.isEmpty) return SizedBox(height: widget.height);
+    final last = points.lastOrNull;
+    final end = _coordinate(last ?? widget.referencePoints.last);
+    final bounds =
+        (last == null ? guide : route).expand((segment) => segment).toList();
     final padding = const EdgeInsets.all(30);
     return SizedBox(
       height: widget.height,
@@ -75,14 +86,14 @@ class _CardioRouteMapState extends State<CardioRouteMap> {
                 initialCenter: end,
                 initialZoom: 16,
                 maxZoom: 19,
-                initialCameraFit: !widget.follow && points.length > 1
-                    ? CameraFit.coordinates(
-                        coordinates:
-                            route.expand((segment) => segment).toList(),
-                        padding: padding,
-                        maxZoom: 17,
-                      )
-                    : null,
+                initialCameraFit:
+                    (!widget.follow || last == null) && bounds.length > 1
+                        ? CameraFit.coordinates(
+                            coordinates: bounds,
+                            padding: padding,
+                            maxZoom: 17,
+                          )
+                        : null,
                 backgroundColor: GrindColors.surfaceOf(context),
                 onPositionChanged: (_, gesture) {
                   if (gesture) _following = false;
@@ -101,6 +112,15 @@ class _CardioRouteMapState extends State<CardioRouteMap> {
                 ),
                 PolylineLayer(
                   polylines: [
+                    for (final segment in guide)
+                      if (segment.length > 1)
+                        Polyline(
+                          points: segment,
+                          color: const Color(0xFF2360A5),
+                          strokeWidth: 5,
+                          borderColor: Colors.white,
+                          borderStrokeWidth: 2,
+                        ),
                     for (final segment in route)
                       if (segment.length > 1)
                         Polyline(
@@ -114,18 +134,19 @@ class _CardioRouteMapState extends State<CardioRouteMap> {
                 ),
                 MarkerLayer(
                   markers: [
-                    Marker(
-                      point: end,
-                      width: 20,
-                      height: 20,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: color,
-                          border: Border.all(color: Colors.white, width: 3),
+                    if (last != null)
+                      Marker(
+                        point: end,
+                        width: 20,
+                        height: 20,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: color,
+                            border: Border.all(color: Colors.white, width: 3),
+                          ),
                         ),
                       ),
-                    ),
                   ],
                 ),
                 SimpleAttributionWidget(
@@ -139,22 +160,24 @@ class _CardioRouteMapState extends State<CardioRouteMap> {
               right: 8,
               top: 8,
               child: IconButton.filledTonal(
-                tooltip:
-                    widget.follow ? 'Center on recorded position' : 'Fit route',
+                tooltip: widget.follow && last != null
+                    ? 'Center on recorded position'
+                    : 'Fit route',
                 onPressed: () {
                   _following = widget.follow;
-                  if (widget.follow || points.length == 1) {
+                  if ((widget.follow && last != null) || bounds.length == 1) {
                     _map.move(end, 16);
                   } else {
                     _map.fitCamera(CameraFit.coordinates(
-                      coordinates: route.expand((segment) => segment).toList(),
+                      coordinates: bounds,
                       padding: padding,
                       maxZoom: 17,
                     ));
                   }
                 },
-                icon:
-                    Icon(widget.follow ? Icons.my_location : Icons.fit_screen),
+                icon: Icon(widget.follow && last != null
+                    ? Icons.my_location
+                    : Icons.fit_screen),
               ),
             ),
           ],

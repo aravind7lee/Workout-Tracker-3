@@ -9,6 +9,8 @@ import 'package:grindx_app/screens/fitness_hub_screens.dart';
 import 'package:grindx_app/screens/form_check_screen.dart';
 import 'package:grindx_app/screens/home_dashboard_screen.dart';
 import 'package:grindx_app/screens/library_screen.dart';
+import 'package:grindx_app/screens/main_shell.dart';
+import 'package:grindx_app/screens/splash_screen.dart';
 import 'package:grindx_app/screens/my_profile_screen.dart';
 import 'package:grindx_app/screens/nutrition_screen.dart';
 import 'package:grindx_app/screens/onboarding_screen.dart';
@@ -188,6 +190,70 @@ void main() {
       Theme.of(tester.element(find.byType(TextButton))).brightness,
       Brightness.dark,
     );
+  });
+
+  testWidgets('Nutrition is reachable from the five-tab navigation',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(360, 780));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final state = _SignedInAppState();
+    addTearDown(state.dispose);
+    await tester.pumpWidget(ChangeNotifierProvider<AppState>.value(
+      value: state,
+      child: MaterialApp(theme: AppTheme.darkTheme, home: const MainShell()),
+    ));
+    final nutrition = find.text('Nutrition').hitTestable();
+    expect(nutrition, findsOneWidget);
+    await tester.tap(nutrition);
+    await tester.pump();
+    expect(find.byType(NutritionScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Splash routes once with reduced motion enabled', (tester) async {
+    final state = _InitializedAppState();
+    addTearDown(state.dispose);
+    var finishes = 0;
+    await tester.pumpWidget(ChangeNotifierProvider<AppState>.value(
+      value: state,
+      child: MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!,
+        ),
+        home: SplashScreen(onFinished: () => finishes++),
+      ),
+    ));
+    await tester.pump();
+    expect(finishes, 1);
+    await tester.pump(const Duration(seconds: 1));
+    expect(finishes, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Searching for a cardio sport updates the idle recorder',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(360, 780));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final state = AppState();
+    addTearDown(state.dispose);
+    await tester.pumpWidget(ChangeNotifierProvider<AppState>.value(
+      value: state,
+      child: MaterialApp(
+          theme: AppTheme.lightTheme, home: const CardioStepsScreen()),
+    ));
+    await tester.tap(find.text('More sports'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'cycle');
+    await tester.pump();
+    expect(find.text('No matching sports'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'cycl');
+    await tester.pump();
+    await tester.tap(find.text('Cycling'));
+    await tester.pumpAndSettle();
+    expect(state.cardioActivityType, 'Cycling');
+    expect(state.cardioHasActiveSession, isFalse);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Cardio keeps recording actions reachable at large text',
@@ -1117,4 +1183,26 @@ class _RecordingCardioState extends AppState {
     notifyListeners();
     return true;
   }
+}
+
+class _InitializedAppState extends AppState {
+  @override
+  bool get initialized => true;
+}
+
+class _SignedInAppState extends AppState {
+  @override
+  Future<void> loadCommunityPosts() async {}
+
+  @override
+  bool get isLoggedIn => true;
+
+  @override
+  UserProfile get currentUser => const UserProfile(
+        id: 'nutrition-nav-test',
+        name: 'GrindX',
+        email: '',
+        isOfflineGuest: true,
+        onboardingCompleted: true,
+      );
 }

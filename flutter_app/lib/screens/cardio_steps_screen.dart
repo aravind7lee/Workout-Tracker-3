@@ -10,6 +10,7 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/cardio_route_map.dart';
 import '../widgets/grindx_widgets.dart';
+import '../widgets/grind_glass_button.dart';
 
 class CardioStepsScreen extends StatefulWidget {
   const CardioStepsScreen({super.key});
@@ -24,6 +25,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
     (label: 'Walking', icon: Icons.directions_walk_rounded),
     (label: 'Trail Run', icon: Icons.terrain_rounded),
     (label: 'Hiking', icon: Icons.hiking_rounded),
+    (label: 'Wheelchair', icon: Icons.accessible_forward_rounded),
     (label: 'Cycling', icon: Icons.directions_bike_rounded),
     (label: 'HIIT', icon: Icons.flash_on_rounded),
     (label: 'Rowing', icon: Icons.rowing_rounded),
@@ -45,6 +47,143 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
 
   String _historyFilter = 'All';
   bool _submittingSession = false;
+  bool _statsExpanded = false;
+  CardioSessionRecord? _referenceRoute;
+  CardioRoutePoint? _previewPosition;
+
+  bool _canUseGps(String activity) => const {
+        'Running',
+        'Walking',
+        'Trail Run',
+        'Hiking',
+        'Wheelchair',
+        'Cycling',
+      }.contains(activity);
+
+  void _selectActivity(AppState state, String activity) {
+    state.setCardioActivityAndIntensity(activityType: activity);
+    state.setCardioTrackGps(state.gpsSupportedPlatform && _canUseGps(activity));
+    setState(() {
+      _referenceRoute = null;
+      _previewPosition = null;
+    });
+  }
+
+  Future<void> _previewGps(AppState state) async {
+    try {
+      final point = await state.previewCardioLocation();
+      if (!mounted) return;
+      if (point == null) {
+        _showSnack(
+            'No accurate GPS fix yet. Check location access or move outdoors.');
+      }
+      setState(() => _previewPosition = point);
+    } catch (_) {
+      _showSnack('Unable to get a GPS fix. Move outdoors and try again.');
+    }
+  }
+
+  Future<void> _chooseSport(AppState state) async {
+    var query = '';
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (sheet) => StatefulBuilder(
+        builder: (sheet, update) => Padding(
+          padding:
+              EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheet).bottom),
+          child: FractionallySizedBox(
+            heightFactor: .78,
+            child: Column(
+              children: [
+                ListTile(
+                  title:
+                      Text('Choose a sport', style: GrindText.pageTitle(sheet)),
+                  trailing: IconButton(
+                    onPressed: () => Navigator.pop(sheet),
+                    icon: const Icon(Icons.close_rounded),
+                    tooltip: 'Close',
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: TextField(
+                    onChanged: (value) =>
+                        update(() => query = value.trim().toLowerCase()),
+                    decoration: const InputDecoration(
+                      labelText: 'Search sports',
+                      prefixIcon: Icon(Icons.search_rounded),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Builder(builder: (_) {
+                    final matches = _activities
+                        .where(
+                          (sport) => sport.label.toLowerCase().contains(query),
+                        )
+                        .toList();
+                    if (matches.isEmpty) {
+                      return const Center(child: Text('No matching sports'));
+                    }
+                    return ListView(
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      children: [
+                        for (final sport in matches)
+                          ListTile(
+                            leading: Icon(sport.icon),
+                            title: Text(sport.label),
+                            selected: state.cardioActivityType == sport.label,
+                            trailing: state.cardioActivityType == sport.label
+                                ? const Icon(Icons.check_rounded)
+                                : null,
+                            onTap: () => Navigator.pop(sheet, sport.label),
+                          ),
+                      ],
+                    );
+                  }),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (mounted && selected != null) _selectActivity(state, selected);
+  }
+
+  Future<void> _chooseReferenceRoute(AppState state) async {
+    final routes = state.cardioSessions
+        .where((session) => session.routePoints.length >= 2);
+    final selected = await showModalBottomSheet<CardioSessionRecord>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (sheet) => ListView(
+        shrinkWrap: true,
+        children: [
+          ListTile(
+              title: Text('Previously recorded routes',
+                  style: GrindText.body(sheet))),
+          if (routes.isEmpty)
+            const ListTile(
+                title: Text('Record an outdoor activity to add a route here.')),
+          for (final route in routes)
+            ListTile(
+              leading: const Icon(Icons.route_rounded),
+              title: Text(route.title),
+              subtitle: Text(MaterialLocalizations.of(sheet)
+                  .formatShortDate(route.completedAt.toLocal())),
+              onTap: () => Navigator.pop(sheet, route),
+            ),
+        ],
+      ),
+    );
+    if (mounted && selected != null) setState(() => _referenceRoute = selected);
+  }
 
   String _formatClock(int seconds) {
     final hrs = seconds ~/ 3600;
@@ -328,8 +467,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                         SizedBox(
                           width: double.infinity,
                           child: FilledButton(
-                            style: FilledButton.styleFrom(
-                                ),
+                            style: FilledButton.styleFrom(),
                             onPressed: saving
                                 ? null
                                 : () {
@@ -522,10 +660,34 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
       return true;
     }).toList();
 
+    if (state.cardioHasActiveSession) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Cardio & steps')),
+        bottomNavigationBar: _buildRecordingActions(context, state),
+        body: SafeArea(
+          child: GrindPageContainer(
+            child: CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 20),
+                  sliver: SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Align(
+                      alignment: state.cardioTrackGps && !_statsExpanded
+                          ? Alignment.topCenter
+                          : const Alignment(0, -.25),
+                      child:
+                          _buildLiveCardioTimerCard(context, state, isImperial),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return Scaffold(
-      bottomNavigationBar: state.cardioHasActiveSession
-          ? _buildRecordingActions(context, state)
-          : null,
       appBar: AppBar(
         title: const Text('Cardio & steps'),
         actions: [
@@ -782,13 +944,36 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
       final distance = state.cardioTrackGps
           ? state.gpsDistanceKm
           : state.estimateDistanceKmForSteps(steps);
+      var title = state.cardioActivityType;
+      var notes = '';
       final saved = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: Text('Save ${state.cardioActivityType.toLowerCase()}?'),
-          content: Text(steps > 0
-              ? '${_formatClock(seconds)} active time and ${_formatInt(steps)} steps'
-              : '${_formatClock(seconds)} active time'),
+          scrollable: true,
+          title: const Text('Save activity'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(steps > 0
+                  ? '${_formatClock(seconds)} active time and ${_formatInt(steps)} steps'
+                  : '${_formatClock(seconds)} active time'),
+              const SizedBox(height: 16),
+              TextFormField(
+                initialValue: title,
+                maxLength: 80,
+                decoration: const InputDecoration(labelText: 'Activity title'),
+                onChanged: (value) => title = value.trim(),
+              ),
+              TextField(
+                maxLines: 2,
+                maxLength: 250,
+                decoration:
+                    const InputDecoration(labelText: 'Notes (optional)'),
+                onChanged: (value) => notes = value.trim(),
+              ),
+            ],
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -804,7 +989,8 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
       if (saved != true) return;
       final recording = CardioSessionRecord(
         localId: state.cardioRecordingId!,
-        title: state.cardioActivityType,
+        title: title.isEmpty ? state.cardioActivityType : title,
+        notes: notes,
         activityType: state.cardioActivityType,
         intensity: state.cardioIntensity,
         durationMinutes: (seconds / 60).ceil().clamp(1, 1440),
@@ -823,6 +1009,13 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
       );
       await state.logCardioSession(recording);
       await state.resetCardioTimer();
+      if (mounted) {
+        setState(() {
+          _referenceRoute = null;
+          _previewPosition = null;
+          _statsExpanded = false;
+        });
+      }
       _showSnack('Activity saved.');
     } catch (_) {
       _showSnack(
@@ -851,7 +1044,16 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
         ],
       ),
     );
-    if (discard == true) await state.resetCardioTimer();
+    if (discard == true) {
+      await state.resetCardioTimer();
+      if (mounted) {
+        setState(() {
+          _referenceRoute = null;
+          _previewPosition = null;
+          _statsExpanded = false;
+        });
+      }
+    }
   }
 
   Widget _buildLiveCardioTimerCard(
@@ -886,148 +1088,204 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
             ? 'Recording'
             : 'Paused';
 
-    return GrindSurfaceCard(
-      elevated: true,
-      accentBorderColor:
-          running ? GrindColors.red.withValues(alpha: 0.55) : null,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 10,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(active ? state.cardioActivityType : 'Record activity',
-                  style: Theme.of(context).textTheme.headlineSmall),
-              GrindStatusBadge(
-                label: status,
-                color: running
-                    ? GrindColors.emeraldTextOf(context)
-                    : GrindColors.mutedOf(context),
-                icon: running
-                    ? Icons.sensors
-                    : active
-                        ? Icons.pause
-                        : Icons.timer_outlined,
-                compact: true,
-              ),
-            ],
-          ),
-          if (!active) ...[
-            const SizedBox(height: 16),
-            DropdownButtonFormField<String>(
-              initialValue: state.cardioActivityType,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Activity'),
-              items: [
-                for (final activity in _activities)
-                  DropdownMenuItem(
-                    value: activity.label,
-                    child: Text(activity.label),
+    final reference = trackGps ? _referenceRoute : null;
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!active) ...[
+          for (final sport in _activities.take(2))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: GrindSurfaceCard(
+                padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  leading: Icon(sport.icon),
+                  title: Text(sport.label, style: theme.textTheme.titleMedium),
+                  trailing: IconButton.filledTonal(
+                    tooltip: 'Start ${sport.label.toLowerCase()}',
+                    onPressed: busy
+                        ? null
+                        : () {
+                            if (state.cardioActivityType != sport.label) {
+                              _selectActivity(state, sport.label);
+                            }
+                            _toggleRecording(state);
+                          },
+                    icon: const Icon(Icons.play_arrow_rounded),
                   ),
-              ],
-              onChanged: busy
-                  ? null
-                  : (value) =>
-                      state.setCardioActivityAndIntensity(activityType: value),
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Outdoor GPS'),
-              subtitle: const Text('Record distance, speed and your route'),
-              value: trackGps,
-              onChanged: busy || !state.gpsSupportedPlatform
-                  ? null
-                  : state.setCardioTrackGps,
-            ),
-          ],
-          if (trackGps && route.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            CardioRouteMap(points: route, height: 246, follow: true),
-          ],
-          if (trackGps && (active || state.gpsStatusDetail != null)) ...[
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 12,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  state.gpsStatusDetail ?? 'GPS ready',
-                  style: GrindText.caption(context),
+                  selected: state.cardioActivityType == sport.label,
+                  onTap:
+                      busy ? null : () => _selectActivity(state, sport.label),
                 ),
+              ),
+            ),
+          OutlinedButton.icon(
+            onPressed: busy ? null : () => _chooseSport(state),
+            icon: const Icon(Icons.sports_rounded),
+            label: const Text('More sports'),
+          ),
+          const SizedBox(height: 12),
+        ],
+        GrindSurfaceCard(
+          elevated: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                      child: Text(state.cardioActivityType,
+                          style: theme.textTheme.headlineSmall)),
+                  if (active && trackGps)
+                    IconButton(
+                      tooltip: _statsExpanded ? 'Show map' : 'Expand metrics',
+                      onPressed: () =>
+                          setState(() => _statsExpanded = !_statsExpanded),
+                      icon: Icon(_statsExpanded
+                          ? Icons.map_outlined
+                          : Icons.open_in_full_rounded),
+                    ),
+                ],
+              ),
+              if (!active && _canUseGps(state.cardioActivityType)) ...[
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Outdoor GPS'),
+                  subtitle: Text(state.gpsSupportedPlatform
+                      ? 'Record distance, speed and your route'
+                      : 'Available on Android and iOS'),
+                  value: trackGps,
+                  onChanged: busy || !state.gpsSupportedPlatform
+                      ? null
+                      : (value) {
+                          state.setCardioTrackGps(value);
+                          setState(() => _previewPosition = null);
+                        },
+                ),
+                if (trackGps) ...[
+                  OutlinedButton.icon(
+                    onPressed: busy ? null : () => _previewGps(state),
+                    icon: const Icon(Icons.my_location_rounded),
+                    label: const Text('Check GPS'),
+                  ),
+                  if (_previewPosition != null || reference != null) ...[
+                    const SizedBox(height: 8),
+                    CardioRouteMap(
+                      key: ValueKey((reference?.localId, _previewPosition)),
+                      points: _previewPosition == null
+                          ? const []
+                          : [_previewPosition!],
+                      referencePoints: reference?.routePoints ?? const [],
+                      height: 210,
+                      follow: true,
+                    ),
+                  ],
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.route_outlined),
+                    title: Text(reference?.title ?? 'Add a recorded route'),
+                    onTap: busy ? null : () => _chooseReferenceRoute(state),
+                    trailing: reference == null
+                        ? null
+                        : IconButton(
+                            tooltip: 'Clear reference route',
+                            onPressed: busy
+                                ? null
+                                : () => setState(() => _referenceRoute = null),
+                            icon: const Icon(Icons.close_rounded),
+                          ),
+                  ),
+                ],
+              ],
+              if (active) ...[
+                Text(status, style: GrindText.caption(context)),
+                if (trackGps &&
+                    !_statsExpanded &&
+                    (route.isNotEmpty || reference != null)) ...[
+                  const SizedBox(height: 12),
+                  CardioRouteMap(
+                    points: route,
+                    referencePoints: reference?.routePoints ?? const [],
+                    height: (MediaQuery.sizeOf(context).height * .37)
+                        .clamp(170.0, 350.0),
+                    follow: true,
+                  ),
+                ],
+                const SizedBox(height: 14),
+                Text(_formatClock(elapsed),
+                    style: GrindText.metric(context, size: 52)),
+                Text('Active time', style: GrindText.caption(context)),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 20,
+                  runSpacing: 12,
+                  children: [
+                    if (state.cardioUsesSteps)
+                      _recordingMetric(context, _formatInt(steps), 'Steps'),
+                    if (trackGps || steps > 0)
+                      _recordingMetric(
+                        context,
+                        trackGps && route.isEmpty
+                            ? '—'
+                            : (distanceKm * scale).toStringAsFixed(2),
+                        trackGps ? 'Distance ($unit)' : 'Est. distance ($unit)',
+                      ),
+                    if (trackGps)
+                      _recordingMetric(
+                        context,
+                        speed == null || !running
+                            ? '—'
+                            : (speed * 3.6 * scale).toStringAsFixed(1),
+                        'Speed ($unit/h)',
+                      ),
+                    if (trackGps && state.cardioActivityType != 'Cycling')
+                      _recordingMetric(
+                        context,
+                        _formatPace(elapsed, distanceKm,
+                            isImperial: isImperial),
+                        'Average pace',
+                      ),
+                  ],
+                ),
+              ],
+              if (trackGps &&
+                  state.gpsStatusDetail != null &&
+                  (active ||
+                      _previewPosition != null ||
+                      gpsStatus != GpsTrackerStatus.active)) ...[
+                const SizedBox(height: 8),
+                Text(state.gpsStatusDetail!, style: GrindText.caption(context)),
                 if (locationSettings != null)
                   TextButton(
                       onPressed: locationSettings,
                       child: const Text('Location settings')),
               ],
-            ),
-          ],
-          if (active) ...[
-            const SizedBox(height: 16),
-            Text(_formatClock(elapsed),
-                style: GrindText.metric(context, size: 52)),
-            Text('Active time', style: GrindText.caption(context)),
-            const SizedBox(height: 14),
-            Wrap(
-              spacing: 22,
-              runSpacing: 12,
-              children: [
-                if (state.cardioUsesSteps)
-                  _recordingMetric(context, _formatInt(steps), 'Steps'),
-                if (trackGps || steps > 0)
-                  _recordingMetric(
-                    context,
-                    trackGps && route.isEmpty
-                        ? '--'
-                        : (distanceKm * scale).toStringAsFixed(2),
-                    trackGps ? 'Distance ($unit)' : 'Est. distance ($unit)',
-                  ),
-                if (trackGps)
-                  _recordingMetric(
-                    context,
-                    speed == null
-                        ? '--'
-                        : (speed * 3.6 * scale).toStringAsFixed(1),
-                    'Speed ($unit/h)',
-                  ),
-                if (trackGps)
-                  _recordingMetric(
-                    context,
-                    _formatPace(elapsed, distanceKm, isImperial: isImperial),
-                    'Average pace',
-                  ),
+              if (state.cardioUsesSteps && state.stepSensorDetail != null) ...[
+                const SizedBox(height: 8),
+                Text(state.stepSensorDetail!,
+                    style: GrindText.caption(context)),
+                if (stepStatus == StepSensorStatus.permissionPermanentlyDenied)
+                  TextButton(
+                      onPressed: state.openStepSensorSettings,
+                      child: const Text('Motion settings')),
               ],
-            ),
-            if (running && stepStatus == StepSensorStatus.waiting) ...[
-              const SizedBox(height: 10),
-              Text('Waiting for movement', style: GrindText.caption(context)),
+              if (!active) ...[
+                const SizedBox(height: 12),
+                GrindGlassButton(
+                  emphasis: true,
+                  onPressed: busy ? null : () => _toggleRecording(state),
+                  icon: const Icon(Icons.play_arrow_rounded),
+                  label: Text(state.cardioUsesSteps && !trackGps
+                      ? 'Start tracking steps'
+                      : 'Start recording'),
+                ),
+              ],
             ],
-          ],
-          if (state.cardioUsesSteps && state.stepSensorDetail != null) ...[
-            const SizedBox(height: 10),
-            Text(state.stepSensorDetail!, style: GrindText.caption(context)),
-            if (stepStatus == StepSensorStatus.permissionPermanentlyDenied)
-              TextButton(
-                onPressed: state.openStepSensorSettings,
-                child: const Text('Motion settings'),
-              ),
-          ],
-          if (!active) ...[
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: busy ? null : () => _toggleRecording(state),
-                icon: const Icon(Icons.play_arrow_rounded),
-                label: Text(state.cardioUsesSteps && !trackGps
-                    ? 'Start tracking steps'
-                    : 'Start recording'),
-              ),
-            ),
-          ],
-        ],
-      ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -1048,7 +1306,8 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
             child: Row(
               children: [
                 Expanded(
-                  child: FilledButton.icon(
+                  child: GrindGlassButton(
+                    emphasis: true,
                     onPressed: busy ? null : () => _toggleRecording(state),
                     icon: Icon(running
                         ? Icons.pause_rounded

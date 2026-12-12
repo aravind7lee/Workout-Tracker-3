@@ -2369,6 +2369,18 @@ class AppState extends ChangeNotifier {
     await _gps.openAppPermissionSettings();
   }
 
+  Future<CardioRoutePoint?> previewCardioLocation() async {
+    if (_cardioHasActiveSession || _cardioBusy || !_cardioTrackGps) return null;
+    _cardioBusy = true;
+    notifyListeners();
+    try {
+      return await _gps.previewLocation();
+    } finally {
+      _cardioBusy = false;
+      notifyListeners();
+    }
+  }
+
   Future<bool> toggleCardioTimer() async {
     if (_cardioBusy) return false;
     _cardioBusy = true;

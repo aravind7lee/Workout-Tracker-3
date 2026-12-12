@@ -10,6 +10,7 @@ import '../models/app_models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
+import '../widgets/grind_glass_button.dart';
 import 'cardio_steps_screen.dart';
 import 'form_check_screen.dart';
 import 'pr_celebration_screen.dart';
@@ -1862,7 +1863,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
         color: surface,
         border: Border(top: BorderSide(color: border)),
       ),
-      child: FilledButton.icon(
+      child: GrindGlassButton(
         onPressed: _saving
             ? null
             : _workoutStarted
@@ -1892,10 +1893,6 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
             fontWeight: FontWeight.w900,
             letterSpacing: 0.6,
           ),
-        ),
-        style: FilledButton.styleFrom(
-          minimumSize: const Size.fromHeight(48),
-          shape: const StadiumBorder(),
         ),
       ),
     );
@@ -2297,6 +2294,98 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
     );
   }
 
+  Future<void> _openLoadCoach(
+    AppState state,
+    _ActiveExerciseEntry exercise,
+    bool imperial,
+  ) async {
+    final set = exercise.sets
+        .where((set) => !set.completed && set.setType == 'normal')
+        .firstOrNull;
+    if (set == null || set.weight <= 0 || set.reps <= 0) return;
+    final currentWeight = set.weight;
+    final targetReps = set.reps;
+    final exerciseName = exercise.exerciseName.trim().toLowerCase();
+    final history = state.workouts
+        .where((workout) => workout.exercises.any((log) =>
+            log.exerciseName.trim().toLowerCase() == exerciseName &&
+            log.sets.any((set) => set.completed && set.setType == 'normal')))
+        .toList()
+      ..sort((a, b) => b.completedAt.compareTo(a.completedAt));
+    final recent = history.take(2).toList();
+    final progressed = recent.length == 2 &&
+        recent.every((workout) => workout.exercises
+            .where(
+                (log) => log.exerciseName.trim().toLowerCase() == exerciseName)
+            .expand((log) => log.sets)
+            .any((set) =>
+                set.completed &&
+                set.setType == 'normal' &&
+                set.reps >= targetReps &&
+                (set.weight - currentWeight).abs() < .05 &&
+                (set.rpe == null || set.rpe! <= 8)));
+    final unit = imperial ? 'lb' : 'kg';
+    final factor = imperial ? 2.20462 : 1.0;
+    final increment = imperial ? 5.0 : 2.5;
+    final nextWeight = currentWeight + increment / factor;
+    final current = _formatWeight(currentWeight * factor);
+    final target = _formatWeight(nextWeight * factor);
+
+    final accepted = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheet) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Coach suggests', style: GrindText.pageTitle(sheet)),
+              const SizedBox(height: 12),
+              Text('${progressed ? target : current} $unit × $targetReps',
+                  style: GrindText.metric(sheet, size: 40)),
+              const SizedBox(height: 8),
+              Text(progressed
+                  ? 'You reached $targetReps reps at $current $unit in your last two workouts with this lift. Try adding ${_formatWeight(increment)} $unit if the set feels steady.'
+                  : 'Keep this load until you can complete $targetReps reps at $current $unit in two workouts.'),
+              const SizedBox(height: 16),
+              if (progressed) ...[
+                GrindBarbell(weight: nextWeight * factor, isImperial: imperial),
+                const SizedBox(height: 16),
+                GrindGlassButton(
+                  emphasis: true,
+                  onPressed: () => Navigator.pop(sheet, true),
+                  label: Text('Use $target $unit'),
+                ),
+              ],
+              TextButton(
+                onPressed: () => Navigator.pop(sheet, false),
+                child: Text('Keep $current $unit'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted ||
+        accepted != true ||
+        !_activeExercises.contains(exercise) ||
+        !exercise.sets.contains(set) ||
+        set.completed ||
+        set.weight != currentWeight ||
+        set.reps != targetReps) {
+      return;
+    }
+    setState(() {
+      set.weight = nextWeight;
+      set.weightController.text = target;
+    });
+  }
+
   Widget _buildExerciseCardForIndex(
       AppState state, int exIndex, bool isImperial) {
     final ex = _activeExercises[exIndex];
@@ -2311,6 +2400,15 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
       isImperial: isImperial,
       onCycleSuperset: () => _cycleSupersetGroup(exIndex),
       onSwapExercise: () => _showSwapExercisePicker(state, exIndex),
+      onOpenCoach: !_workoutStarted ||
+              !_usesBarbell(ex.exerciseName) ||
+              !ex.sets.any((set) =>
+                  !set.completed &&
+                  set.setType == 'normal' &&
+                  set.weight > 0 &&
+                  set.reps > 0)
+          ? null
+          : () => _openLoadCoach(state, ex, isImperial),
       onOpenWarmup: ex.sets.any((set) => set.setType == 'warmup')
           ? null
           : () => _openWarmup(ex, isImperial),
@@ -2823,6 +2921,7 @@ class _ActiveExerciseCard extends StatelessWidget {
     required this.isImperial,
     required this.onCycleSuperset,
     required this.onSwapExercise,
+    this.onOpenCoach,
     this.onOpenWarmup,
     required this.onOpenPlateCalculator,
     required this.onRemoveExercise,
@@ -2839,6 +2938,7 @@ class _ActiveExerciseCard extends StatelessWidget {
   final bool isImperial;
   final VoidCallback onCycleSuperset;
   final VoidCallback onSwapExercise;
+  final VoidCallback? onOpenCoach;
   final VoidCallback? onOpenWarmup;
   final VoidCallback onOpenPlateCalculator;
   final VoidCallback onRemoveExercise;
@@ -2982,6 +3082,12 @@ class _ActiveExerciseCard extends StatelessWidget {
                             ),
                         ],
                       ),
+                      if (onOpenCoach != null)
+                        TextButton.icon(
+                          onPressed: onOpenCoach,
+                          icon: const Icon(Icons.auto_graph_rounded, size: 18),
+                          label: const Text('Load coach'),
+                        ),
                       if (hint != null) ...[
                         const SizedBox(height: 6),
                         Container(
@@ -4401,17 +4507,10 @@ class _WorkoutCompleteScreenState extends State<WorkoutCompleteScreen> {
                         style: GrindText.mono(context, size: 10, color: dim),
                       ),
                       const SizedBox(height: 18),
-                      FilledButton.icon(
+                      GrindGlassButton(
+                        emphasis: true,
                         onPressed:
                             (_sharing || _shared) ? null : _shareToCommunity,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: Colors.black,
-                          disabledBackgroundColor:
-                              Colors.white.withValues(alpha: 0.18),
-                          disabledForegroundColor: Colors.white,
-                          minimumSize: const Size.fromHeight(52),
-                        ),
                         icon: _sharing
                             ? const SizedBox(
                                 width: 16,
