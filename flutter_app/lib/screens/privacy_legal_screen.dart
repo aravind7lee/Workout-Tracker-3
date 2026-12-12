@@ -320,7 +320,7 @@ Future<void> showReportContentDialog(
               child: const Text('Cancel'),
             ),
             FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: GrindColors.red),
+              style: FilledButton.styleFrom(),
               onPressed: submitting ? null : submitReport,
               child: submitting
                   ? const SizedBox(

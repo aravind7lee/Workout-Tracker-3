@@ -402,8 +402,6 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                               const SizedBox(width: 8),
                               FilledButton(
                                 style: FilledButton.styleFrom(
-                                  backgroundColor: GrindColors.red,
-                                  foregroundColor: Colors.white,
                                   minimumSize: const Size(52, 48),
                                 ),
                                 onPressed: submitting ? null : submitComment,
@@ -877,7 +875,7 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton.icon(
-                      style: FilledButton.styleFrom(backgroundColor: GrindColors.red),
+                      style: FilledButton.styleFrom(),
                       onPressed: _sendingPost ? null : () => _createPost(state),
                       icon: _sendingPost
                           ? const SizedBox(

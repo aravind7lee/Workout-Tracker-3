@@ -888,8 +888,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 decoration: BoxDecoration(
                   color: GrindColors.emerald.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                      color: GrindColors.emerald.withValues(alpha: 0.35)),
                 ),
                 child: const Text(
                   'ACTIVE & SYNCED',
@@ -1177,8 +1175,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     decoration: BoxDecoration(
                       color: GrindColors.red.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                          color: GrindColors.red.withValues(alpha: 0.4)),
                     ),
                     child: Text(
                       _validationError,
@@ -1223,8 +1219,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             child: FilledButton(
                               onPressed: _saving ? null : _nextStep,
                               style: FilledButton.styleFrom(
-                                backgroundColor: GrindColors.red,
-                                foregroundColor: Colors.white,
                                 minimumSize: const Size.fromHeight(48),
                                 shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(14)),
@@ -1258,8 +1252,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             setState(() => _step = 7);
                           },
                           style: FilledButton.styleFrom(
-                            backgroundColor: GrindColors.red,
-                            foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14)),
                           ),
@@ -1299,8 +1291,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             child: FilledButton.icon(
                               onPressed: _saving ? null : _completeSetup,
                               style: FilledButton.styleFrom(
-                                backgroundColor: GrindColors.red,
-                                foregroundColor: Colors.white,
                                 shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(14)),
                               ),
@@ -1592,7 +1582,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             decoration: BoxDecoration(
               color: bmiData.color.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: bmiData.color.withValues(alpha: 0.35)),
             ),
             child: Row(
               children: [
@@ -1894,8 +1883,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               decoration: BoxDecoration(
                 color: GrindColors.red.withValues(alpha: 0.14),
                 shape: BoxShape.circle,
-                border:
-                    Border.all(color: GrindColors.red.withValues(alpha: 0.4)),
               ),
               child: const Icon(Icons.psychology_rounded,
                   color: GrindColors.red, size: 42),

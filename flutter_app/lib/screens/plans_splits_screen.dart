@@ -255,8 +255,6 @@ class _MyPlansTabState extends State<_MyPlansTab> {
                 icon: const Icon(Icons.add_rounded, size: 18),
                 label: const Text('Create Plan'),
                 style: FilledButton.styleFrom(
-                  backgroundColor: GrindColors.red,
-                  foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -322,8 +320,6 @@ class _MyPlansTabState extends State<_MyPlansTab> {
                               icon: const Icon(Icons.add_rounded, size: 18),
                               label: const Text('Create Plan'),
                               style: FilledButton.styleFrom(
-                                backgroundColor: GrindColors.red,
-                                foregroundColor: Colors.white,
                               ),
                             ),
                             OutlinedButton.icon(
@@ -1828,8 +1824,6 @@ class _CustomSplitsTab extends StatelessWidget {
                 icon: const Icon(Icons.add_rounded, size: 18),
                 label: const Text('New Split'),
                 style: FilledButton.styleFrom(
-                  backgroundColor: GrindColors.red,
-                  foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -1866,8 +1860,6 @@ class _CustomSplitsTab extends StatelessWidget {
                           icon: const Icon(Icons.add_rounded, size: 18),
                           label: const Text('Build 7-Day Split'),
                           style: FilledButton.styleFrom(
-                            backgroundColor: GrindColors.red,
-                            foregroundColor: Colors.white,
                           ),
                         ),
                       ],
@@ -2068,8 +2060,6 @@ class _CustomSplitCard extends StatelessWidget {
                             style: TextStyle(fontWeight: FontWeight.w800),
                           ),
                           style: FilledButton.styleFrom(
-                            backgroundColor: GrindColors.red,
-                            foregroundColor: Colors.white,
                             minimumSize: const Size(96, 48),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(10),
@@ -2590,8 +2580,6 @@ class _CustomSplitBuilderSheetState extends State<_CustomSplitBuilderSheet> {
                       style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
                     style: FilledButton.styleFrom(
-                      backgroundColor: GrindColors.red,
-                      foregroundColor: Colors.white,
                       minimumSize: const Size.fromHeight(48),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
@@ -2642,7 +2630,6 @@ class _TagPill extends StatelessWidget {
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
       child: Text(
         label,

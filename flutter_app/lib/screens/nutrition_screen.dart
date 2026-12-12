@@ -375,7 +375,6 @@ class _NutritionScreenState extends State<NutritionScreen> {
                                         decoration: BoxDecoration(
                                           color: GrindColors.red.withValues(alpha: 0.14),
                                           borderRadius: BorderRadius.circular(12),
-                                          border: Border.all(color: GrindColors.red.withValues(alpha: 0.35)),
                                         ),
                                         child: Row(
                                           mainAxisSize: MainAxisSize.min,
@@ -783,8 +782,6 @@ class _NutritionScreenState extends State<NutritionScreen> {
                                     if (ctx.mounted) Navigator.of(ctx).pop();
                                   },
                             style: FilledButton.styleFrom(
-                              backgroundColor: GrindColors.red,
-                              foregroundColor: Colors.white,
                               minimumSize: const Size.fromHeight(48),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14),
@@ -1039,7 +1036,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
                   child: const Text('Cancel'),
                 ),
                 FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: GrindColors.red),
+                  style: FilledButton.styleFrom(),
                   onPressed: () async {
                     if (!(formKey.currentState?.validate() ?? false)) return;
                     final updated = NutritionTargets(
@@ -1529,8 +1526,6 @@ class _NutritionScreenState extends State<NutritionScreen> {
                         height: 48,
                         child: FilledButton.icon(
                           style: FilledButton.styleFrom(
-                            backgroundColor: GrindColors.red,
-                            foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14),
                             ),
@@ -1580,7 +1575,6 @@ class _NutritionScreenState extends State<NutritionScreen> {
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1749,8 +1743,6 @@ class _NutritionScreenState extends State<NutritionScreen> {
                         height: 48,
                         child: FilledButton(
                           style: FilledButton.styleFrom(
-                            backgroundColor: GrindColors.red,
-                            foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14),
                             ),
@@ -2368,9 +2360,6 @@ class _NutritionScreenState extends State<NutritionScreen> {
                     decoration: BoxDecoration(
                       color: GrindColors.red.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(99),
-                      border: Border.all(
-                        color: GrindColors.red.withValues(alpha: 0.35),
-                      ),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -2840,7 +2829,6 @@ class _NutritionScreenState extends State<NutritionScreen> {
                   decoration: BoxDecoration(
                     color: badgeColor.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(99),
-                    border: Border.all(color: badgeColor.withValues(alpha: 0.35)),
                   ),
                   child: Text(
                     '$daysTracked/7 days',
@@ -4306,7 +4294,6 @@ class _NutritionScreenState extends State<NutritionScreen> {
       decoration: BoxDecoration(
         color: GrindColors.amber.withValues(alpha: 0.16),
         borderRadius: BorderRadius.circular(99),
-        border: Border.all(color: GrindColors.amber.withValues(alpha: 0.4)),
       ),
       child: const Row(
         mainAxisSize: MainAxisSize.min,
@@ -4355,7 +4342,6 @@ class _ConfirmMacroTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: isDark ? GrindColors.darkSurface : Colors.white,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
       child: Column(
         children: [

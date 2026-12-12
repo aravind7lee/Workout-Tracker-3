@@ -436,9 +436,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                           decoration: BoxDecoration(
                             color: GrindColors.red.withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: GrindColors.red.withValues(alpha: 0.35),
-                            ),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -637,8 +634,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                           height: 48,
                           child: FilledButton.icon(
                             style: FilledButton.styleFrom(
-                              backgroundColor: GrindColors.red,
-                              foregroundColor: Colors.white,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14),
                               ),
@@ -777,9 +772,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                     decoration: BoxDecoration(
                       color: GrindColors.amber.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: GrindColors.amber.withValues(alpha: 0.45),
-                      ),
                     ),
                     child: Text(
                       '${state.pendingSyncCount} Pending',
@@ -1189,8 +1181,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 height: 46,
                 child: FilledButton.icon(
                   style: FilledButton.styleFrom(
-                    backgroundColor: GrindColors.red,
-                    foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -1533,8 +1523,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               height: 46,
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
-                  backgroundColor: GrindColors.red,
-                  foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -1653,8 +1641,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               height: 46,
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
-                  backgroundColor: GrindColors.red,
-                  foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -1901,7 +1887,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
       decoration: BoxDecoration(
         color: accent.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: accent.withValues(alpha: 0.35)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

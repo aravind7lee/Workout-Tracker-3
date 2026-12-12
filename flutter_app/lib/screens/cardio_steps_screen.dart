@@ -120,7 +120,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
             child: const Text('Cancel'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: GrindColors.red),
+            style: FilledButton.styleFrom(),
             onPressed: () {
               if (formKey.currentState?.validate() == true) {
                 Navigator.of(ctx).pop(int.parse(ctrl.text.trim()));
@@ -329,7 +329,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                           width: double.infinity,
                           child: FilledButton(
                             style: FilledButton.styleFrom(
-                                backgroundColor: GrindColors.red),
+                                ),
                             onPressed: saving
                                 ? null
                                 : () {

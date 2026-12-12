@@ -417,8 +417,6 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                         height: 48,
                         child: FilledButton.icon(
                           style: FilledButton.styleFrom(
-                            backgroundColor: GrindColors.red,
-                            foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14),
                             ),
@@ -1119,8 +1117,6 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                       FilledButton(
                         onPressed: () => _openLogBodyMetricsSheet(state),
                         style: FilledButton.styleFrom(
-                          backgroundColor: GrindColors.red,
-                          foregroundColor: Colors.white,
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12)),
                         ),

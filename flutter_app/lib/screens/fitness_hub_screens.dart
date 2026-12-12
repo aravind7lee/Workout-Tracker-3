@@ -297,9 +297,6 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
                   decoration: BoxDecoration(
                     color: GrindColors.red.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: GrindColors.red.withValues(alpha: 0.35),
-                    ),
                   ),
                   child: const Icon(
                     Icons.local_fire_department_rounded,
@@ -373,9 +370,6 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
                 decoration: BoxDecoration(
                   color: GrindColors.emerald.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: GrindColors.emerald.withValues(alpha: 0.45),
-                  ),
                 ),
                 child: const Row(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -403,8 +397,6 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
                 height: 48,
                 child: FilledButton.icon(
                   style: FilledButton.styleFrom(
-                    backgroundColor: GrindColors.red,
-                    foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
                     ),
@@ -1111,7 +1103,6 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                   decoration: BoxDecoration(
                     color: c.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(99),
-                    border: Border.all(color: c.withValues(alpha: 0.35)),
                   ),
                   child: Text(
                     '${e.key}: ${e.value}',
@@ -1649,7 +1640,6 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
       decoration: BoxDecoration(
         color: c.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: c.withValues(alpha: 0.35)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2057,9 +2047,6 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
                     decoration: BoxDecoration(
                       color: GrindColors.red.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(99),
-                      border: Border.all(
-                        color: GrindColors.red.withValues(alpha: 0.35),
-                      ),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -2136,8 +2123,6 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
               height: 48,
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
-                  backgroundColor: GrindColors.red,
-                  foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),

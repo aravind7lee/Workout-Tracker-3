@@ -400,41 +400,110 @@ class _MainShellState extends State<MainShell> {
             ? null
             : SafeArea(
                 top: false,
-                minimum: const EdgeInsets.fromLTRB(14, 4, 14, 8),
-                child: DecoratedBox(
+                minimum: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                child: Container(
+                  padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
-                    color: GrindColors.surfaceOf(context),
+                    color: isDark
+                        ? GrindColors.darkCard
+                        : GrindColors.lightSurface,
                     borderRadius: BorderRadius.circular(GrindRadii.pill),
                     border: Border.all(color: borderColor),
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black
-                            .withValues(alpha: isDark ? 0.32 : 0.10),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
+                            .withValues(alpha: isDark ? 0.5 : 0.08),
+                        blurRadius: 24,
+                        offset: const Offset(0, 8),
                       ),
                     ],
                   ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(GrindRadii.pill),
-                    child: NavigationBar(
-                      selectedIndex: tab,
-                      onDestinationSelected: (index) =>
-                          _navigateToTab(tabs[index]),
-                      labelBehavior:
-                          NavigationDestinationLabelBehavior.alwaysShow,
-                      destinations: [
-                        for (var index = 0; index < labels.length; index++)
-                          NavigationDestination(
-                            icon: Icon(icons[index]),
-                            selectedIcon: Icon(selectedIcons[index]),
+                  child: Row(
+                    children: [
+                      for (var index = 0; index < labels.length; index++)
+                        Expanded(
+                          child: _PillNavItem(
                             label: labels[index],
+                            icon: tab == index
+                                ? selectedIcons[index]
+                                : icons[index],
+                            selected: tab == index,
+                            onTap: () => _navigateToTab(tabs[index]),
                           ),
-                      ],
-                    ),
+                        ),
+                    ],
                   ),
                 ),
               ),
+      ),
+    );
+  }
+}
+
+/// ROOK-style floating pill tab: selected item sits in a soft grey capsule.
+class _PillNavItem extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _PillNavItem({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final text = GrindColors.textOf(context);
+    final muted = GrindColors.mutedOf(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: label,
+      child: ExcludeSemantics(
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(GrindRadii.pill),
+            child: AnimatedContainer(
+              duration: GrindLayout.motionDuration(
+                  context, const Duration(milliseconds: 220)),
+              curve: Curves.easeOutCubic,
+              constraints: const BoxConstraints(minHeight: 52),
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              decoration: BoxDecoration(
+                color: selected
+                    ? (isDark
+                        ? GrindColors.darkCardElevated
+                        : GrindColors.lightCard)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(GrindRadii.pill),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 21, color: selected ? text : muted),
+                  const SizedBox(height: 3),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                      color: selected ? text : muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

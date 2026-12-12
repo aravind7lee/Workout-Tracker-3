@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 /// Core athlete-first color palette for GRIND-X (Obsidian Dark & Studio Light).
 class GrindColors {
   // High-energy accents
-  static const Color red = Color(0xFFD73523);
+  static const Color red = Color(0xFFE23B2E);
   static const Color redBright = Color(0xFFFF674F);
   static const Color redDark = Color(0xFFB32317);
   static const Color amber = Color(0xFFF59E0B);
@@ -22,14 +22,14 @@ class GrindColors {
 
   // True Black OLED dark palette (modern athletic high-contrast)
   static const Color darkBg = Color(0xFF000000);
-  static const Color darkSurface = Color(0xFF100F0F);
-  static const Color darkCard = Color(0xFF191717);
-  static const Color darkCardElevated = Color(0xFF211E1D);
-  static const Color darkBorder = Color(0xFF2A2625);
-  static const Color darkBorderBright = Color(0xFF3D3633);
-  static const Color darkText = Color(0xFFF7F4F1);
-  static const Color darkMuted = Color(0xFFB9B0AB);
-  static const Color darkTextSecondary = Color(0xFFE8E0DB);
+  static const Color darkSurface = Color(0xFF0A0A0A);
+  static const Color darkCard = Color(0xFF1A1A1A);
+  static const Color darkCardElevated = Color(0xFF242424);
+  static const Color darkBorder = Color(0xFF262626);
+  static const Color darkBorderBright = Color(0xFF363636);
+  static const Color darkText = Color(0xFFFFFFFF);
+  static const Color darkMuted = Color(0xFF9A9A9A);
+  static const Color darkTextSecondary = Color(0xFFD9D9D9);
   static const Color darkHeroCrimson = Color(0xFF310F09);
   static const Color darkHeroSlate = Color(0xFF111010);
   static const Color darkHeroCyan = Color(0xFF102126);
@@ -42,19 +42,45 @@ class GrindColors {
   static const Color darkSurfaceDeep = Color(0xFF0D0C0C);
 
   // Studio crisp light palette
-  static const Color lightBg = Color(0xFFFAF9F8);
+  static const Color lightBg = Color(0xFFFFFFFF);
   static const Color lightSurface = Color(0xFFFFFFFF);
-  static const Color lightCard = Color(0xFFF0EEEB);
-  static const Color lightCardElevated = Color(0xFFE8E5E2);
-  static const Color lightBorder = Color(0xFFDCD7D3);
-  static const Color lightText = Color(0xFF151313);
-  static const Color lightMuted = Color(0xFF645B57);
+  static const Color lightCard = Color(0xFFF1F0EE);
+  static const Color lightCardElevated = Color(0xFFE6E4E1);
+  static const Color lightBorder = Color(0xFFE2E0DD);
+  static const Color lightText = Color(0xFF111111);
+  static const Color lightMuted = Color(0xFF6B6966);
   static const Color lightHeroSlate = Color(0xFF231F1D);
   static const Color lightHeroCyan = Color(0xFFEBF2F1);
 
   // High-contrast light-mode semantic text accents (WCAG AA on light surfaces)
   static const Color cyanDeep = Color(0xFF0E7490);
   static const Color emeraldDeep = Color(0xFF047857);
+
+  /// Signature ember gradient used for primary actions, progress and hero accents.
+  static const LinearGradient ember = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFFFF6A4D), Color(0xFFD73523), Color(0xFFA81D12)],
+  );
+
+  /// Soft layered elevation for cards in both themes.
+  static List<BoxShadow> cardShadow(BuildContext context, {Color? glow}) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return [
+      BoxShadow(
+        color: Colors.black.withValues(alpha: dark ? 0.45 : 0.06),
+        blurRadius: dark ? 22 : 18,
+        offset: const Offset(0, 8),
+      ),
+      if (glow != null)
+        BoxShadow(
+          color: glow.withValues(alpha: dark ? 0.16 : 0.10),
+          blurRadius: 26,
+          spreadRadius: -4,
+          offset: const Offset(0, 10),
+        ),
+    ];
+  }
 
   static Color actionOf(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark ? darkText : lightText;
@@ -119,8 +145,8 @@ class GrindSpacing {
 class GrindRadii {
   static const double sm = 10;
   static const double md = 12;
-  static const double card = 15;
-  static const double panel = 20;
+  static const double card = 14;
+  static const double panel = 18;
   static const double hero = 24;
   static const double pill = 999;
 }
@@ -158,33 +184,35 @@ class GrindText {
 
   static TextStyle heroDisplay(BuildContext context, {Color? color}) =>
       TextStyle(
-        fontSize: 34,
-        fontWeight: FontWeight.w800,
-        letterSpacing: -1.15,
+        fontSize: 38,
+        fontWeight: FontWeight.w900,
+        letterSpacing: -1.5,
         height: 1.12,
         color: color ?? GrindColors.textOf(context),
       );
 
   static TextStyle pageTitle(BuildContext context, {Color? color}) => TextStyle(
-        fontSize: 25,
-        fontWeight: FontWeight.w800,
-        letterSpacing: -0.65,
+        fontSize: 28,
+        fontWeight: FontWeight.w900,
+        letterSpacing: -0.9,
         height: 1.2,
         color: color ?? GrindColors.textOf(context),
       );
 
   static TextStyle sectionTitle(BuildContext context, {Color? color}) =>
       TextStyle(
-        fontSize: 16,
+        fontSize: 18,
         fontWeight: FontWeight.w800,
-        letterSpacing: 0.1,
+        letterSpacing: -0.3,
         color: color ?? GrindColors.textOf(context),
       );
 
   static TextStyle eyebrow(Color color) => TextStyle(
+        fontFamily: 'monospace',
+        fontFamilyFallback: const ['Roboto Mono', 'Menlo', 'Courier'],
         fontSize: 10.5,
-        fontWeight: FontWeight.w900,
-        letterSpacing: 1.1,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.6,
         color: color,
       );
 
@@ -206,6 +234,22 @@ class GrindText {
         fontWeight: FontWeight.w500,
         height: 1.4,
         color: color ?? GrindColors.textOf(context),
+      );
+
+  /// Monospaced metadata line ("4 exercises | 52 min") under titles and metrics.
+  static TextStyle mono(BuildContext context,
+          {double size = 11.5,
+          Color? color,
+          FontWeight weight = FontWeight.w500}) =>
+      TextStyle(
+        fontFamily: 'monospace',
+        fontFamilyFallback: const ['Roboto Mono', 'Menlo', 'Courier'],
+        fontSize: size,
+        fontWeight: weight,
+        height: 1.35,
+        letterSpacing: 0.2,
+        fontFeatures: tabular,
+        color: color ?? GrindColors.mutedOf(context),
       );
 
   static TextStyle caption(BuildContext context, {Color? color}) => TextStyle(
@@ -360,11 +404,13 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         labelStyle: const TextStyle(
           color: GrindColors.darkText,
+          fontFamily: 'Inter',
           fontSize: 12.5,
           fontWeight: FontWeight.w700,
         ),
         secondaryLabelStyle: const TextStyle(
           color: Colors.white,
+          fontFamily: 'Inter',
           fontSize: 12.5,
           fontWeight: FontWeight.w800,
         ),
@@ -374,8 +420,13 @@ class AppTheme {
       tabBarTheme: const TabBarThemeData(
         labelColor: GrindColors.darkText,
         unselectedLabelColor: GrindColors.darkMuted,
-        indicatorColor: GrindColors.redBright,
-        dividerColor: GrindColors.darkBorder,
+        indicatorSize: TabBarIndicatorSize.tab,
+        indicator: BoxDecoration(
+          color: GrindColors.darkCardElevated,
+          borderRadius: BorderRadius.all(Radius.circular(999)),
+        ),
+        splashBorderRadius: BorderRadius.all(Radius.circular(999)),
+        dividerColor: Colors.transparent,
         labelStyle: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
         unselectedLabelStyle:
             TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
@@ -413,10 +464,12 @@ class AppTheme {
       progressIndicatorTheme: const ProgressIndicatorThemeData(
         color: GrindColors.red,
         linearTrackColor: GrindColors.darkBorder,
+        linearMinHeight: 6,
+        borderRadius: BorderRadius.all(Radius.circular(99)),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: GrindColors.darkCardElevated,
+        fillColor: GrindColors.darkCard,
         hintStyle: const TextStyle(color: GrindColors.darkMuted, fontSize: 14),
         labelStyle: const TextStyle(color: GrindColors.darkMuted, fontSize: 13),
         prefixIconColor: GrindColors.darkMuted,
@@ -441,25 +494,42 @@ class AppTheme {
         style: FilledButton.styleFrom(
           backgroundColor: GrindColors.darkText,
           foregroundColor: GrindColors.lightText,
-          minimumSize: const Size(48, 48),
+          minimumSize: const Size(48, 52),
+          elevation: 0,
           shape: const StadiumBorder(),
           textStyle: const TextStyle(
-              fontFamily: 'Inter', fontWeight: FontWeight.w800, fontSize: 14),
+              fontFamily: 'Inter',
+              fontWeight: FontWeight.w800,
+              fontSize: 15,
+              letterSpacing: -0.1),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: GrindColors.darkText,
-          minimumSize: const Size(48, 48),
+          minimumSize: const Size(48, 52),
           side: const BorderSide(color: GrindColors.darkBorderBright),
           shape: const StadiumBorder(),
           textStyle: const TextStyle(
               fontFamily: 'Inter', fontWeight: FontWeight.w700, fontSize: 14),
         ),
       ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          backgroundColor: WidgetStateProperty.resolveWith((s) =>
+              s.contains(WidgetState.selected) ? GrindColors.darkCardElevated : GrindColors.darkCard),
+          foregroundColor: WidgetStateProperty.resolveWith((s) =>
+              s.contains(WidgetState.selected) ? GrindColors.darkText : GrindColors.darkMuted),
+          side: const WidgetStatePropertyAll(
+              BorderSide(color: GrindColors.darkCard, width: 3)),
+          shape: const WidgetStatePropertyAll(StadiumBorder()),
+          textStyle: const WidgetStatePropertyAll(TextStyle(
+              fontFamily: 'Inter', fontWeight: FontWeight.w700, fontSize: 13)),
+        ),
+      ),
       textButtonTheme: _textButtonTheme,
       navigationBarTheme: NavigationBarThemeData(
-        height: 64,
+        height: 68,
         backgroundColor: GrindColors.darkSurface,
         surfaceTintColor: Colors.transparent,
         indicatorColor: GrindColors.darkCardElevated,
@@ -584,11 +654,13 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         labelStyle: const TextStyle(
           color: GrindColors.lightText,
+          fontFamily: 'Inter',
           fontSize: 12.5,
           fontWeight: FontWeight.w700,
         ),
         secondaryLabelStyle: const TextStyle(
           color: Colors.white,
+          fontFamily: 'Inter',
           fontSize: 12.5,
           fontWeight: FontWeight.w800,
         ),
@@ -598,15 +670,20 @@ class AppTheme {
       tabBarTheme: const TabBarThemeData(
         labelColor: GrindColors.lightText,
         unselectedLabelColor: GrindColors.lightMuted,
-        indicatorColor: GrindColors.red,
-        dividerColor: GrindColors.lightBorder,
+        indicatorSize: TabBarIndicatorSize.tab,
+        indicator: BoxDecoration(
+          color: GrindColors.lightCard,
+          borderRadius: BorderRadius.all(Radius.circular(999)),
+        ),
+        splashBorderRadius: BorderRadius.all(Radius.circular(999)),
+        dividerColor: Colors.transparent,
         labelStyle: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
         unselectedLabelStyle:
             TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: GrindColors.lightCardElevated,
+        fillColor: GrindColors.lightCard,
         hintStyle: const TextStyle(color: GrindColors.lightMuted, fontSize: 14),
         labelStyle:
             const TextStyle(color: GrindColors.lightMuted, fontSize: 13),
@@ -629,28 +706,47 @@ class AppTheme {
         style: FilledButton.styleFrom(
           backgroundColor: GrindColors.lightText,
           foregroundColor: GrindColors.lightSurface,
-          minimumSize: const Size(48, 48),
+          minimumSize: const Size(48, 52),
+          elevation: 0,
           shape: const StadiumBorder(),
           textStyle: const TextStyle(
-              fontFamily: 'Inter', fontWeight: FontWeight.w800, fontSize: 14),
+              fontFamily: 'Inter',
+              fontWeight: FontWeight.w800,
+              fontSize: 15,
+              letterSpacing: -0.1),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          minimumSize: const Size(48, 48),
+          minimumSize: const Size(48, 52),
           side: const BorderSide(color: GrindColors.lightBorder),
           shape: const StadiumBorder(),
           textStyle: const TextStyle(
               fontFamily: 'Inter', fontWeight: FontWeight.w700, fontSize: 14),
         ),
       ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          backgroundColor: WidgetStateProperty.resolveWith((s) =>
+              s.contains(WidgetState.selected) ? GrindColors.lightSurface : GrindColors.lightCard),
+          foregroundColor: WidgetStateProperty.resolveWith((s) =>
+              s.contains(WidgetState.selected) ? GrindColors.lightText : GrindColors.lightMuted),
+          side: const WidgetStatePropertyAll(
+              BorderSide(color: GrindColors.lightCard, width: 3)),
+          shape: const WidgetStatePropertyAll(StadiumBorder()),
+          textStyle: const WidgetStatePropertyAll(TextStyle(
+              fontFamily: 'Inter', fontWeight: FontWeight.w700, fontSize: 13)),
+        ),
+      ),
       textButtonTheme: _textButtonTheme,
       progressIndicatorTheme: const ProgressIndicatorThemeData(
         color: GrindColors.red,
         linearTrackColor: GrindColors.lightBorder,
+        linearMinHeight: 6,
+        borderRadius: BorderRadius.all(Radius.circular(99)),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        height: 64,
+        height: 68,
         backgroundColor: GrindColors.lightSurface,
         surfaceTintColor: Colors.transparent,
         indicatorColor: GrindColors.lightCardElevated,

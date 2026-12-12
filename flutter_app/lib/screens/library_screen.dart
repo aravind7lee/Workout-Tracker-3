@@ -585,8 +585,6 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                       style: TextStyle(fontWeight: FontWeight.w800),
                     ),
                     style: FilledButton.styleFrom(
-                      backgroundColor: GrindColors.red,
-                      foregroundColor: Colors.white,
                       minimumSize: const Size.fromHeight(46),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
@@ -725,8 +723,6 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
               decoration: BoxDecoration(
                 color: GrindColors.red.withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(16),
-                border:
-                    Border.all(color: GrindColors.red.withValues(alpha: 0.3)),
               ),
               child: Column(
                 children: ex.commonMistakes
@@ -847,8 +843,6 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                     label: Text(
                         _submittingReview ? 'Submitting...' : 'Submit Review'),
                     style: FilledButton.styleFrom(
-                      backgroundColor: GrindColors.red,
-                      foregroundColor: Colors.white,
                       minimumSize: const Size.fromHeight(42),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -1389,8 +1383,6 @@ class _AddToPlanBottomSheet extends StatelessWidget {
                     icon: const Icon(Icons.add_rounded),
                     label: Text('Create "${exercise.muscleGroup} Plan"'),
                     style: FilledButton.styleFrom(
-                      backgroundColor: GrindColors.red,
-                      foregroundColor: Colors.white,
                     ),
                   ),
                 ],
@@ -1940,7 +1932,6 @@ class _TipBox extends StatelessWidget {
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,

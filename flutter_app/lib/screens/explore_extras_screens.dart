@@ -404,9 +404,6 @@ class _LegendsScreenState extends State<LegendsScreen> {
                   decoration: BoxDecoration(
                     color: GrindColors.red.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: GrindColors.red.withValues(alpha: 0.35),
-                    ),
                   ),
                   child: Text(
                     move,
@@ -513,8 +510,6 @@ class _LegendsScreenState extends State<LegendsScreen> {
               height: 46,
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
-                  backgroundColor: GrindColors.red,
-                  foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -548,7 +543,6 @@ class _LegendsScreenState extends State<LegendsScreen> {
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1270,7 +1264,6 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: color.withValues(alpha: 0.4)),
                 ),
                 child: Text(
                   '$count',
@@ -1509,8 +1502,6 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                             height: 46,
                             child: FilledButton.icon(
                               style: FilledButton.styleFrom(
-                                backgroundColor: GrindColors.red,
-                                foregroundColor: Colors.white,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
                                 ),
@@ -1638,8 +1629,6 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                   height: 46,
                   child: FilledButton.icon(
                     style: FilledButton.styleFrom(
-                      backgroundColor: GrindColors.red,
-                      foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -1994,8 +1983,6 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                     height: 46,
                     child: FilledButton.icon(
                       style: FilledButton.styleFrom(
-                        backgroundColor: GrindColors.red,
-                        foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
@@ -2122,8 +2109,6 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                         height: 46,
                         child: FilledButton.icon(
                           style: FilledButton.styleFrom(
-                            backgroundColor: GrindColors.red,
-                            foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
@@ -2423,7 +2408,6 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
               decoration: BoxDecoration(
                 color: statusColor.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: statusColor.withValues(alpha: 0.45)),
               ),
               child: Row(
                 children: [
@@ -2499,9 +2483,6 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
                   decoration: BoxDecoration(
                     color: GrindColors.amber.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: GrindColors.amber.withValues(alpha: 0.45),
-                    ),
                   ),
                   child: const Row(
                     children: [
@@ -2582,8 +2563,6 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
                 height: 46,
                 child: FilledButton.icon(
                   style: FilledButton.styleFrom(
-                    backgroundColor: GrindColors.red,
-                    foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),

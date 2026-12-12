@@ -205,25 +205,48 @@ class HomeDashboardScreen extends StatelessWidget {
                   const SizedBox(height: 8),
                   for (final plan in state.plans.take(3))
                     GrindSurfaceCard(
-                      margin: const EdgeInsets.only(bottom: 6),
-                      padding: EdgeInsets.zero,
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
                       onTap: () =>
                           pushScreen(WorkoutSessionScreen(initialPlan: plan)),
-                      child: ListTile(
-                        dense: true,
-                        contentPadding:
-                            const EdgeInsets.symmetric(horizontal: 12),
-                        leading: CircleAvatar(
-                          backgroundColor:
-                              GrindColors.red.withValues(alpha: 0.12),
-                          foregroundColor: GrindColors.redTextOf(context),
-                          child: const Icon(Icons.fitness_center_rounded,
-                              size: 18),
-                        ),
-                        title: Text(plan.name),
-                        subtitle: Text('${plan.exercises.length} exercises'),
-                        trailing:
-                            const Icon(Icons.chevron_right_rounded, size: 20),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: GrindColors.red.withValues(alpha: 0.12),
+                              borderRadius:
+                                  BorderRadius.circular(GrindRadii.sm),
+                            ),
+                            child: Icon(Icons.fitness_center_rounded,
+                                size: 18,
+                                color: GrindColors.redTextOf(context)),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  plan.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w700),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${plan.exercises.length} exercises',
+                                  style: GrindText.mono(context, size: 11),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(Icons.chevron_right_rounded,
+                              size: 20, color: GrindColors.mutedOf(context)),
+                        ],
                       ),
                     ),
                 ],
@@ -252,9 +275,8 @@ class HomeDashboardScreen extends StatelessWidget {
                     isTablet: isTablet),
                 const SizedBox(height: 22),
                 GrindSectionHeader(
-                  title: 'Training & Explorer',
-                  subtitle:
-                      'Cardio, splits, exercise library, analytics & profile tools',
+                  title: 'Explore',
+                  subtitle: 'Cardio, splits, library and analytics',
                 ),
                 const SizedBox(height: 10),
                 _buildQuickActionsRow(context, pushScreen, openCardio,
@@ -262,7 +284,7 @@ class HomeDashboardScreen extends StatelessWidget {
                 if (!isTablet) ...[
                   const SizedBox(height: 22),
                   GrindSectionHeader(
-                    title: "Today's Nutrition & Hydration",
+                    title: 'Nutrition',
                     subtitle:
                         '${state.todayHydration.amountMl} / ${state.todayHydration.targetMl} ml water',
                     actionLabel: 'Log Meal',
@@ -273,7 +295,7 @@ class HomeDashboardScreen extends StatelessWidget {
                 ],
                 const SizedBox(height: 22),
                 GrindSectionHeader(
-                  title: 'Recent Strength Workouts',
+                  title: 'Recent workouts',
                   subtitle: '${state.workouts.length} sessions recorded',
                   actionLabel: 'History',
                   onActionTap: () => pushScreen(const WorkoutsHistoryScreen()),
@@ -402,6 +424,22 @@ class HomeDashboardScreen extends StatelessWidget {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: GrindColors.red,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        latest == null ? 'READY TODAY' : 'LAST SESSION',
+                        style: GrindText.mono(context,
+                            size: 10,
+                            color: Colors.white,
+                            weight: FontWeight.w700),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
                     Text(
                       latest == null ? 'Ready to train' : latest.title,
                       maxLines: 3,
@@ -413,9 +451,9 @@ class HomeDashboardScreen extends StatelessWidget {
                     Text(
                       latest == null
                           ? 'Choose a routine or build a session.'
-                          : 'Last session · ${latest.exercises.length} exercises · ${latest.durationMinutes} min',
-                      style: GrindText.caption(context,
-                          color: const Color(0xFFE9E2DD)),
+                          : '${latest.exercises.length} exercises  |  ${latest.durationMinutes} min',
+                      style: GrindText.mono(context,
+                          color: const Color(0xFFD9D9D9)),
                     ),
                   ],
                 ),
@@ -460,9 +498,12 @@ class HomeDashboardScreen extends StatelessWidget {
         children: [
           GrindSectionHeader(
             title: 'This week',
-            actionLabel: 'History',
-            onActionTap: () => open(const WorkoutsHistoryScreen()),
+            trailing: Text(
+              '${activeDays.length} of $target',
+              style: GrindText.mono(context, size: 12),
+            ),
           ),
+          const SizedBox(height: 12),
           Row(
             children: [
               for (var index = 0; index < 7; index++)
@@ -470,26 +511,35 @@ class HomeDashboardScreen extends StatelessWidget {
                   child: Column(
                     children: [
                       Container(
-                        height: 25,
-                        width: 25,
+                        height: 32,
+                        width: 32,
+                        alignment: Alignment.center,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: activeDays.contains(index + 1)
                               ? GrindColors.red
-                              : GrindColors.cardElevatedOf(context),
-                          border: local.weekday == index + 1
-                              ? Border.all(
-                                  color: GrindColors.redTextOf(context))
-                              : null,
+                              : local.weekday == index + 1
+                                  ? GrindColors.actionOf(context)
+                                  : GrindColors.cardElevatedOf(context),
                         ),
                         child: activeDays.contains(index + 1)
                             ? const Icon(Icons.check_rounded,
-                                size: 14, color: Colors.white)
-                            : null,
+                                size: 16, color: Colors.white)
+                            : local.weekday == index + 1
+                                ? Text(
+                                    const ['M', 'T', 'W', 'T', 'F', 'S', 'S']
+                                        [index],
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      color: GrindColors.onActionOf(context),
+                                    ),
+                                  )
+                                : null,
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 6),
                       Text(const ['M', 'T', 'W', 'T', 'F', 'S', 'S'][index],
-                          style: GrindText.caption(context)),
+                          style: GrindText.mono(context, size: 10.5)),
                     ],
                   ),
                 ),
@@ -508,9 +558,9 @@ class HomeDashboardScreen extends StatelessWidget {
             runSpacing: 4,
             children: [
               Text('${activeDays.length} of $target training days',
-                  style: GrindText.caption(context)),
+                  style: GrindText.mono(context)),
               Text('${_formatVolume(volume, isImperial: isImperial)} lifted',
-                  style: GrindText.caption(context)),
+                  style: GrindText.mono(context)),
             ],
           ),
         ],
@@ -633,47 +683,38 @@ class HomeDashboardScreen extends StatelessWidget {
       BuildContext context, VoidCallback onOpenSetup) {
     return GrindSurfaceCard(
       onTap: onOpenSetup,
-      accentBorderColor: GrindColors.red.withValues(alpha: 0.5),
-      gradientColors: [
-        GrindColors.red.withValues(alpha: 0.18),
-        GrindColors.amber.withValues(alpha: 0.1),
-      ],
-      padding: const EdgeInsets.all(14),
+      backgroundColor: GrindColors.red,
+      padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
       child: Row(
         children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: GrindColors.red.withValues(alpha: 0.2),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Icon(Icons.auto_awesome_rounded,
-                color: GrindColors.red, size: 22),
-          ),
-          const SizedBox(width: 12),
           const Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   'Complete 8-Step Athlete Setup',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.3,
+                    color: Colors.white,
+                  ),
                 ),
-                SizedBox(height: 2),
+                SizedBox(height: 4),
                 Text(
                   'Calculate personalized TDEE, macros & recommended split.',
-                  style: TextStyle(fontSize: 12),
+                  style: TextStyle(fontSize: 12.5, color: Color(0xFFFFE1DC)),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 10),
           FilledButton(
             onPressed: onOpenSetup,
             style: FilledButton.styleFrom(
-              backgroundColor: GrindColors.red,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
+              backgroundColor: Colors.white,
+              foregroundColor: GrindColors.lightText,
+              padding: const EdgeInsets.symmetric(horizontal: 18),
             ),
             child: const Text('Setup'),
           ),
@@ -743,13 +784,11 @@ class HomeDashboardScreen extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
-              FilledButton.tonalIcon(
+              FilledButton.icon(
                 onPressed: () => onNavigateTab(2),
                 icon: const Icon(Icons.play_arrow_rounded, size: 17),
                 label: const Text('Train Now'),
                 style: FilledButton.styleFrom(
-                  backgroundColor: GrindColors.red.withValues(alpha: 0.14),
-                  foregroundColor: GrindColors.redTextOf(context),
                   minimumSize: const Size(116, 48),
                 ),
               ),
@@ -973,9 +1012,6 @@ class HomeDashboardScreen extends StatelessWidget {
                             decoration: BoxDecoration(
                               color: a.accent.withValues(alpha: 0.16),
                               borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: a.accent.withValues(alpha: 0.32),
-                              ),
                             ),
                             child: Icon(a.icon, color: a.accent, size: 19),
                           ),
@@ -1182,7 +1218,6 @@ class _SyncActionButton extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -1311,8 +1346,6 @@ class _WorkoutHistoryCard extends StatelessWidget {
             decoration: BoxDecoration(
               color: GrindColors.red.withValues(alpha: 0.16),
               borderRadius: BorderRadius.circular(12),
-              border:
-                  Border.all(color: GrindColors.red.withValues(alpha: 0.35)),
             ),
             child: const Icon(Icons.fitness_center_rounded,
                 color: GrindColors.red, size: 22),

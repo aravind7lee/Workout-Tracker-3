@@ -688,8 +688,6 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
             FilledButton(
               onPressed: () => Navigator.of(dialogCtx).pop(true),
               style: FilledButton.styleFrom(
-                backgroundColor: GrindColors.red,
-                foregroundColor: Colors.white,
               ),
               child: const Text('Load Plan'),
             ),
@@ -1164,8 +1162,6 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
                   decoration: BoxDecoration(
                     color: pillColor.withValues(alpha: 0.16),
                     borderRadius: BorderRadius.circular(20),
-                    border:
-                        Border.all(color: pillColor.withValues(alpha: 0.45)),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -1531,8 +1527,6 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
                                 icon: const Icon(Icons.add_rounded, size: 18),
                                 label: const Text('Add Exercise'),
                                 style: FilledButton.styleFrom(
-                                  backgroundColor: GrindColors.red,
-                                  foregroundColor: Colors.white,
                                 ),
                               ),
                               if (state.plans.isNotEmpty)
@@ -2372,9 +2366,6 @@ class _ActiveExerciseCard extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: GrindColors.amber.withValues(alpha: 0.14),
                             borderRadius: BorderRadius.circular(99),
-                            border: Border.all(
-                              color: GrindColors.amber.withValues(alpha: 0.35),
-                            ),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -3370,9 +3361,6 @@ class _WorkoutCompletionDialogState extends State<_WorkoutCompletionDialog> {
                 decoration: BoxDecoration(
                   color: GrindColors.emerald.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: GrindColors.emerald.withValues(alpha: 0.4),
-                  ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -3463,8 +3451,6 @@ class _WorkoutCompletionDialogState extends State<_WorkoutCompletionDialog> {
             FilledButton(
               onPressed: () => Navigator.of(context).pop(),
               style: FilledButton.styleFrom(
-                backgroundColor: GrindColors.red,
-                foregroundColor: Colors.white,
                 minimumSize: const Size.fromHeight(44),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -3501,7 +3487,6 @@ class _SummaryStatChip extends StatelessWidget {
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
       child: Column(
         children: [

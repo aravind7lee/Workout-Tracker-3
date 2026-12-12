@@ -772,8 +772,6 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
                 Navigator.of(dialogCtx).pop(true);
               },
               style: FilledButton.styleFrom(
-                backgroundColor: GrindColors.red,
-                foregroundColor: Colors.white,
               ),
               child: const Text('Save Changes'),
             ),
@@ -953,8 +951,6 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
                     icon: const Icon(Icons.dynamic_feed_rounded, size: 18),
                     label: const Text('Post to Community Feed'),
                     style: FilledButton.styleFrom(
-                      backgroundColor: GrindColors.red,
-                      foregroundColor: Colors.white,
                       minimumSize: const Size.fromHeight(44),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -1235,8 +1231,6 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
                             icon: const Icon(Icons.share_rounded, size: 17),
                             label: const Text('Share'),
                             style: FilledButton.styleFrom(
-                              backgroundColor: GrindColors.red,
-                              foregroundColor: Colors.white,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),
                               ),
@@ -1457,8 +1451,6 @@ class _ExerciseBreakdownCard extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: GrindColors.blue.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                      color: GrindColors.blue.withValues(alpha: 0.25)),
                 ),
                 child: Row(
                   children: [
@@ -1571,7 +1563,6 @@ class _DetailStatTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
       child: Column(
         children: [
@@ -1612,7 +1603,6 @@ class _StatusPill extends StatelessWidget {
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(99),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
