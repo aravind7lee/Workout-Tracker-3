@@ -9,6 +9,7 @@ import '../models/app_models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
+import 'form_check_screen.dart';
 import 'workout_session_screen.dart';
 
 class LibraryScreen extends StatefulWidget {
@@ -600,13 +601,17 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: OutlinedButton.icon(
-                          onPressed: () => _launchExerciseVideo(context, ex),
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => FormCheckScreen(exercise: ex),
+                            ),
+                          ),
                           icon: const Icon(
                             Icons.play_circle_outline_rounded,
                             size: 17,
                             color: GrindColors.red,
                           ),
-                          label: const Text('Video',
+                          label: const Text('Form',
                               overflow: TextOverflow.ellipsis),
                           style: OutlinedButton.styleFrom(
                             shape: RoundedRectangleBorder(

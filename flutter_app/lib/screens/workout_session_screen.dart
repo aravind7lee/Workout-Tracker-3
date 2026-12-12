@@ -10,6 +10,7 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
 import 'cardio_steps_screen.dart';
+import 'form_check_screen.dart';
 
 class WorkoutSessionScreen extends StatefulWidget {
   const WorkoutSessionScreen({
@@ -1251,7 +1252,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
           opacity: CurvedAnimation(parent: anim, curve: Curves.easeOut),
           child: child,
         ),
-        pageBuilder: (dialogCtx, _, __) => _WorkoutCompletionDialog(
+        pageBuilder: (dialogCtx, _, __) => WorkoutCompleteScreen(
           session: session,
           completedSets: completedSetsTotal,
           streakDays: appState.currentStreakDays,
@@ -2504,6 +2505,15 @@ class _ActiveExerciseCard extends StatelessWidget {
                   ),
                 ),
                 IconButton(
+                  tooltip: 'Form check',
+                  onPressed: () => _openFormCheck(context, entry),
+                  icon: Icon(
+                    Icons.ondemand_video_rounded,
+                    color: muted,
+                    size: 20,
+                  ),
+                ),
+                IconButton(
                   tooltip: 'Plate calculator',
                   onPressed: onOpenPlateCalculator,
                   icon: Icon(
@@ -3318,8 +3328,10 @@ class _ExercisePickerModalState extends State<_ExercisePickerModal> {
   }
 }
 
-class _WorkoutCompletionDialog extends StatefulWidget {
-  const _WorkoutCompletionDialog({
+/// Full-screen ROOK summary shown after a workout is saved.
+class WorkoutCompleteScreen extends StatefulWidget {
+  const WorkoutCompleteScreen({
+    super.key,
     required this.session,
     required this.completedSets,
     required this.streakDays,
@@ -3336,11 +3348,11 @@ class _WorkoutCompletionDialog extends StatefulWidget {
   final List<PersonalRecord> unlockedPrs;
 
   @override
-  State<_WorkoutCompletionDialog> createState() =>
-      _WorkoutCompletionDialogState();
+  State<WorkoutCompleteScreen> createState() =>
+      _WorkoutCompleteScreenState();
 }
 
-class _WorkoutCompletionDialogState extends State<_WorkoutCompletionDialog> {
+class _WorkoutCompleteScreenState extends State<WorkoutCompleteScreen> {
   bool _sharing = false;
   bool _shared = false;
 
@@ -3534,7 +3546,7 @@ class _WorkoutCompletionDialogState extends State<_WorkoutCompletionDialog> {
                                     child: Text(
                                       widget.unlockedPrs.length > 1
                                           ? '${widget.unlockedPrs.length} personal records'
-                                          : topPr.exerciseName,
+                                          : 'Personal record',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: GrindText.body(context,
@@ -3750,6 +3762,41 @@ class _ActiveExerciseEntry {
       s.dispose();
     }
   }
+}
+
+void _openFormCheck(BuildContext context, _ActiveExerciseEntry entry) {
+  final name = entry.exerciseName.trim().toLowerCase();
+  final catalog = context.read<AppState>().exercises;
+  final match = catalog.where((e) => e.name.trim().toLowerCase() == name);
+  final exercise = match.isNotEmpty
+      ? match.first
+      : ExerciseItem(
+          id: 'custom-${entry.uid}',
+          name: entry.exerciseName,
+          muscleGroup: entry.muscle,
+          muscleKey: entry.muscle.toLowerCase(),
+          sets: '${entry.sets.length}x',
+          type: 'Strength',
+          difficulty: 'Intermediate',
+          equipment: '',
+          videoUrl: '',
+          formTips: const [],
+          commonMistakes: const [],
+          breathingTip: '',
+          restPeriodTip: '',
+        );
+  final done = entry.sets.where((s) => s.completed).length;
+  final setNo = (done + 1).clamp(1, entry.sets.isEmpty ? 1 : entry.sets.length);
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => FormCheckScreen(
+        exercise: exercise,
+        setLabel: entry.sets.isEmpty
+            ? null
+            : 'SET $setNo OF ${entry.sets.length}',
+      ),
+    ),
+  );
 }
 
 bool _usesBarbell(String exerciseName) {

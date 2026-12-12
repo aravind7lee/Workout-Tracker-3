@@ -6,6 +6,7 @@ import 'package:grindx_app/screens/auth_screen.dart';
 import 'package:grindx_app/screens/cardio_steps_screen.dart';
 import 'package:grindx_app/screens/explore_extras_screens.dart';
 import 'package:grindx_app/screens/fitness_hub_screens.dart';
+import 'package:grindx_app/screens/form_check_screen.dart';
 import 'package:grindx_app/screens/home_dashboard_screen.dart';
 import 'package:grindx_app/screens/library_screen.dart';
 import 'package:grindx_app/screens/my_profile_screen.dart';
@@ -24,6 +25,92 @@ import 'package:grindx_app/widgets/grindx_widgets.dart';
 import 'package:provider/provider.dart';
 
 void main() {
+  test('Barbell plate breakdown is greedy per side for kg and lb', () {
+    expect(GrindBarbell.platesPerSide(20), isEmpty);
+    expect(GrindBarbell.platesPerSide(100), [25.0, 15.0]);
+    expect(GrindBarbell.platesPerSide(62.5), [20.0, 1.25]);
+    expect(GrindBarbell.platesPerSide(225, isImperial: true), [45.0, 45.0]);
+    expect(GrindBarbell.platesPerSide(135, isImperial: true), [45.0]);
+  });
+
+  for (final dark in [false, true]) {
+    testWidgets(
+        'Workout complete and form check screens render in ${dark ? 'dark' : 'light'} mode',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final state = AppState();
+      addTearDown(state.dispose);
+      Widget host(Widget child) => ChangeNotifierProvider<AppState>.value(
+            value: state,
+            child: MaterialApp(
+              theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
+              home: child,
+            ),
+          );
+
+      await tester.pumpWidget(host(WorkoutCompleteScreen(
+        session: WorkoutSessionRecord(
+          localId: 'w1',
+          title: 'Push Day A',
+          durationMinutes: 58,
+          calories: 410,
+          totalVolume: 14200,
+          exercises: const [],
+          completedAt: DateTime(2026, 11, 24),
+        ),
+        completedSets: 18,
+        streakDays: 5,
+        isCloudSynced: false,
+        isCloudUser: false,
+        unlockedPrs: [
+          PersonalRecord(
+            exerciseName: 'Barbell Bench Press',
+            maxWeight: 100,
+            maxReps: 5,
+            achievedAt: DateTime(2026, 11, 24),
+          ),
+        ],
+      )));
+      await tester.pump();
+      expect(find.text('Workout complete'), findsOneWidget);
+      expect(find.text('58 min'), findsOneWidget);
+      expect(find.text('14.2k kg'), findsOneWidget);
+      expect(find.text('18'), findsOneWidget);
+      expect(find.text('NEW PR'), findsOneWidget);
+      expect(find.byType(GrindBarbell), findsOneWidget);
+      expect(find.text('Share summary'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(host(const FormCheckScreen(
+        exercise: ExerciseItem(
+          id: 'bench',
+          name: 'Barbell Bench Press',
+          muscleGroup: 'Chest',
+          muscleKey: 'chest',
+          sets: '4x6',
+          type: 'Strength',
+          difficulty: 'Intermediate',
+          equipment: 'Barbell',
+          videoUrl: '',
+          formTips: ['Pin shoulder blades back', 'Touch the lower chest'],
+          commonMistakes: ['Flaring elbows'],
+          breathingTip: 'Inhale on the way down',
+          restPeriodTip: '',
+        ),
+        setLabel: 'SET 2 OF 4',
+      )));
+      await tester.pump();
+      expect(find.text('Form check'), findsOneWidget);
+      expect(find.text('Coach cues'), findsOneWidget);
+      expect(find.text('Pin shoulder blades back'), findsOneWidget);
+      expect(find.text('Flaring elbows'), findsOneWidget);
+      expect(find.text('No sets logged for this lift yet'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   testWidgets('Light and dark theme transitions keep controls usable',
       (tester) async {
     final mode = ValueNotifier(ThemeMode.light);
@@ -556,6 +643,8 @@ void main() {
       expect(find.text('SET 1'), findsOneWidget);
       expect(find.text('RPE'), findsNWidgets(3));
 
+      await tester.ensureVisible(find.text('SET 1'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('SET 1'));
       await tester.pump();
       expect(find.text('W1'), findsOneWidget);
@@ -564,6 +653,8 @@ void main() {
       await tester.pump();
       expect(find.text('RPE 6.5'), findsOneWidget);
 
+      await tester.ensureVisible(find.byTooltip('Plate calculator'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Plate calculator'));
       await tester.pumpAndSettle();
       expect(find.text('Barbell Plate Calculator'), findsOneWidget);
