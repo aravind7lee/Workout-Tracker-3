@@ -1,7 +1,7 @@
 import 'dart:async';
-import 'dart:io' show Platform;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:geolocator/geolocator.dart';
 
 import '../models/app_models.dart';
@@ -34,14 +34,15 @@ class GpsTrackerService {
   final List<CardioRoutePoint> routePoints = [];
 
   Position? _lastAcceptedPosition;
-  DateTime? _lastAcceptedAt;
+  DateTime? _lastFixTimestamp;
   bool _isPaused = false;
 
   void Function()? onChanged;
 
   bool get isSupportedPlatform {
     if (kIsWeb) return false;
-    return Platform.isAndroid || Platform.isIOS;
+    return defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS;
   }
 
   double get distanceKm => totalDistanceMeters / 1000.0;
@@ -132,7 +133,7 @@ class GpsTrackerService {
 
     await _posSub?.cancel();
     try {
-      final settings = Platform.isAndroid
+      final settings = defaultTargetPlatform == TargetPlatform.android
           ? AndroidSettings(
               accuracy: LocationAccuracy.best,
               distanceFilter: 4,
@@ -167,7 +168,7 @@ class GpsTrackerService {
           }
           _posSub = null;
           _lastAcceptedPosition = null;
-          _lastAcceptedAt = null;
+          _lastFixTimestamp = null;
           lastSpeedMps = null;
           onChanged?.call();
         },
@@ -183,63 +184,70 @@ class GpsTrackerService {
   }
 
   void _onPositionUpdate(Position pos) {
-    if (_isPaused) return;
-    if (!pos.latitude.isFinite ||
+    if (_isPaused ||
+        !pos.latitude.isFinite ||
+        pos.latitude.abs() > 90 ||
         !pos.longitude.isFinite ||
+        pos.longitude.abs() > 180 ||
         !pos.accuracy.isFinite ||
         pos.accuracy < 0) {
       return;
     }
 
+    final now = pos.timestamp;
+    if (_lastFixTimestamp case final previous? when !now.isAfter(previous)) {
+      return;
+    }
+    _lastFixTimestamp = now;
     lastAccuracyMeters = pos.accuracy;
 
-    // Reject noisy cell-tower or indoors jumps with accuracy > 35 m.
-    if (pos.accuracy > 35.0) {
+    if (pos.accuracy > 35) {
+      // The next good fix starts a new segment. The path through the gap
+      // is unknown and contributes neither a map line nor distance.
+      _lastAcceptedPosition = null;
       lastSpeedMps = null;
-      if (status != GpsTrackerStatus.searching || routePoints.isEmpty) {
+      final detail =
+          'Weak GPS signal (±${pos.accuracy.round()} m). Move outdoors for lock.';
+      if (status != GpsTrackerStatus.searching || statusDetail != detail) {
         status = GpsTrackerStatus.searching;
-        statusDetail =
-            'Weak GPS signal (±${pos.accuracy.round()} m). Move outdoors for lock.';
+        statusDetail = detail;
         onChanged?.call();
       }
       return;
     }
 
-    lastSpeedMps = pos.speed.isFinite && pos.speed >= 0 ? pos.speed : null;
-    final now = pos.timestamp;
-    if (_lastAcceptedAt != null && !now.isAfter(_lastAcceptedAt!)) return;
-    final startsSegment = _lastAcceptedPosition == null;
-    if (_lastAcceptedPosition != null) {
-      final deltaMeters = Geolocator.distanceBetween(
-        _lastAcceptedPosition!.latitude,
-        _lastAcceptedPosition!.longitude,
+    final previous = _lastAcceptedPosition;
+    if (previous != null) {
+      final meters = Geolocator.distanceBetween(
+        previous.latitude,
+        previous.longitude,
         pos.latitude,
         pos.longitude,
       );
-
-      // Ignore stationary jitter < 3m and impossible teleport spikes (> 80 m/s).
-      final dtSecs = _lastAcceptedAt == null
-          ? 2.0
-          : (now.difference(_lastAcceptedAt!).inMilliseconds / 1000.0)
-              .clamp(0.5, 3600.0);
-      final impliedSpeedMps = deltaMeters / dtSecs;
-      if (deltaMeters < 3.0 || impliedSpeedMps > 60.0) {
-        status = GpsTrackerStatus.active;
-        statusDetail = 'GPS locked (±${pos.accuracy.round()} m)';
+      final seconds = (now.difference(previous.timestamp).inMilliseconds / 1000)
+          .clamp(.5, 3600.0);
+      if (meters / seconds > 60) {
+        lastSpeedMps = null;
         onChanged?.call();
         return;
       }
-
-      totalDistanceMeters += deltaMeters;
+      if (meters >= 3) {
+        totalDistanceMeters += meters;
+        _lastAcceptedPosition = pos;
+        _appendRoutePoint(
+            CardioRoutePoint(lat: pos.latitude, lng: pos.longitude));
+      }
+    } else {
+      _lastAcceptedPosition = pos;
+      _appendRoutePoint(
+        CardioRoutePoint(
+            lat: pos.latitude, lng: pos.longitude, startsSegment: true),
+      );
     }
 
-    _lastAcceptedPosition = pos;
-    _lastAcceptedAt = now;
-    _appendRoutePoint(CardioRoutePoint(
-      lat: pos.latitude,
-      lng: pos.longitude,
-      startsSegment: startsSegment,
-    ));
+    lastSpeedMps = pos.speed.isFinite && pos.speed >= 0 && pos.speed <= 60
+        ? pos.speed
+        : null;
     status = GpsTrackerStatus.active;
     statusDetail = 'GPS locked (±${pos.accuracy.round()} m)';
     onChanged?.call();
@@ -272,7 +280,7 @@ class GpsTrackerService {
     _isPaused = true;
     lastSpeedMps = null;
     _lastAcceptedPosition = null;
-    _lastAcceptedAt = null;
+    _lastFixTimestamp = null;
     await _posSub?.cancel();
     _posSub = null;
     if (status == GpsTrackerStatus.active ||
@@ -286,7 +294,7 @@ class GpsTrackerService {
   Future<void> stopAndReset() async {
     _isPaused = false;
     _lastAcceptedPosition = null;
-    _lastAcceptedAt = null;
+    _lastFixTimestamp = null;
     lastAccuracyMeters = null;
     lastSpeedMps = null;
     totalDistanceMeters = 0.0;
