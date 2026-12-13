@@ -1,3 +1,4 @@
+import '../widgets/glass.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../state/app_state.dart';
@@ -59,7 +60,7 @@ class _AuthScreenState extends State<AuthScreen> {
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
       ..showSnackBar(
-        SnackBar(
+        GrindMessage(
           backgroundColor: GrindColors.redDark,
           content: Row(
             children: [

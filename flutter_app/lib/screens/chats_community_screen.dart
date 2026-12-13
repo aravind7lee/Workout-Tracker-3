@@ -1,3 +1,4 @@
+import '../widgets/glass.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -97,9 +98,11 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
   ) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete Post?', style: TextStyle(fontWeight: FontWeight.w900)),
-        content: const Text('Are you sure you want to remove this community post?'),
+      builder: (ctx) => GlassAlert(
+        title: const Text('Delete Post?',
+            style: TextStyle(fontWeight: FontWeight.w900)),
+        content:
+            const Text('Are you sure you want to remove this community post?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -143,7 +146,8 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
     }
   }
 
-  Future<void> _handleToggleLike(AppState state, CommunityPostRecord post) async {
+  Future<void> _handleToggleLike(
+      AppState state, CommunityPostRecord post) async {
     if (!state.isCloudUser) {
       _showSnack('Sign in to like posts.');
       return;
@@ -218,7 +222,7 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
     final commentCtrl = TextEditingController();
     bool submitting = false;
 
-    showModalBottomSheet<void>(
+    showGlassSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (ctx) {
@@ -246,11 +250,14 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                   }
                   setSheetState(() => submitting = true);
                   try {
-                    await ApiService.instance.commentOnPost(latestPost.remoteId!, text);
+                    await ApiService.instance
+                        .commentOnPost(latestPost.remoteId!, text);
                     commentCtrl.clear();
                     await state.loadCommunityPosts();
                   } catch (e) {
-                    if (mounted) _showSnack('Comment failed: ${_cleanError(e)}');
+                    if (mounted) {
+                      _showSnack('Comment failed: ${_cleanError(e)}');
+                    }
                   } finally {
                     if (ctx.mounted) setSheetState(() => submitting = false);
                   }
@@ -277,7 +284,8 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                             width: 40,
                             height: 4,
                             decoration: BoxDecoration(
-                              color: GrindColors.mutedOf(ctx).withValues(alpha: 0.4),
+                              color: GrindColors.mutedOf(ctx)
+                                  .withValues(alpha: 0.4),
                               borderRadius: BorderRadius.circular(99),
                             ),
                           ),
@@ -285,7 +293,8 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                         const SizedBox(height: 12),
                         Text(
                           'Comments (${latestPost.comments.length})',
-                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                          style: const TextStyle(
+                              fontSize: 17, fontWeight: FontWeight.w800),
                         ),
                         const SizedBox(height: 4),
                         Text(
@@ -306,7 +315,8 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                               : ListView.separated(
                                   shrinkWrap: true,
                                   itemCount: visibleComments.length,
-                                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                                  separatorBuilder: (_, __) =>
+                                      const SizedBox(height: 8),
                                   itemBuilder: (_, idx) {
                                     final c = visibleComments[idx];
                                     final currentUser = state.currentUser;
@@ -317,7 +327,8 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                                     return GrindSurfaceCard(
                                       padding: const EdgeInsets.all(12),
                                       child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
                                         children: [
                                           Row(
                                             children: [
@@ -328,11 +339,13 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                                                     fontWeight: FontWeight.w700,
                                                     fontSize: 13,
                                                   ),
-                                                  overflow: TextOverflow.ellipsis,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
                                                 ),
                                               ),
                                               Text(
-                                                _formatRelativeTime(c.createdAt),
+                                                _formatRelativeTime(
+                                                    c.createdAt),
                                                 style: GrindText.caption(ctx),
                                               ),
                                               if (!isOwnComment)
@@ -349,20 +362,24 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                                                           targetType: 'comment',
                                                           targetId:
                                                               '${latestPost.remoteId ?? latestPost.localId}:$idx',
-                                                          targetAuthorId: c.authorId,
+                                                          targetAuthorId:
+                                                              c.authorId,
                                                           targetAuthorName:
                                                               c.authorName,
-                                                          contentPreview: c.content,
+                                                          contentPreview:
+                                                              c.content,
                                                         ),
                                                       );
-                                                    } else if (action == 'block' &&
+                                                    } else if (action ==
+                                                            'block' &&
                                                         c.authorId.isNotEmpty) {
                                                       unawaited(
                                                         confirmBlockUserDialog(
                                                           ctx,
                                                           state: state,
                                                           userId: c.authorId,
-                                                          userName: c.authorName,
+                                                          userName:
+                                                              c.authorName,
                                                         ),
                                                       );
                                                     }
@@ -370,19 +387,24 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                                                   itemBuilder: (_) => [
                                                     const PopupMenuItem<String>(
                                                       value: 'report',
-                                                      child: Text('Report Comment'),
+                                                      child: Text(
+                                                          'Report Comment'),
                                                     ),
                                                     if (c.authorId.isNotEmpty)
-                                                      const PopupMenuItem<String>(
+                                                      const PopupMenuItem<
+                                                          String>(
                                                         value: 'block',
-                                                        child: Text('Block Athlete'),
+                                                        child: Text(
+                                                            'Block Athlete'),
                                                       ),
                                                   ],
                                                 ),
                                             ],
                                           ),
                                           const SizedBox(height: 4),
-                                          Text(c.content, style: const TextStyle(fontSize: 14)),
+                                          Text(c.content,
+                                              style: const TextStyle(
+                                                  fontSize: 14)),
                                         ],
                                       ),
                                     );
@@ -396,7 +418,8 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                               Expanded(
                                 child: TextField(
                                   controller: commentCtrl,
-                                  decoration: const InputDecoration(hintText: 'Write a comment...'),
+                                  decoration: const InputDecoration(
+                                      hintText: 'Write a comment...'),
                                   textInputAction: TextInputAction.send,
                                   onSubmitted: (_) => submitComment(),
                                 ),
@@ -440,7 +463,8 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
-      ..showSnackBar(SnackBar(content: Text(message), duration: const Duration(seconds: 2)));
+      ..showSnackBar(GrindMessage(
+          content: Text(message), duration: const Duration(seconds: 2)));
   }
 
   @override
@@ -464,9 +488,14 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
       unselectedLabelColor: GrindColors.mutedOf(context),
       labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
       tabs: [
-        Tab(icon: badged(Icons.forum_rounded, unreadChannels), text: 'Channels'),
-        const Tab(icon: Icon(Icons.dynamic_feed_rounded, size: 18), text: 'Feed'),
-        Tab(icon: badged(Icons.people_outline_rounded, unreadDirect), text: 'Users'),
+        Tab(
+            icon: badged(Icons.forum_rounded, unreadChannels),
+            text: 'Channels'),
+        const Tab(
+            icon: Icon(Icons.dynamic_feed_rounded, size: 18), text: 'Feed'),
+        Tab(
+            icon: badged(Icons.people_outline_rounded, unreadDirect),
+            text: 'Users'),
       ],
     );
 
@@ -483,7 +512,8 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
       return Column(
         children: [
           Container(
-            padding: EdgeInsets.fromLTRB(GrindLayout.gutter(context), 10, GrindLayout.gutter(context), 0),
+            padding: EdgeInsets.fromLTRB(GrindLayout.gutter(context), 10,
+                GrindLayout.gutter(context), 0),
             color: GrindColors.surfaceOf(context),
             child: Row(
               children: [
@@ -513,10 +543,11 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
         title: const Text('Community'),
         actions: [
           const HistoryCalendarButton(),
-          Padding(
-            padding: const EdgeInsets.only(right: 14),
-            child: Center(child: _buildConnectionPill(state)),
-          ),
+          if (state.isCloudUser && MediaQuery.sizeOf(context).width >= 370)
+            Padding(
+              padding: const EdgeInsets.only(right: 14),
+              child: Center(child: _buildConnectionPill(state)),
+            ),
         ],
         bottom: tabBar,
       ),
@@ -529,7 +560,7 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
       return const GrindStatusBadge(
         label: 'Guest · Read only',
         icon: Icons.person_off_rounded,
-        color: GrindColors.amber,
+        color: GrindColors.neutralMark,
         compact: true,
       );
     }
@@ -537,50 +568,42 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
       return GrindStatusBadge(
         label: 'Live • ${state.onlineAthletes} Online',
         icon: Icons.circle,
-        color: GrindColors.emerald,
+        color: GrindColors.neutralMark,
         compact: true,
       );
     }
     return const GrindStatusBadge(
       label: 'Offline Cached',
       icon: Icons.cloud_off_rounded,
-      color: GrindColors.amber,
+      color: GrindColors.neutralMark,
       compact: true,
     );
   }
 
   Widget _buildChannelsTab(BuildContext context, AppState state) {
-    final isWide = GrindLayout.isWideTablet(context);
-    final listView = _buildConversationListPane(context, state, isTabletSplit: isWide);
+    return LayoutBuilder(builder: (context, constraints) {
+      final splitView = constraints.maxWidth >= 760;
+      final list =
+          _buildConversationListPane(context, state, isTabletSplit: splitView);
+      if (!splitView) return GrindPageContainer(child: list);
 
-    if (!isWide) {
-      return GrindPageContainer(child: listView);
-    }
-
-    final activeRoom = state.chatRooms.firstWhere(
-      (r) => r.id == state.activeChatRoom,
-      orElse: () => state.chatRooms.first,
-    );
-
-    return Row(
-      children: [
-        SizedBox(
-          width: 340,
-          child: Container(
-            decoration: BoxDecoration(
-              border: Border(right: BorderSide(color: GrindColors.borderOf(context))),
+      final activeRoom = state.chatRooms.firstWhere(
+        (room) => room.id == state.activeChatRoom,
+        orElse: () => state.chatRooms.first,
+      );
+      return Row(
+        children: [
+          SizedBox(width: 320, child: list),
+          const VerticalDivider(width: 1, thickness: 1),
+          Expanded(
+            child: _ChatConversationBody(
+              key: ValueKey('split_${activeRoom.id}'),
+              room: activeRoom,
             ),
-            child: listView,
           ),
-        ),
-        Expanded(
-          child: _ChatConversationBody(
-            key: ValueKey('split_${activeRoom.id}'),
-            room: activeRoom,
-          ),
-        ),
-      ],
-    );
+        ],
+      );
+    });
   }
 
   Widget _buildConversationListPane(
@@ -606,12 +629,12 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
       },
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 24 + MediaQuery.paddingOf(context).bottom),
+        padding: EdgeInsets.fromLTRB(
+            gutter, 12, gutter, 24 + MediaQuery.paddingOf(context).bottom),
         children: [
           if (!state.isCloudUser) ...[
             const GrindErrorState(
-              message:
-                  'Sign in to message users and join channels.',
+              message: 'Sign in to message users and join channels.',
             ),
             const SizedBox(height: 12),
           ] else if (!state.isOnline) ...[
@@ -641,7 +664,8 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
             const GrindEmptyState(
               icon: Icons.search_off_rounded,
               title: 'No matching channel',
-              subtitle: 'Try clearing the search query to see all gym channels.',
+              subtitle:
+                  'Try clearing the search query to see all gym channels.',
             )
           else
             ...rooms.map((room) {
@@ -655,7 +679,6 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                 child: GrindSurfaceCard(
                   onTap: () => _openRoom(state, room, isTablet: isTabletSplit),
                   elevated: true,
-                  glowColor: selected ? GrindColors.red : null,
                   accentBorderColor:
                       selected ? GrindColors.red.withValues(alpha: 0.65) : null,
                   padding: const EdgeInsets.all(14),
@@ -665,13 +688,17 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                         width: 46,
                         height: 46,
                         decoration: BoxDecoration(
-                          color: (selected ? GrindColors.red : GrindColors.cyan)
+                          color: (selected
+                                  ? GrindColors.red
+                                  : GrindColors.neutralMark)
                               .withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(14),
                         ),
                         child: Icon(
                           _iconForRoom(room.id),
-                          color: selected ? GrindColors.red : GrindColors.cyan,
+                          color: selected
+                              ? GrindColors.red
+                              : GrindColors.neutralMark,
                           size: 22,
                         ),
                       ),
@@ -684,7 +711,9 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                               children: [
                                 Expanded(
                                   child: Text(
-                                    room.id.startsWith('dm:') ? room.name : '# ${room.name}',
+                                    room.id.startsWith('dm:')
+                                        ? room.name
+                                        : '# ${room.name}',
                                     style: const TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w800,
@@ -709,7 +738,9 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                               style: TextStyle(
                                 fontSize: 12.5,
                                 color: GrindColors.mutedOf(context),
-                                fontWeight: latest != null ? FontWeight.w600 : FontWeight.w500,
+                                fontWeight: latest != null
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
                               ),
                             ),
                           ],
@@ -718,7 +749,8 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                       const SizedBox(width: 8),
                       if (unread > 0)
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(
                             color: GrindColors.red,
                             borderRadius: BorderRadius.circular(999),
@@ -761,7 +793,8 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
     final filtered = _selectedFeedCategory == 'All'
         ? allPosts
         : allPosts
-            .where((p) => p.category.toLowerCase() == _selectedFeedCategory.toLowerCase())
+            .where((p) =>
+                p.category.toLowerCase() == _selectedFeedCategory.toLowerCase())
             .toList();
     final gutter = GrindLayout.gutter(context);
 
@@ -770,7 +803,8 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
       onRefresh: state.loadCommunityPosts,
       child: GrindPageContainer(
         child: ListView(
-          padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 24 + MediaQuery.paddingOf(context).bottom),
+          padding: EdgeInsets.fromLTRB(
+              gutter, 12, gutter, 24 + MediaQuery.paddingOf(context).bottom),
           children: [
             InkWell(
               borderRadius: BorderRadius.circular(14),
@@ -780,14 +814,16 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                 ),
               ),
               child: GrindSurfaceCard(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                accentBorderColor: GrindColors.emerald.withValues(alpha: 0.35),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                accentBorderColor:
+                    GrindColors.neutralMark.withValues(alpha: 0.35),
                 child: Row(
                   children: [
                     const Icon(
                       Icons.verified_user_outlined,
                       size: 18,
-                      color: GrindColors.emerald,
+                      color: GrindColors.neutralMark,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -830,14 +866,14 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                           avatar: const Icon(
                             Icons.fitness_center_rounded,
                             size: 14,
-                            color: GrindColors.emerald,
+                            color: GrindColors.neutralMark,
                           ),
                           label: const Text(
                             'Attach Last Workout',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
-                              ),
+                            ),
                             overflow: TextOverflow.ellipsis,
                           ),
                           onPressed: () => _attachLastWorkoutToPost(state),
@@ -852,7 +888,8 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                     maxLines: 4,
                     maxLength: 500,
                     decoration: const InputDecoration(
-                      hintText: 'Share a PR, training tip, meal win, or progress update...',
+                      hintText:
+                          'Share a PR, training tip, meal win, or progress update...',
                       counterText: '',
                     ),
                   ),
@@ -860,14 +897,16 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(
-                      children: _feedCategories.where((c) => c != 'All').map((cat) {
+                      children:
+                          _feedCategories.where((c) => c != 'All').map((cat) {
                         final selected = _postCategory == cat;
                         return Padding(
                           padding: const EdgeInsets.only(right: 6),
                           child: ChoiceChip(
                             label: Text(cat),
                             selected: selected,
-                            onSelected: (_) => setState(() => _postCategory = cat),
+                            onSelected: (_) =>
+                                setState(() => _postCategory = cat),
                             selectedColor: GrindColors.red,
                             labelStyle: TextStyle(
                               fontSize: 11,
@@ -889,7 +928,8 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                           ? const SizedBox(
                               width: 16,
                               height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: Colors.white),
                             )
                           : const Icon(Icons.post_add_rounded, size: 18),
                       label: const Text('Publish Post'),
@@ -909,7 +949,8 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                     child: FilterChip(
                       label: Text(cat),
                       selected: selected,
-                      onSelected: (_) => setState(() => _selectedFeedCategory = cat),
+                      onSelected: (_) =>
+                          setState(() => _selectedFeedCategory = cat),
                       selectedColor: GrindColors.red,
                       checkmarkColor: Colors.white,
                       labelStyle: TextStyle(
@@ -926,14 +967,18 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
             if (state.communityError != null) ...[
               GrindErrorState(
                 message: state.communityError!,
-                onRetry: state.isCloudUser && state.isOnline ? state.loadCommunityPosts : null,
+                onRetry: state.isCloudUser && state.isOnline
+                    ? state.loadCommunityPosts
+                    : null,
               ),
               const SizedBox(height: 12),
             ],
             if (state.communityLoading && filtered.isEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 28),
-                child: GrindLoadingState(message: 'Loading community feed...'),
+                child: GrindSkeletonState(
+                    label: 'Loading community feed...',
+                    layout: GrindSkeletonLayout.community),
               )
             else if (filtered.isEmpty)
               GrindEmptyState(
@@ -941,7 +986,8 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                 title: _selectedFeedCategory == 'All'
                     ? 'No community posts yet'
                     : 'No posts in $_selectedFeedCategory',
-                subtitle: 'Publish the first update above or pull down to refresh.',
+                subtitle:
+                    'Publish the first update above or pull down to refresh.',
               )
             else
               ...filtered.map((post) => _buildPostCard(context, state, post)),
@@ -956,7 +1002,8 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
     AppState state,
     CommunityPostRecord post,
   ) {
-    final isLiking = post.remoteId != null && _likingPostIds.contains(post.remoteId);
+    final isLiking =
+        post.remoteId != null && _likingPostIds.contains(post.remoteId);
     final initial = post.authorName.trim().isNotEmpty
         ? post.authorName.trim()[0].toUpperCase()
         : 'G';
@@ -979,7 +1026,8 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                 backgroundColor: GrindColors.red.withValues(alpha: 0.16),
                 child: Text(
                   initial,
-                  style: const TextStyle(color: GrindColors.red, fontWeight: FontWeight.w900),
+                  style: const TextStyle(
+                      color: GrindColors.red, fontWeight: FontWeight.w900),
                 ),
               ),
               const SizedBox(width: 10),
@@ -989,10 +1037,12 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                   children: [
                     Text(
                       post.authorName,
-                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w800, fontSize: 14),
                       overflow: TextOverflow.ellipsis,
                     ),
-                    Text(_formatRelativeTime(post.createdAt), style: GrindText.caption(context)),
+                    Text(_formatRelativeTime(post.createdAt),
+                        style: GrindText.caption(context)),
                   ],
                 ),
               ),
@@ -1007,7 +1057,7 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                 const GrindStatusBadge(
                   label: 'Pending',
                   icon: Icons.schedule_rounded,
-                  color: GrindColors.amber,
+                  color: GrindColors.neutralMark,
                   compact: true,
                 ),
               ],
@@ -1085,7 +1135,8 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                 borderRadius: BorderRadius.circular(10),
                 onTap: isLiking ? null : () => _handleToggleLike(state, post),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                   child: Row(
                     children: [
                       if (isLiking)
@@ -1096,9 +1147,13 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                         )
                       else
                         Icon(
-                          post.likedByMe ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                          post.likedByMe
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
                           size: 19,
-                          color: post.likedByMe ? GrindColors.red : GrindColors.mutedOf(context),
+                          color: post.likedByMe
+                              ? GrindColors.red
+                              : GrindColors.mutedOf(context),
                         ),
                       const SizedBox(width: 6),
                       Text(
@@ -1106,7 +1161,9 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
-                          color: post.likedByMe ? GrindColors.red : GrindColors.mutedOf(context),
+                          color: post.likedByMe
+                              ? GrindColors.red
+                              : GrindColors.mutedOf(context),
                         ),
                       ),
                     ],
@@ -1118,7 +1175,8 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                 borderRadius: BorderRadius.circular(10),
                 onTap: () => _openCommentsSheet(post),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                   child: Row(
                     children: [
                       Icon(
@@ -1161,7 +1219,9 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
   String _formatClockOrDay(DateTime dt) {
     final local = dt.toLocal();
     final now = DateTime.now();
-    if (local.year == now.year && local.month == now.month && local.day == now.day) {
+    if (local.year == now.year &&
+        local.month == now.month &&
+        local.day == now.day) {
       return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
     }
     return '${local.day}/${local.month}';
@@ -1237,7 +1297,7 @@ class _ChatConversationScaffold extends StatelessWidget {
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                       color: typing > 0
-                          ? GrindColors.emerald
+                          ? GrindColors.neutralMark
                           : GrindColors.mutedOf(context),
                     ),
                   ),
@@ -1266,27 +1326,16 @@ abstract final class _ChatPalette {
       Theme.of(c).brightness == Brightness.dark;
 
   static Color wallpaper(BuildContext c) =>
-      _dark(c) ? const Color(0xFF0D0C0B) : const Color(0xFFF2ECE6);
+      _dark(c) ? GrindColors.darkBg : GrindColors.lightBg;
   static Color mine(BuildContext c) =>
-      _dark(c) ? const Color(0xFF6B1D16) : const Color(0xFFFFD9D1);
+      _dark(c) ? GrindColors.darkCardElevated : GrindColors.lightCardElevated;
   static Color theirs(BuildContext c) =>
-      _dark(c) ? const Color(0xFF201E1D) : Colors.white;
+      _dark(c) ? GrindColors.darkSurface : GrindColors.lightCard;
   static Color text(BuildContext c) =>
       _dark(c) ? const Color(0xFFF3EFEC) : const Color(0xFF161412);
   static Color meta(BuildContext c, bool mine) => _dark(c)
       ? Colors.white.withValues(alpha: mine ? .72 : .55)
       : Colors.black.withValues(alpha: .5);
-
-  static const _senderColors = [
-    Color(0xFFE5392B),
-    Color(0xFF0EA5E9),
-    Color(0xFF10B981),
-    Color(0xFFF59E0B),
-    Color(0xFF8B5CF6),
-    Color(0xFFEC4899),
-  ];
-  static Color sender(String id) =>
-      _senderColors[id.hashCode.abs() % _senderColors.length];
 
   static IconData iconForRoom(String id) => switch (id) {
         'prs' => Icons.emoji_events_rounded,
@@ -1306,7 +1355,7 @@ class _ChatAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final trimmed = name.trim();
-    final color = _ChatPalette.sender(trimmed);
+    final color = GrindColors.mutedOf(context);
     return CircleAvatar(
       radius: radius,
       backgroundColor: color.withValues(alpha: .18),
@@ -1491,7 +1540,7 @@ class _ChatConversationBodyState extends State<_ChatConversationBody> {
   }
 
   Future<void> _openAttachments(AppState state) async {
-    final action = await showModalBottomSheet<String>(
+    final action = await showGlassSheet<String>(
       context: context,
       showDragHandle: true,
       useSafeArea: true,
@@ -1501,12 +1550,17 @@ class _ChatConversationBodyState extends State<_ChatConversationBody> {
           child: Row(
             children: [
               for (final (id, icon, label, color) in [
-                ('pr', Icons.emoji_events_rounded, 'Latest PR', GrindColors.amber),
+                (
+                  'pr',
+                  Icons.emoji_events_rounded,
+                  'Latest PR',
+                  GrindColors.neutralMark
+                ),
                 (
                   'workout',
                   Icons.fitness_center_rounded,
                   'Last workout',
-                  GrindColors.emerald
+                  GrindColors.neutralMark
                 ),
               ])
                 Expanded(
@@ -1547,7 +1601,7 @@ class _ChatConversationBodyState extends State<_ChatConversationBody> {
   Future<void> _confirmDelete(AppState state, ChatMessageRecord msg) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => GlassAlert(
         title: const Text('Delete message?',
             style: TextStyle(fontWeight: FontWeight.w900)),
         content: const Text('It will be removed for everyone in this chat.'),
@@ -1572,7 +1626,7 @@ class _ChatConversationBodyState extends State<_ChatConversationBody> {
   Future<void> _messageActions(
       AppState state, ChatMessageRecord msg, bool isMe) async {
     HapticFeedback.selectionClick();
-    final action = await showModalBottomSheet<String>(
+    final action = await showGlassSheet<String>(
       context: context,
       showDragHandle: true,
       useSafeArea: true,
@@ -1651,7 +1705,7 @@ class _ChatConversationBodyState extends State<_ChatConversationBody> {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
-      ..showSnackBar(SnackBar(content: Text(msg)));
+      ..showSnackBar(GrindMessage(content: Text(msg)));
   }
 
   static bool _sameDay(DateTime a, DateTime b) =>
@@ -1734,7 +1788,11 @@ class _ChatConversationBodyState extends State<_ChatConversationBody> {
           ),
         Expanded(
           child: loadingInitial
-              ? const GrindLoadingState(message: 'Loading messages…')
+              ? const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: GrindSkeletonState(
+                      label: 'Loading messages…',
+                      layout: GrindSkeletonLayout.messages))
               : messages.isEmpty
                   ? Center(
                       child: Padding(
@@ -1849,7 +1907,7 @@ class _EmptyChat extends StatelessWidget {
         children: [
           Icon(
             isDirect ? Icons.lock_clock_outlined : Icons.forum_outlined,
-            color: GrindColors.amber,
+            color: GrindColors.neutralMark,
             size: 30,
           ),
           const SizedBox(height: 10),
@@ -1922,9 +1980,9 @@ class _ChatBubble extends StatelessWidget {
             ChatSendStatus.sending =>
               Icon(Icons.schedule_rounded, size: 13, color: meta),
             ChatSendStatus.sent => const Icon(Icons.done_all_rounded,
-                size: 15, color: Color(0xFF34B7F1)),
+                size: 15, color: GrindColors.neutralMark),
             ChatSendStatus.failed => const Icon(Icons.error_outline_rounded,
-                size: 14, color: GrindColors.amber),
+                size: 14, color: GrindColors.neutralMark),
           };
     final metaRow = Row(
       mainAxisSize: MainAxisSize.min,
@@ -1948,7 +2006,7 @@ class _ChatBubble extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w800,
-                color: _ChatPalette.sender(msg.senderId),
+                color: GrindColors.mutedOf(context),
               ),
             ),
           ),
@@ -1957,15 +2015,10 @@ class _ChatBubble extends StatelessWidget {
             margin: const EdgeInsets.only(bottom: 6),
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             decoration: BoxDecoration(
-              color: (isPr ? GrindColors.amber : GrindColors.emerald)
-                  .withValues(alpha: .16),
-              borderRadius: BorderRadius.circular(8),
-              border: Border(
-                left: BorderSide(
-                  color: isPr ? GrindColors.amber : GrindColors.emerald,
-                  width: 3,
-                ),
-              ),
+              color: isPr
+                  ? GrindColors.accentTintOf(context)
+                  : GrindColors.cardOf(context),
+              borderRadius: BorderRadius.circular(GrindRadii.pill),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -1975,7 +2028,9 @@ class _ChatBubble extends StatelessWidget {
                       ? Icons.emoji_events_rounded
                       : Icons.fitness_center_rounded,
                   size: 15,
-                  color: isPr ? GrindColors.amber : GrindColors.emerald,
+                  color: isPr
+                      ? GrindColors.redTextOf(context)
+                      : GrindColors.mutedOf(context),
                 ),
                 const SizedBox(width: 6),
                 Flexible(
@@ -2021,8 +2076,8 @@ class _ChatBubble extends StatelessWidget {
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
                   color: Theme.of(context).brightness == Brightness.dark
-                      ? GrindColors.amber
-                      : const Color(0xFFB45309),
+                      ? GrindColors.neutralMark
+                      : GrindColors.lightMuted,
                 ),
               ),
             ),
@@ -2092,7 +2147,7 @@ class _ChatComposer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final field = dark ? const Color(0xFF201E1D) : Colors.white;
+    final field = dark ? GrindColors.darkSurface : GrindColors.lightCard;
     return SafeArea(
       top: false,
       minimum: const EdgeInsets.only(bottom: 6),
@@ -2288,7 +2343,8 @@ class _ChatUsersListState extends State<ChatUsersList> {
     );
     state.rememberConversationPeer(room.id, peerName);
     Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => _ChatConversationScaffold(room: room, draft: widget.draft),
+      builder: (_) =>
+          _ChatConversationScaffold(room: room, draft: widget.draft),
     ));
   }
 
@@ -2302,7 +2358,8 @@ class _ChatUsersListState extends State<ChatUsersList> {
       onRefresh: _load,
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.all(GrindLayout.gutter(context)).add(EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom)),
+        padding: EdgeInsets.all(GrindLayout.gutter(context))
+            .add(EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom)),
         itemCount: _users.length + 2,
         itemBuilder: (context, index) {
           if (index == 0) {
@@ -2353,7 +2410,8 @@ class _ChatUsersListState extends State<ChatUsersList> {
                     },
                   ),
                 ),
-                if (_search.trim().isEmpty && state.conversations.isNotEmpty) ...[
+                if (_search.trim().isEmpty &&
+                    state.conversations.isNotEmpty) ...[
                   Padding(
                     padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
                     child: Text('RECENT CHATS',
@@ -2400,7 +2458,9 @@ class _ChatUsersListState extends State<ChatUsersList> {
           if (_loading) {
             return const Padding(
               padding: EdgeInsets.all(16),
-              child: Center(child: CircularProgressIndicator()),
+              child: GrindSkeletonState(
+                  label: 'Loading conversations',
+                  layout: GrindSkeletonLayout.conversations),
             );
           }
           if (_failed && _users.isEmpty) {
@@ -2419,7 +2479,8 @@ class _ChatUsersListState extends State<ChatUsersList> {
           if (_failed || _next != null) {
             return TextButton.icon(
               onPressed: () => _load(append: _next != null),
-              icon: Icon(_failed ? Icons.refresh_rounded : Icons.expand_more_rounded),
+              icon: Icon(
+                  _failed ? Icons.refresh_rounded : Icons.expand_more_rounded),
               label: Text(_failed ? 'Couldn’t load more. Retry' : 'Load more'),
             );
           }
@@ -2504,7 +2565,7 @@ class _UserChatRow extends StatelessWidget {
                             fontWeight:
                                 hasUnread ? FontWeight.w800 : FontWeight.w500,
                             color: hasUnread
-                                ? GrindColors.emerald
+                                ? GrindColors.neutralMark
                                 : GrindColors.mutedOf(context),
                           ),
                         ),
@@ -2536,9 +2597,8 @@ class _UserChatRow extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(horizontal: 6),
                           alignment: Alignment.center,
                           decoration: const BoxDecoration(
-                            color: GrindColors.emerald,
-                            borderRadius:
-                                BorderRadius.all(Radius.circular(11)),
+                            color: GrindColors.neutralMark,
+                            borderRadius: BorderRadius.all(Radius.circular(11)),
                           ),
                           child: Text(
                             unread > 99 ? '99+' : '$unread',

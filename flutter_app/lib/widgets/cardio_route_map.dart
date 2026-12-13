@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../models/app_models.dart';
 import '../theme/app_theme.dart';
+import 'grindx_widgets.dart';
 
 class CardioRouteMap extends StatefulWidget {
   const CardioRouteMap({
@@ -114,15 +115,18 @@ class _CardioRouteMapState extends State<CardioRouteMap> {
                 },
               ),
               children: [
-                TileLayer(
-                  urlTemplate: const String.fromEnvironment(
-                    'CARDIO_TILE_URL',
-                    defaultValue:
-                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                ColorFiltered(
+                  colorFilter: grindMonochrome,
+                  child: TileLayer(
+                    urlTemplate: const String.fromEnvironment(
+                      'CARDIO_TILE_URL',
+                      defaultValue:
+                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    ),
+                    userAgentPackageName: 'www.arav.grindx',
+                    panBuffer: 0,
+                    maxNativeZoom: 19,
                   ),
-                  userAgentPackageName: 'www.arav.grindx',
-                  panBuffer: 0,
-                  maxNativeZoom: 19,
                 ),
                 PolylineLayer(
                   polylines: [
@@ -130,7 +134,7 @@ class _CardioRouteMapState extends State<CardioRouteMap> {
                       if (segment.length > 1)
                         Polyline(
                           points: segment,
-                          color: const Color(0xFF2360A5),
+                          color: GrindColors.neutralMark,
                           strokeWidth: 5,
                           borderColor: Colors.white,
                           borderStrokeWidth: 2,
@@ -163,16 +167,14 @@ class _CardioRouteMapState extends State<CardioRouteMap> {
                       ),
                   ],
                 ),
-
-
               ],
             ),
             Positioned(
               left: 6,
               bottom: 6,
               child: GestureDetector(
-                onTap: () => launchUrl(
-                    Uri.https('www.openstreetmap.org', '/copyright')),
+                onTap: () =>
+                    launchUrl(Uri.https('www.openstreetmap.org', '/copyright')),
                 child: Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 6, vertical: 2),

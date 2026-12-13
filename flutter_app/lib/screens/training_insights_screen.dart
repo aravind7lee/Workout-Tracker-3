@@ -235,8 +235,7 @@ class _TrainingVolumeScreenState extends State<TrainingVolumeScreen> {
                                   ),
                                   AnimatedOpacity(
                                     opacity: _focus == group ? 1 : 0,
-                                    duration:
-                                        const Duration(milliseconds: 160),
+                                    duration: const Duration(milliseconds: 160),
                                     child: const Icon(
                                         Icons.check_circle_rounded,
                                         size: 18,
@@ -274,7 +273,9 @@ class _TrainingVolumeScreenState extends State<TrainingVolumeScreen> {
               }),
             ],
             if (rows.isEmpty && state.isOnline && state.isSyncing)
-              const GrindSkeletonState(label: 'Loading training volume')
+              const GrindSkeletonState(
+                  label: 'Loading training volume',
+                  layout: GrindSkeletonLayout.volume)
             else if (rows.isEmpty && !widget.showMap)
               const GrindEmptyState(
                 icon: Icons.monitor_weight_outlined,

@@ -4,6 +4,7 @@ import 'package:grindx_app/models/app_models.dart';
 import 'package:grindx_app/screens/activity_history_screen.dart';
 import 'package:grindx_app/screens/analytics_profile_screen.dart';
 import 'package:grindx_app/screens/auth_screen.dart';
+import 'package:grindx_app/screens/body_fat_guide_screen.dart';
 import 'package:grindx_app/screens/cardio_steps_screen.dart';
 import 'package:grindx_app/screens/explore_extras_screens.dart';
 import 'package:grindx_app/screens/fitness_hub_screens.dart';
@@ -30,6 +31,65 @@ import 'package:grindx_app/widgets/grindx_widgets.dart';
 import 'package:provider/provider.dart';
 
 void main() {
+  testWidgets('Body fat guide is reachable from the menu and Home',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final state = _SignedInAppState();
+    addTearDown(state.dispose);
+    await tester.pumpWidget(ChangeNotifierProvider<AppState>.value(
+      value: state,
+      child: MaterialApp(
+        home: const MainShell(),
+        theme: AppTheme.lightTheme,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(BodyFatGuideScreen.title).hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.byType(BodyFatGuideScreen), findsOneWidget);
+    expect(find.text('45% example'), findsOneWidget);
+    await tester.drag(find.byType(PageView), const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('40% example'), findsOneWidget);
+    for (final percent in [30, 20, 15, 12, 10, 8, 5]) {
+      await tester.tap(find.byTooltip('Next example'));
+      await tester.pumpAndSettle();
+      expect(find.text('$percent% example'), findsOneWidget);
+    }
+    expect(
+        tester
+            .widget<IconButton>(find.byWidgetPredicate((widget) =>
+                widget is IconButton && widget.tooltip == 'Next example'))
+            .onPressed,
+        isNull);
+    await tester.tap(find.byTooltip('Previous example'));
+    await tester.pumpAndSettle();
+    expect(find.text('8% example'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    final shortcut = find.text(BodyFatGuideScreen.title);
+    await tester.scrollUntilVisible(shortcut, 240,
+        scrollable: find
+            .descendant(
+                of: find.byType(HomeDashboardScreen),
+                matching: find.byType(Scrollable))
+            .first);
+    await tester.ensureVisible(shortcut);
+    await tester.tap(shortcut);
+    await tester.pumpAndSettle();
+    expect(find.byType(BodyFatGuideScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
   test('Barbell plate breakdown is greedy per side for kg and lb', () {
     expect(GrindBarbell.platesPerSide(20), isEmpty);
     expect(GrindBarbell.platesPerSide(100), [25.0, 15.0]);
@@ -279,7 +339,7 @@ void main() {
           (widget) =>
               widget is Semantics && widget.properties.label == 'Progress',
         );
-        // Exercise the raised top portion, above the pill.
+        // Exercise the center destination inside the flat floating dock.
         await tester
             .tapAt(tester.getRect(progress).topCenter + const Offset(0, 6));
         await tester.pumpAndSettle();
@@ -302,8 +362,11 @@ void main() {
       await tester.tap(find.byTooltip('Settings'));
       await tester.pumpAndSettle();
       if (size.width == 320) {
+        await tester.tap(find.text('Edit profile'));
+        await tester.pumpAndSettle();
         final name = find.byWidgetPredicate(
-          (widget) => widget is TextFormField &&
+          (widget) =>
+              widget is TextFormField &&
               widget.controller?.text == state.currentUser.name,
         );
         final settingsScroll = find
@@ -320,16 +383,23 @@ void main() {
         addTearDown(tester.view.resetViewInsets);
         await tester.pumpAndSettle();
         final editedName = find.byWidgetPredicate(
-          (widget) => widget is EditableText &&
-              widget.controller.text == 'Athlete',
+          (widget) =>
+              widget is EditableText && widget.controller.text == 'Athlete',
         );
         expect(editedName.hitTestable(), findsOneWidget);
         FocusManager.instance.primaryFocus?.unfocus();
         tester.view.resetViewInsets();
         await tester.pumpAndSettle();
+        await tester.pageBack();
+        await tester.pumpAndSettle();
       }
+      await tester.tap(find.text('Sync and account data'));
+      await tester.pumpAndSettle();
       await showLast(
           AppSettingsScreen, find.text('Erase Guest Profile & Local Data'));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
       await tester.pageBack();
       await tester.pumpAndSettle();
 
@@ -376,12 +446,14 @@ void main() {
       final activityFilter = find.descendant(
         of: find.byType(ActivityHistoryScreen),
         matching: find.byWidgetPredicate(
-          (widget) => widget is Scrollable &&
+          (widget) =>
+              widget is Scrollable &&
               axisDirectionToAxis(widget.axisDirection) == Axis.horizontal,
         ),
       );
       final workouts = find.text('Workouts');
-      await tester.scrollUntilVisible(workouts, 120, scrollable: activityFilter);
+      await tester.scrollUntilVisible(workouts, 120,
+          scrollable: activityFilter);
       await tester.pumpAndSettle();
       await tester.tap(workouts.hitTestable());
       await tester.pumpAndSettle();
@@ -795,7 +867,7 @@ void main() {
                 ),
                 GrindMetricTile(
                   icon: Icons.directions_walk_rounded,
-                  accent: GrindColors.cyan,
+                  accent: GrindColors.neutralMark,
                   label: 'Steps',
                   value: '5,200',
                   sublabel: 'Goal 8,000',
@@ -803,7 +875,7 @@ void main() {
                 GrindStatusBadge(
                   label: 'Hardware Live',
                   icon: Icons.sensors_rounded,
-                  color: GrindColors.emerald,
+                  color: GrindColors.neutralMark,
                 ),
                 GrindEmptyState(
                   icon: Icons.fitness_center_rounded,
@@ -1214,7 +1286,7 @@ void main() {
                     GrindStatusBadge(
                       label: 'Streak',
                       icon: Icons.local_fire_department_rounded,
-                      color: GrindColors.amber,
+                      color: GrindColors.neutralMark,
                       onTap: () {},
                     ),
                   ],
@@ -1275,9 +1347,9 @@ void main() {
     });
 
     testWidgets(
-        'True Black OLED dark theme applies pure #000000 canvas and renders redesigned screens cleanly',
+        'Obsidian dark theme applies #0C0C0C canvas and renders redesigned screens cleanly',
         (WidgetTester tester) async {
-      expect(GrindColors.darkBg, const Color(0xFF000000));
+      expect(GrindColors.darkBg, const Color(0xFF0C0C0C));
       expect(AppTheme.darkTheme.scaffoldBackgroundColor, GrindColors.darkBg);
       expect(AppTheme.darkTheme.colorScheme.surface, GrindColors.darkSurface);
       expect(AppTheme.darkTheme.cardTheme.color, GrindColors.darkCard);

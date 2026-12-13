@@ -1,3 +1,6 @@
+import 'package:animations/animations.dart';
+import '../widgets/glass.dart';
+import '../widgets/muscle_focus_diagram.dart';
 import 'dart:math' as math;
 
 import 'package:fl_chart/fl_chart.dart';
@@ -127,20 +130,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }).toList();
   }
 
-  void _openDetails(BuildContext context, ExerciseItem ex) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => ExerciseDetailScreen(exercise: ex),
-      ),
-    );
-  }
-
   Future<void> _openFilters() async {
     var equipment = _selectedEquipment;
     var mechanic = _selectedMechanic;
     var favorites = _favoritesOnly;
     var tracked = _hasPrOnly;
-    final accepted = await showModalBottomSheet<bool>(
+    final accepted = await showGlassSheet<bool>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
@@ -239,17 +234,34 @@ class _LibraryScreenState extends State<LibraryScreen> {
     Widget buildCard(ExerciseItem ex) {
       final isFav = state.favorites.contains(ex.name);
       final pr = state.personalRecords[ex.name];
-      return _ExerciseCard(
-        exercise: ex,
-        isFavorite: isFav,
-        personalRecord: pr,
-        isImperial: isImperial,
-        onToggleFavorite: () =>
-            context.read<AppState>().toggleFavorite(ex.name),
-        onOpenDetails: () => _openDetails(context, ex),
-        onAddToPlan: () => _openAddToPlanSheet(context, ex),
-        onWatchVideo: () => _launchExerciseVideo(context, ex),
-        onQuickLog: () => _openQuickLogSetDialog(context, ex),
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 7),
+        child: OpenContainer<void>(
+          closedElevation: 0,
+          openElevation: 0,
+          closedColor: GrindColors.cardOf(context),
+          openColor: GrindColors.bgOf(context),
+          closedShape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(GrindRadii.card)),
+          transitionDuration:
+              (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 280),
+          tappable: false,
+          openBuilder: (_, __) => ExerciseDetailScreen(exercise: ex),
+          closedBuilder: (_, open) => _ExerciseCard(
+            exercise: ex,
+            isFavorite: isFav,
+            personalRecord: pr,
+            isImperial: isImperial,
+            onToggleFavorite: () =>
+                context.read<AppState>().toggleFavorite(ex.name),
+            onOpenDetails: open,
+            onAddToPlan: () => _openAddToPlanSheet(context, ex),
+            onWatchVideo: () => _launchExerciseVideo(context, ex),
+            onQuickLog: () => _openQuickLogSetDialog(context, ex),
+          ),
+        ),
       );
     }
 
@@ -359,7 +371,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   )
                 : isTablet
                     ? ListView.builder(
-                        padding: EdgeInsets.fromLTRB(gutter, 4, gutter, 24 + MediaQuery.paddingOf(context).bottom),
+                        padding: EdgeInsets.fromLTRB(gutter, 4, gutter,
+                            24 + MediaQuery.paddingOf(context).bottom),
                         itemCount: (filtered.length / 2).ceil(),
                         itemBuilder: (_, rowIdx) {
                           final left = filtered[rowIdx * 2];
@@ -382,7 +395,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         },
                       )
                     : ListView.builder(
-                        padding: EdgeInsets.fromLTRB(gutter, 4, gutter, 24 + MediaQuery.paddingOf(context).bottom),
+                        padding: EdgeInsets.fromLTRB(gutter, 4, gutter,
+                            24 + MediaQuery.paddingOf(context).bottom),
                         itemCount: filtered.length,
                         itemBuilder: (_, index) => buildCard(filtered[index]),
                       ),
@@ -451,7 +465,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
     final text = _commentCtrl.text.trim();
     if (text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        GrindMessage(
             content: Text('Write a brief form cue or review comment first.')),
       );
       return;
@@ -464,7 +478,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
       _commentCtrl.clear();
       FocusScope.of(context).unfocus();
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        GrindMessage(
           content: Text(
             state.isCloudUser && state.isOnline
                 ? 'Review published!'
@@ -503,7 +517,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
             onPressed: () => state.toggleFavorite(ex.name),
             icon: Icon(
               isFav ? Icons.star_rounded : Icons.star_outline_rounded,
-              color: isFav ? GrindColors.amber : null,
+              color: isFav ? GrindColors.neutralMark : null,
             ),
           ),
         ],
@@ -543,7 +557,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                       ),
                       _BadgePill(
                         label: ex.equipment,
-                        color: GrindColors.blue,
+                        color: GrindColors.neutralMark,
                       ),
                       _BadgePill(
                         label: _capitalize(ex.type),
@@ -552,11 +566,11 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                       ),
                       _BadgePill(
                         label: _capitalize(ex.difficulty),
-                        color: GrindColors.amber,
+                        color: GrindColors.neutralMark,
                       ),
                       _BadgePill(
                         label: 'Target ${ex.sets}',
-                        color: GrindColors.emerald,
+                        color: GrindColors.neutralMark,
                       ),
                     ],
                   ),
@@ -570,12 +584,12 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                           _BadgePill(
                             label:
                                 'PR ${_formatWeight(pr.maxWeight)} kg × ${pr.maxReps}',
-                            color: GrindColors.emerald,
+                            color: GrindColors.neutralMark,
                           ),
                         if (prevHint != null)
                           _BadgePill(
                             label: prevHint,
-                            color: GrindColors.blue,
+                            color: GrindColors.neutralMark,
                           ),
                       ],
                     ),
@@ -646,7 +660,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                         child: OutlinedButton.icon(
                           onPressed: () => _openQuickLogSetDialog(context, ex),
                           icon: const Icon(Icons.bolt_rounded,
-                              size: 17, color: GrindColors.emerald),
+                              size: 17, color: GrindColors.neutralMark),
                           label: const Text('Log Set',
                               overflow: TextOverflow.ellipsis),
                           style: OutlinedButton.styleFrom(
@@ -673,7 +687,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
             const _SectionHeader(
               icon: Icons.check_circle_outline_rounded,
               title: 'PROPER FORM CUES',
-              color: GrindColors.emerald,
+              color: GrindColors.neutralMark,
             ),
             const SizedBox(height: 8),
             Container(
@@ -696,8 +710,8 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                             height: 22,
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
-                              color:
-                                  GrindColors.emerald.withValues(alpha: 0.16),
+                              color: GrindColors.neutralMark
+                                  .withValues(alpha: 0.16),
                               shape: BoxShape.circle,
                             ),
                             child: Text(
@@ -769,7 +783,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
               icon: Icons.air_rounded,
               title: 'BREATHING TECHNIQUE',
               body: ex.breathingTip,
-              color: GrindColors.blue,
+              color: GrindColors.neutralMark,
             ),
             const SizedBox(height: 10),
           ],
@@ -778,21 +792,21 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
               icon: Icons.timer_outlined,
               title: 'REST & FOCUS TIP',
               body: ex.restPeriodTip,
-              color: GrindColors.amber,
+              color: GrindColors.neutralMark,
             ),
             const SizedBox(height: 16),
           ],
           Row(
             children: [
-              const _SectionHeader(
+              const Expanded(
+                  child: _SectionHeader(
                 icon: Icons.reviews_rounded,
                 title: 'COMMUNITY REVIEWS & FORM NOTES',
-                color: GrindColors.amber,
-              ),
-              const Spacer(),
+                color: GrindColors.neutralMark,
+              )),
               if (reviews.isNotEmpty) ...[
                 const Icon(Icons.star_rounded,
-                    size: 15, color: GrindColors.amber),
+                    size: 15, color: GrindColors.neutralMark),
                 const SizedBox(width: 3),
                 Text(
                   '${avgRating.toStringAsFixed(1)} (${reviews.length})',
@@ -816,21 +830,18 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                     style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 8),
-                  Row(
+                  Wrap(
                     children: List.generate(5, (idx) {
                       final star = idx + 1;
                       final active = star <= _selectedRating;
                       return IconButton(
-                        visualDensity: VisualDensity.compact,
-                        padding: EdgeInsets.zero,
-                        constraints:
-                            const BoxConstraints(minWidth: 34, minHeight: 34),
+                        tooltip: 'Rate $star of 5',
                         onPressed: () => setState(() => _selectedRating = star),
                         icon: Icon(
                           active
                               ? Icons.star_rounded
                               : Icons.star_outline_rounded,
-                          color: active ? GrindColors.amber : muted,
+                          color: active ? GrindColors.neutralMark : muted,
                           size: 28,
                         ),
                       );
@@ -906,7 +917,8 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                             Padding(
                               padding: const EdgeInsets.only(right: 6),
                               child: _BadgePill(
-                                  label: 'Pending', color: GrindColors.amber),
+                                  label: 'Pending',
+                                  color: GrindColors.neutralMark),
                             ),
                           Text(
                             '${d.day}/${d.month}/${d.year}',
@@ -923,7 +935,9 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                                 ? Icons.star_rounded
                                 : Icons.star_outline_rounded,
                             size: 15,
-                            color: i < rev.rating ? GrindColors.amber : muted,
+                            color: i < rev.rating
+                                ? GrindColors.neutralMark
+                                : muted,
                           ),
                         ),
                       ),
@@ -989,7 +1003,10 @@ class _ProgressionChartCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 const Text(
                   'STRENGTH PROGRESSION',
@@ -999,7 +1016,6 @@ class _ProgressionChartCard extends StatelessWidget {
                     letterSpacing: 0.7,
                   ),
                 ),
-                const Spacer(),
                 if (history.isNotEmpty)
                   Text(
                     '${history.length} session${history.length == 1 ? '' : 's'}',
@@ -1055,7 +1071,7 @@ class _ProgressionChartCard extends StatelessWidget {
                   ),
                   _BadgePill(
                     label: 'Peak Vol: ${_formatWeight(peakVol)} kg',
-                    color: GrindColors.blue,
+                    color: GrindColors.neutralMark,
                   ),
                 ],
               ),
@@ -1206,7 +1222,8 @@ Future<void> _launchExerciseVideo(BuildContext context, ExerciseItem ex) async {
   final raw = ex.videoUrl.trim();
   if (raw.isEmpty) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Search YouTube for "${ex.name} proper form"')),
+      GrindMessage(
+          content: Text('Search YouTube for "${ex.name} proper form"')),
     );
     return;
   }
@@ -1214,7 +1231,8 @@ Future<void> _launchExerciseVideo(BuildContext context, ExerciseItem ex) async {
   final uri = Uri.tryParse(raw);
   if (uri == null) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Search YouTube for "${ex.name} proper form"')),
+      GrindMessage(
+          content: Text('Search YouTube for "${ex.name} proper form"')),
     );
     return;
   }
@@ -1223,7 +1241,7 @@ Future<void> _launchExerciseVideo(BuildContext context, ExerciseItem ex) async {
     final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!ok && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        GrindMessage(
             content:
                 Text('Unable to open link — search YouTube for "${ex.name}"')),
       );
@@ -1231,7 +1249,7 @@ Future<void> _launchExerciseVideo(BuildContext context, ExerciseItem ex) async {
   } catch (_) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        GrindMessage(
             content:
                 Text('Unable to open link — search YouTube for "${ex.name}"')),
       );
@@ -1271,13 +1289,13 @@ Future<void> _openQuickLogSetDialog(
           'New PR logged for ${ex.name}! (${_formatWeight(updatedPr.maxWeight)} kg × ${updatedPr.maxReps})';
     }
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
+      GrindMessage(content: Text(message)),
     );
   }
 }
 
 Future<void> _openAddToPlanSheet(BuildContext context, ExerciseItem ex) async {
-  await showModalBottomSheet<void>(
+  await showGlassSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -1389,7 +1407,7 @@ class _AddToPlanBottomSheet extends StatelessWidget {
                       if (context.mounted) {
                         Navigator.of(context).pop();
                         ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
+                          GrindMessage(
                               content: Text(
                                   'Created "${newPlan.name}" with ${exercise.name}!')),
                         );
@@ -1423,7 +1441,7 @@ class _AddToPlanBottomSheet extends StatelessWidget {
                               if (context.mounted) {
                                 Navigator.of(context).pop();
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
+                                  GrindMessage(
                                     content: Text(
                                         'Added ${exercise.name} to "${plan.name}"!'),
                                   ),
@@ -1440,7 +1458,7 @@ class _AddToPlanBottomSheet extends StatelessWidget {
                       ),
                       trailing: exists
                           ? const _BadgePill(
-                              label: 'Added', color: GrindColors.emerald)
+                              label: 'Added', color: GrindColors.neutralMark)
                           : const Icon(Icons.add_circle_rounded,
                               color: GrindColors.red),
                     ),
@@ -1546,21 +1564,11 @@ class _ExerciseCard extends StatelessWidget {
         pr == null ? null : pr.maxWeight * (isImperial ? 2.20462 : 1);
     return GrindSurfaceCard(
       padding: EdgeInsets.zero,
-      margin: const EdgeInsets.only(bottom: 7),
       onTap: onOpenDetails,
       child: ListTile(
         contentPadding: const EdgeInsets.only(left: 12, right: 4),
-        leading: ClipRRect(
-          borderRadius: BorderRadius.circular(9),
-          child: Image.asset(
-            'assets/images/strength-equipment.jpg',
-            width: 40,
-            height: 40,
-            cacheWidth: 160,
-            fit: BoxFit.cover,
-            excludeFromSemantics: true,
-          ),
-        ),
+        minVerticalPadding: 8,
+        leading: ExerciseMuscleThumbnail(exercise: exercise),
         title:
             Text(exercise.name, maxLines: 2, overflow: TextOverflow.ellipsis),
         subtitle: Text(
@@ -1667,7 +1675,7 @@ class _QuickLogSetDialogState extends State<_QuickLogSetDialog> {
   @override
   Widget build(BuildContext context) {
     final existingPr = widget.existingPr;
-    return AlertDialog(
+    return GlassAlert(
       title: Text(
         'Quick Log: ${widget.exercise.name}',
         style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
@@ -1683,7 +1691,7 @@ class _QuickLogSetDialogState extends State<_QuickLogSetDialog> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
-                  color: GrindColors.emerald.withValues(alpha: 0.14),
+                  color: GrindColors.neutralMark.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
@@ -1907,20 +1915,24 @@ class _SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ink = color == GrindColors.neutralMark
+        ? GrindColors.mutedOf(context)
+        : GrindColors.redTextOf(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 17, color: color),
+        Icon(icon, size: 17, color: ink),
         const SizedBox(width: 6),
-        Text(
+        Flexible(
+            child: Text(
           title,
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w900,
             letterSpacing: 0.7,
-            color: color,
+            color: ink,
           ),
-        ),
+        )),
       ],
     );
   }
@@ -1984,15 +1996,15 @@ Color _muscleAccent(String muscleGroup) {
     case 'chest':
       return GrindColors.red;
     case 'back':
-      return GrindColors.blue;
+      return GrindColors.neutralMark;
     case 'legs':
-      return GrindColors.emerald;
+      return GrindColors.neutralMark;
     case 'shoulders':
-      return GrindColors.amber;
+      return GrindColors.neutralMark;
     case 'arms':
-      return GrindColors.violet;
+      return GrindColors.neutralMark;
     default:
-      return GrindColors.cyan;
+      return GrindColors.neutralMark;
   }
 }
 

@@ -1,60 +1,66 @@
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
+
+@immutable
+class GrindGlassTheme extends ThemeExtension<GrindGlassTheme> {
+  const GrindGlassTheme({this.reduceTransparency = false});
+  static const lightOpacity = .89;
+  static const darkOpacity = .90;
+  static const darkAmbientOpacity = .73;
+  static const darkGlassGlow = Color(0xFFDE4A37);
+  static const blurSigma = 20.0;
+  static const lightGlassBase = Color(0xFFFAF9F7);
+  static const darkGlassBase = Color(0xFF0C0C0C);
+  final bool reduceTransparency;
+
+  @override
+  GrindGlassTheme copyWith({bool? reduceTransparency}) => GrindGlassTheme(
+      reduceTransparency: reduceTransparency ?? this.reduceTransparency);
+
+  @override
+  GrindGlassTheme lerp(GrindGlassTheme? other, double t) =>
+      t < .5 ? this : other ?? this;
+}
 
 /// Core athlete-first color palette for GRIND-X (Obsidian Dark & Studio Light).
 class GrindColors {
-  // High-energy accents
-  static const Color red = Color(0xFFE23B2E);
-  static const Color redBright = Color(0xFFFF674F);
-  static const Color redDark = Color(0xFFB32317);
-  static const Color amber = Color(0xFFF59E0B);
-  static const Color amberDeep = Color(0xFFB45309);
-  static const Color orange = Color(0xFFF97316);
-  static const Color rose = Color(0xFFF43F5E);
-  static const Color emerald = Color(0xFF10B981);
-  static const Color forest = Color(0xFF14532D);
-  static const Color cyan = Color(0xFF06B6D4);
-  static const Color sky = Color(0xFF38BDF8);
-  static const Color blue = Color(0xFF3B82F6);
-  static const Color violet = Color(0xFF8B5CF6);
-  static const Color purple = Color(0xFFA855F7);
-  static const Color bronze = Color(0xFFCD7F32);
-  static const Color brandTeal = Color(0xFF4F8A94);
+  static const red = Color(0xFFD03323);
+  static const redBright = Color(0xFFFF7563);
+  static const redDark = Color(0xFFA62A1E);
+  static const lightAccentTint = Color(0xFFF9E8E6);
+  static const darkAccentTint = Color(0xFF2E1411);
+  static const darkEmberCorner = Color(0xFF261310);
 
-  // True Black OLED dark palette (modern athletic high-contrast)
-  static const Color darkBg = Color(0xFF000000);
-  static const Color darkSurface = Color(0xFF0A0A0A);
-  static const Color darkCard = Color(0xFF1A1A1A);
-  static const Color darkCardElevated = Color(0xFF242424);
-  static const Color darkBorder = Color(0xFF262626);
-  static const Color darkBorderBright = Color(0xFF363636);
-  static const Color darkText = Color(0xFFFFFFFF);
-  static const Color darkMuted = Color(0xFF9A9A9A);
-  static const Color darkTextSecondary = Color(0xFFD9D9D9);
-  static const Color darkHeroCrimson = Color(0xFF310F09);
-  static const Color darkHeroSlate = Color(0xFF111010);
-  static const Color darkHeroCyan = Color(0xFF102126);
-  static const Color darkDrawerBg = Color(0xFF000000);
-  static const Color darkDrawerCard = Color(0xFF191717);
-  static const Color darkDrawerBorder = Color(0xFF2A2625);
-  static const Color darkDrawerActive = Color(0xFF321611);
-  static const Color darkDrawerIcon = Color(0xFF262221);
-  static const Color darkDrawerQuote = Color(0xFF171513);
-  static const Color darkSurfaceDeep = Color(0xFF0D0C0C);
+  static const darkBg = Color(0xFF0C0C0C);
+  static const darkSurface = Color(0xFF1C1B1A);
+  static const darkCard = Color(0xFF171616);
+  static const darkCardElevated = Color(0xFF232221);
+  static const darkBorder = Color(0x14FFFFFF);
+  static const darkBorderBright = Color(0xFF494644);
+  static const darkText = Color(0xFFF7F7F7);
+  static const darkMuted = Color(0xFFA6A29D);
+  static const darkTextSecondary = Color(0xFFD9D6D2);
+  static const darkSurfaceDeep = darkBg;
 
-  // Studio crisp light palette
-  static const Color lightBg = Color(0xFFFFFFFF);
-  static const Color lightSurface = Color(0xFFFFFFFF);
-  static const Color lightCard = Color(0xFFF1F0EE);
-  static const Color lightCardElevated = Color(0xFFE6E4E1);
-  static const Color lightBorder = Color(0xFFE2E0DD);
-  static const Color lightText = Color(0xFF111111);
-  static const Color lightMuted = Color(0xFF6B6966);
-  static const Color lightHeroSlate = Color(0xFF231F1D);
-  static const Color lightHeroCyan = Color(0xFFEBF2F1);
+  static const lightBg = Color(0xFFFAF9F7);
+  static const lightSurface = Colors.white;
+  static const lightCard = Color(0xFFEFECE8);
+  static const lightCardElevated = Color(0xFFE5E1DC);
+  static const lightBorder = Color(0xFFD9D4CE);
+  static const lightText = Color(0xFF111111);
+  static const lightMuted = Color(0xFF615D58);
+  static const neutralMark = Color(0xFF77736D);
 
-  // High-contrast light-mode semantic text accents (WCAG AA on light surfaces)
-  static const Color cyanDeep = Color(0xFF0E7490);
-  static const Color emeraldDeep = Color(0xFF047857);
+  static const lightDelta = Color(0xFF216853);
+  static const darkDelta = Color(0xFF65B99E);
+
+  static Color deltaOf(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? darkDelta : lightDelta;
+
+  static Color accentTintOf(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+          ? darkAccentTint
+          : lightAccentTint;
 
   /// Signature ember gradient used for primary actions, progress and hero accents.
   static const LinearGradient ember = LinearGradient(
@@ -119,15 +125,6 @@ class GrindColors {
 
   static Color redTextOf(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark ? redBright : redDark;
-
-  static Color cyanTextOf(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? cyan : cyanDeep;
-
-  static Color amberTextOf(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? amber : amberDeep;
-
-  static Color emeraldTextOf(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? emerald : emeraldDeep;
 }
 
 /// 8px base rhythm spacing scale matching DESIGN.md & responsive mobile/tablet gutters.
@@ -145,9 +142,9 @@ class GrindSpacing {
 class GrindRadii {
   static const double sm = 10;
   static const double md = 12;
-  static const double card = 14;
+  static const double card = 18;
   static const double panel = 18;
-  static const double hero = 24;
+  static const double hero = 28;
   static const double pill = 999;
 }
 
@@ -208,8 +205,7 @@ class GrindText {
       );
 
   static TextStyle eyebrow(Color color) => TextStyle(
-        fontFamily: 'monospace',
-        fontFamilyFallback: const ['Roboto Mono', 'Menlo', 'Courier'],
+        fontFamily: 'Inter',
         fontSize: 10.5,
         fontWeight: FontWeight.w700,
         letterSpacing: 0.6,
@@ -236,14 +232,13 @@ class GrindText {
         color: color ?? GrindColors.textOf(context),
       );
 
-  /// Monospaced metadata line ("4 exercises | 52 min") under titles and metrics.
+  /// Tabular metadata line ("4 exercises | 52 min") under titles and metrics.
   static TextStyle mono(BuildContext context,
           {double size = 11.5,
           Color? color,
           FontWeight weight = FontWeight.w500}) =>
       TextStyle(
-        fontFamily: 'monospace',
-        fontFamilyFallback: const ['Roboto Mono', 'Menlo', 'Courier'],
+        fontFamily: 'Inter',
         fontSize: size,
         fontWeight: weight,
         height: 1.35,
@@ -259,6 +254,45 @@ class GrindText {
         color: color ?? GrindColors.mutedOf(context),
       );
 }
+
+class _GrindPageTransition extends PageTransitionsBuilder {
+  const _GrindPageTransition();
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 240);
+
+  @override
+  Widget buildTransitions<T>(
+      PageRoute<T> route,
+      BuildContext context,
+      Animation<double> animation,
+      Animation<double> secondaryAnimation,
+      Widget child) {
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return child;
+    final platform = Theme.of(context).platform;
+    if (platform == TargetPlatform.android) {
+      return const PredictiveBackPageTransitionsBuilder().buildTransitions(
+          route, context, animation, secondaryAnimation, child);
+    }
+    if (platform == TargetPlatform.iOS) {
+      return const CupertinoPageTransitionsBuilder().buildTransitions(
+          route, context, animation, secondaryAnimation, child);
+    }
+    return FadeTransition(
+      opacity: animation.drive(CurveTween(curve: Curves.easeOutCubic)),
+      child: child,
+    );
+  }
+}
+
+const _grindPageTransitions = PageTransitionsTheme(builders: {
+  TargetPlatform.android: _GrindPageTransition(),
+  TargetPlatform.iOS: _GrindPageTransition(),
+  TargetPlatform.macOS: _GrindPageTransition(),
+  TargetPlatform.linux: _GrindPageTransition(),
+  TargetPlatform.windows: _GrindPageTransition(),
+  TargetPlatform.fuchsia: _GrindPageTransition(),
+});
 
 class AppTheme {
   static TextTheme _buildTextTheme(Color primary, Color muted) => TextTheme(
@@ -285,16 +319,18 @@ class AppTheme {
         labelSmall: TextStyle(color: muted, fontWeight: FontWeight.w600),
       );
 
-  static final _textButtonTheme = TextButtonThemeData(
-    style: TextButton.styleFrom(
-      minimumSize: const Size(48, 44),
-      textStyle: const TextStyle(
-        fontFamily: 'Inter',
-        fontWeight: FontWeight.w700,
-        fontSize: 13.5,
-      ),
-    ),
-  );
+  static TextButtonThemeData _textButtonTheme(Color foreground) =>
+      TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: foreground,
+          minimumSize: const Size(48, 48),
+          textStyle: const TextStyle(
+            fontFamily: 'Inter',
+            fontWeight: FontWeight.w700,
+            fontSize: 13.5,
+          ),
+        ),
+      );
 
   // Built once: recreating ThemeData on every app rebuild is expensive.
   static final ThemeData darkTheme = _buildDarkTheme();
@@ -324,11 +360,12 @@ class AppTheme {
           fontFamily: 'Inter', fontSize: 14, fontWeight: FontWeight.w700),
       rangeSelectionBackgroundColor:
           GrindColors.red.withValues(alpha: dark ? .28 : .16),
-      rangeSelectionOverlayColor: WidgetStatePropertyAll(
-          GrindColors.red.withValues(alpha: .12)),
+      rangeSelectionOverlayColor:
+          WidgetStatePropertyAll(GrindColors.red.withValues(alpha: .12)),
       weekdayStyle: TextStyle(
           fontFamily: 'Inter', fontWeight: FontWeight.w700, color: muted),
-      dayStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w600),
+      dayStyle:
+          const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w600),
       dayForegroundColor: WidgetStateProperty.resolveWith((states) {
         if (states.contains(WidgetState.selected)) return Colors.white;
         if (states.contains(WidgetState.disabled)) {
@@ -362,13 +399,13 @@ class AppTheme {
     const scheme = ColorScheme.dark(
       primary: GrindColors.red,
       onPrimary: Colors.white,
-      primaryContainer: Color(0xFF2B0A0E),
-      onPrimaryContainer: Color(0xFFFCA5A5),
+      primaryContainer: GrindColors.darkAccentTint,
+      onPrimaryContainer: GrindColors.redBright,
       secondary: GrindColors.darkMuted,
       onSecondary: GrindColors.lightText,
       secondaryContainer: GrindColors.darkText,
       onSecondaryContainer: GrindColors.lightText,
-      tertiary: GrindColors.emerald,
+      tertiary: GrindColors.darkMuted,
       onTertiary: Colors.white,
       surface: GrindColors.darkSurface,
       onSurface: GrindColors.darkText,
@@ -380,11 +417,13 @@ class AppTheme {
       onSurfaceVariant: GrindColors.darkMuted,
       outline: GrindColors.darkBorderBright,
       outlineVariant: GrindColors.darkBorder,
-      error: Color(0xFFEF4444),
-      onError: Colors.white,
+      error: GrindColors.redBright,
+      onError: GrindColors.lightText,
     );
 
     return ThemeData(
+      pageTransitionsTheme: _grindPageTransitions,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
       useMaterial3: true,
       fontFamily: 'Inter',
       brightness: Brightness.dark,
@@ -557,7 +596,7 @@ class AppTheme {
         style: FilledButton.styleFrom(
           backgroundColor: GrindColors.darkText,
           foregroundColor: GrindColors.lightText,
-          minimumSize: const Size(48, 52),
+          minimumSize: const Size(48, 48),
           elevation: 0,
           shape: const StadiumBorder(),
           textStyle: const TextStyle(
@@ -570,7 +609,7 @@ class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: GrindColors.darkText,
-          minimumSize: const Size(48, 52),
+          minimumSize: const Size(48, 48),
           side: const BorderSide(color: GrindColors.darkBorderBright),
           shape: const StadiumBorder(),
           textStyle: const TextStyle(
@@ -580,9 +619,13 @@ class AppTheme {
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
           backgroundColor: WidgetStateProperty.resolveWith((s) =>
-              s.contains(WidgetState.selected) ? GrindColors.darkCardElevated : GrindColors.darkCard),
+              s.contains(WidgetState.selected)
+                  ? GrindColors.darkCardElevated
+                  : GrindColors.darkCard),
           foregroundColor: WidgetStateProperty.resolveWith((s) =>
-              s.contains(WidgetState.selected) ? GrindColors.darkText : GrindColors.darkMuted),
+              s.contains(WidgetState.selected)
+                  ? GrindColors.darkText
+                  : GrindColors.darkMuted),
           side: const WidgetStatePropertyAll(
               BorderSide(color: GrindColors.darkCard, width: 3)),
           shape: const WidgetStatePropertyAll(StadiumBorder()),
@@ -590,7 +633,7 @@ class AppTheme {
               fontFamily: 'Inter', fontWeight: FontWeight.w700, fontSize: 13)),
         ),
       ),
-      textButtonTheme: _textButtonTheme,
+      textButtonTheme: _textButtonTheme(GrindColors.darkText),
       navigationBarTheme: NavigationBarThemeData(
         height: 68,
         backgroundColor: GrindColors.darkSurface,
@@ -640,13 +683,13 @@ class AppTheme {
     const scheme = ColorScheme.light(
       primary: GrindColors.red,
       onPrimary: Colors.white,
-      primaryContainer: Color(0xFFFEE2E2),
+      primaryContainer: GrindColors.lightAccentTint,
       onPrimaryContainer: GrindColors.redDark,
       secondary: GrindColors.lightMuted,
       onSecondary: GrindColors.lightSurface,
       secondaryContainer: GrindColors.lightText,
       onSecondaryContainer: GrindColors.lightSurface,
-      tertiary: GrindColors.emerald,
+      tertiary: GrindColors.lightMuted,
       onTertiary: Colors.white,
       surface: GrindColors.lightSurface,
       onSurface: GrindColors.lightText,
@@ -658,11 +701,13 @@ class AppTheme {
       onSurfaceVariant: GrindColors.lightMuted,
       outline: GrindColors.lightBorder,
       outlineVariant: GrindColors.lightBorder,
-      error: Color(0xFFDC2626),
+      error: GrindColors.redDark,
       onError: Colors.white,
     );
 
     return ThemeData(
+      pageTransitionsTheme: _grindPageTransitions,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
       useMaterial3: true,
       fontFamily: 'Inter',
       brightness: Brightness.light,
@@ -673,7 +718,7 @@ class AppTheme {
       textTheme: _buildTextTheme(GrindColors.lightText, GrindColors.lightMuted),
       iconTheme: const IconThemeData(color: GrindColors.lightText),
       appBarTheme: const AppBarTheme(
-        backgroundColor: GrindColors.lightSurface,
+        backgroundColor: GrindColors.lightBg,
         foregroundColor: GrindColors.lightText,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -745,6 +790,16 @@ class AppTheme {
         unselectedLabelStyle:
             TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
       ),
+      switchTheme: SwitchThemeData(
+        trackColor: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.selected)
+                ? GrindColors.red
+                : GrindColors.lightCardElevated),
+        thumbColor: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.selected)
+                ? Colors.white
+                : GrindColors.lightMuted),
+      ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: GrindColors.lightCardElevated,
@@ -770,7 +825,7 @@ class AppTheme {
         style: FilledButton.styleFrom(
           backgroundColor: GrindColors.lightText,
           foregroundColor: GrindColors.lightSurface,
-          minimumSize: const Size(48, 52),
+          minimumSize: const Size(48, 48),
           elevation: 0,
           shape: const StadiumBorder(),
           textStyle: const TextStyle(
@@ -782,7 +837,8 @@ class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          minimumSize: const Size(48, 52),
+          foregroundColor: GrindColors.lightText,
+          minimumSize: const Size(48, 48),
           side: const BorderSide(color: GrindColors.lightBorder),
           shape: const StadiumBorder(),
           textStyle: const TextStyle(
@@ -792,9 +848,13 @@ class AppTheme {
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
           backgroundColor: WidgetStateProperty.resolveWith((s) =>
-              s.contains(WidgetState.selected) ? GrindColors.lightSurface : GrindColors.lightCard),
+              s.contains(WidgetState.selected)
+                  ? GrindColors.lightSurface
+                  : GrindColors.lightCard),
           foregroundColor: WidgetStateProperty.resolveWith((s) =>
-              s.contains(WidgetState.selected) ? GrindColors.lightText : GrindColors.lightMuted),
+              s.contains(WidgetState.selected)
+                  ? GrindColors.lightText
+                  : GrindColors.lightMuted),
           side: const WidgetStatePropertyAll(
               BorderSide(color: GrindColors.lightCard, width: 3)),
           shape: const WidgetStatePropertyAll(StadiumBorder()),
@@ -802,7 +862,7 @@ class AppTheme {
               fontFamily: 'Inter', fontWeight: FontWeight.w700, fontSize: 13)),
         ),
       ),
-      textButtonTheme: _textButtonTheme,
+      textButtonTheme: _textButtonTheme(GrindColors.lightText),
       progressIndicatorTheme: const ProgressIndicatorThemeData(
         color: GrindColors.red,
         linearTrackColor: GrindColors.lightBorder,

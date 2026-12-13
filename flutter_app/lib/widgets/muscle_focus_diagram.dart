@@ -1,7 +1,12 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:sensors_plus/sensors_plus.dart';
 
 import '../data/muscle_focus.dart';
+import '../models/app_models.dart';
 import '../theme/app_theme.dart';
 
 class MuscleFocusDiagram extends StatelessWidget {
@@ -33,10 +38,245 @@ class MuscleFocusDiagram extends StatelessWidget {
   }
 }
 
+class LiquidMuscleDiagram extends StatefulWidget {
+  const LiquidMuscleDiagram({super.key, required this.counts});
+
+  final Map<MuscleRegion, int> counts;
+
+  @override
+  State<LiquidMuscleDiagram> createState() => _LiquidMuscleDiagramState();
+}
+
+class _LiquidMuscleDiagramState extends State<LiquidMuscleDiagram>
+    with WidgetsBindingObserver {
+  final _tilt = ValueNotifier<double>(0);
+  StreamSubscription<AccelerometerEvent>? _subscription;
+  bool _motionEnabled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _motionEnabled = TickerMode.of(context) &&
+        !MediaQuery.disableAnimationsOf(context) &&
+        (ModalRoute.isCurrentOf(context) ?? true);
+    _updateMotion();
+  }
+
+  @override
+  void didUpdateWidget(covariant LiquidMuscleDiagram oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _updateMotion();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => _updateMotion();
+
+  void _updateMotion() {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    final supported = !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS);
+    if (!supported ||
+        !_motionEnabled ||
+        widget.counts.isEmpty ||
+        (lifecycle != null && lifecycle != AppLifecycleState.resumed)) {
+      unawaited(_subscription?.cancel());
+      _subscription = null;
+      _tilt.value = 0;
+      return;
+    }
+    _subscription ??= accelerometerEventStream(
+      samplingPeriod: const Duration(milliseconds: 70),
+    ).listen((event) {
+      final desired = (event.x / 9.81).clamp(-1, 1);
+      final next = _tilt.value * .72 + desired * .28;
+      if ((next - _tilt.value).abs() > .015) _tilt.value = next;
+    }, onError: (Object _) {
+      _tilt.value = 0;
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(_subscription?.cancel());
+    _tilt.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = Theme.of(context).colorScheme.onSurface;
+    return ExcludeSemantics(
+      child: RepaintBoundary(
+        child: AspectRatio(
+          aspectRatio: 1.12,
+          child: CustomPaint(
+            painter: _MusclePainter(
+              widget.counts.keys.toSet(),
+              ink.withValues(alpha: .12),
+              ink.withValues(alpha: .25),
+              GrindColors.red,
+              counts: widget.counts,
+              tilt: _tilt,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A compact, single-view crop for exercise lists and pickers.
+class ExerciseMuscleThumbnail extends StatelessWidget {
+  const ExerciseMuscleThumbnail({super.key, required this.exercise});
+
+  final ExerciseItem exercise;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = GrindColors.textOf(context);
+    final regions = MuscleFocus.forExercise(
+        [exercise], exercise.name, exercise.muscleGroup);
+    final equipment = exercise.equipment.trim();
+    final symbol = switch (equipment.toLowerCase()) {
+      'barbell' || 'ez bar' || 'ez-bar' || 'trap bar' => _Equipment.barbell,
+      'dumbbell' => _Equipment.dumbbell,
+      'machine' || 'smith machine' => _Equipment.machine,
+      'cable' => _Equipment.cable,
+      'bodyweight' || 'body weight' => _Equipment.bodyweight,
+      _ => _Equipment.other,
+    };
+    return Semantics(
+      label: equipment.isEmpty
+          ? 'Equipment not specified'
+          : 'Equipment: $equipment',
+      excludeSemantics: true,
+      child: RepaintBoundary(
+        child: SizedBox.square(
+          dimension: 60,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: ColoredBox(
+              color: GrindColors.cardElevatedOf(context),
+              child: Stack(fit: StackFit.expand, children: [
+                if (regions.isEmpty)
+                  Icon(Icons.fitness_center_rounded, color: ink, size: 23)
+                else
+                  CustomPaint(
+                    painter: _MusclePainter(
+                        regions,
+                        ink.withValues(alpha: .16),
+                        ink.withValues(alpha: .30),
+                        GrindColors.redTextOf(context),
+                        cropped: true),
+                  ),
+                PositionedDirectional(
+                  end: 2,
+                  bottom: 2,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: GrindColors.bgOf(context),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(2),
+                      child: CustomPaint(
+                        size: const Size.square(15),
+                        painter: _EquipmentPainter(symbol, ink),
+                      ),
+                    ),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+enum _Equipment { barbell, dumbbell, machine, cable, bodyweight, other }
+
+class _EquipmentPainter extends CustomPainter {
+  const _EquipmentPainter(this.symbol, this.ink);
+
+  final _Equipment symbol;
+  final Color ink;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 16, size.height / 16);
+    final paint = Paint()
+      ..color = ink
+      ..strokeWidth = 1.55
+      ..strokeCap = StrokeCap.round;
+    void line(double x1, double y1, double x2, double y2) =>
+        canvas.drawLine(Offset(x1, y1), Offset(x2, y2), paint);
+
+    switch (symbol) {
+      case _Equipment.barbell:
+        line(1, 8, 15, 8);
+        line(4, 3, 4, 13);
+        line(12, 3, 12, 13);
+        line(6, 5, 6, 11);
+        line(10, 5, 10, 11);
+      case _Equipment.dumbbell:
+        line(4, 8, 12, 8);
+        line(3, 5.5, 3, 10.5);
+        line(13, 5.5, 13, 10.5);
+        line(5.5, 4, 5.5, 12);
+        line(10.5, 4, 10.5, 12);
+      case _Equipment.machine:
+        line(3, 13.5, 14, 13.5);
+        line(5, 2, 5, 13.5);
+        line(5, 2, 13, 2);
+        line(13, 2, 13, 8);
+        line(9, 9, 14, 9);
+        line(7, 7, 7, 12);
+      case _Equipment.cable:
+        canvas.drawCircle(
+            const Offset(5, 4), 2, paint..style = PaintingStyle.stroke);
+        line(5, 6, 11, 10);
+        canvas.drawCircle(const Offset(12, 12), 2, paint);
+      case _Equipment.bodyweight:
+        canvas.drawCircle(const Offset(8, 3), 1.5, paint);
+        line(8, 6, 8, 9.5);
+        line(4, 6.5, 12, 6.5);
+        line(8, 9.5, 4.5, 14);
+        line(8, 9.5, 11.5, 14);
+      case _Equipment.other:
+        line(4, 8, 12, 8);
+        line(8, 4, 8, 12);
+        canvas.drawCircle(
+            const Offset(8, 8), 6.5, paint..style = PaintingStyle.stroke);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_EquipmentPainter oldDelegate) =>
+      symbol != oldDelegate.symbol || ink != oldDelegate.ink;
+}
+
 // The front and back use the same original silhouette. Each independently
 // outlined region is mirrored so its position and emphasis stay consistent.
 class _MusclePainter extends CustomPainter {
-  _MusclePainter(this.regions, this.muscle, this.line, this.accent);
+  _MusclePainter(this.regions, this.muscle, this.line, this.accent,
+      {this.cropped = false, this.counts, this.tilt})
+      : super(repaint: tilt);
+
+  final bool cropped;
+  final Map<MuscleRegion, int>? counts;
+  final ValueListenable<double>? tilt;
 
   final Set<MuscleRegion> regions;
   final Color muscle;
@@ -182,6 +422,30 @@ class _MusclePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (cropped) {
+      final frontCount = regions.where(_front.containsKey).length;
+      final backCount = regions.where(_back.containsKey).length;
+      final anatomy = backCount > frontCount ? _back : _front;
+      Rect? bounds;
+      for (final region in regions) {
+        for (final path in anatomy[region] ?? const <Path>[]) {
+          final regionBounds = path.getBounds();
+          final bilateral = Rect.fromLTRB(regionBounds.left, regionBounds.top,
+              84 - regionBounds.left, regionBounds.bottom);
+          bounds = bounds?.expandToInclude(bilateral) ?? bilateral;
+        }
+      }
+      if (bounds != null) {
+        final crop = bounds.inflate(9);
+        final scale =
+            (size.width / crop.width).clamp(0.0, size.height / crop.height);
+        canvas.translate(size.width / 2, size.height / 2);
+        canvas.scale(scale);
+        canvas.translate(-crop.center.dx, -crop.center.dy);
+        _figure(canvas, anatomy);
+        return;
+      }
+    }
     final scale = size.height / 182;
     canvas.translate((size.width - scale * 198) / 2, 0);
     canvas.scale(scale);
@@ -206,9 +470,12 @@ class _MusclePainter extends CustomPainter {
       canvas.drawPath(_outline, stroke);
       for (final entry in anatomy.entries) {
         final paint = Paint()
-          ..color = regions.contains(entry.key) ? accent : muscle;
+          ..color =
+              counts == null && regions.contains(entry.key) ? accent : muscle;
         for (final path in entry.value) {
           canvas.drawPath(path, paint);
+          final count = counts?[entry.key] ?? 0;
+          if (count > 0) _drawLiquid(canvas, path, count, side == 1);
           canvas.drawPath(path, stroke);
         }
       }
@@ -218,9 +485,46 @@ class _MusclePainter extends CustomPainter {
     canvas.drawPath(_head, stroke);
   }
 
+  void _drawLiquid(Canvas canvas, Path shape, int count, bool mirrored) {
+    final bounds = shape.getBounds();
+    final level = (count / 10).clamp(0.0, 1.0);
+    final motion = (tilt?.value ?? 0) * (mirrored ? -1 : 1);
+    final top = bounds.bottom - bounds.height * level;
+    canvas.save();
+    canvas.clipPath(shape);
+    final colors = [Color.lerp(accent, Colors.white, .24)!, accent];
+    final paint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: colors,
+      ).createShader(bounds);
+    if (level == 1) {
+      canvas.drawRect(bounds, paint);
+    } else {
+      final surface = Path()
+        ..moveTo(bounds.left, top - motion * bounds.height * .3);
+      for (var i = 1; i <= 12; i++) {
+        final position = i / 12;
+        surface.lineTo(
+            bounds.left + bounds.width * position,
+            top +
+                motion * bounds.height * (.60 * position - .30) +
+                math.sin(position * math.pi * 2) * (1 + motion.abs()));
+      }
+      surface.lineTo(bounds.right, bounds.bottom);
+      surface.lineTo(bounds.left, bounds.bottom);
+      surface.close();
+      canvas.drawPath(surface, paint);
+    }
+    canvas.restore();
+  }
+
   @override
   bool shouldRepaint(_MusclePainter oldDelegate) =>
+      !mapEquals(oldDelegate.counts, counts) ||
       !setEquals(regions, oldDelegate.regions) ||
+      cropped != oldDelegate.cropped ||
       muscle != oldDelegate.muscle ||
       line != oldDelegate.line ||
       accent != oldDelegate.accent;

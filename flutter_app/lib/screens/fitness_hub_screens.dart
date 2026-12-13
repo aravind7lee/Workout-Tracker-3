@@ -1,3 +1,4 @@
+import '../widgets/glass.dart';
 import 'activity_history_screen.dart';
 import 'dart:math' as math;
 import 'package:fl_chart/fl_chart.dart';
@@ -142,7 +143,8 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
         ..showSnackBar(
-          SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
+          GrindMessage(
+              content: Text(msg), duration: const Duration(seconds: 2)),
         );
     } finally {
       if (mounted) {
@@ -305,7 +307,7 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
                     context,
                     label: 'Longest Streak',
                     value: '${longestStreak}d',
-                    accent: GrindColors.amber,
+                    accent: GrindColors.neutralMark,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -314,7 +316,7 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
                     context,
                     label: 'Total Check-Ins',
                     value: '$totalCheckIns',
-                    accent: GrindColors.emerald,
+                    accent: GrindColors.neutralMark,
                   ),
                 ),
               ],
@@ -326,7 +328,7 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 decoration: BoxDecoration(
-                  color: GrindColors.emerald.withValues(alpha: 0.14),
+                  color: GrindColors.neutralMark.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: const Row(
@@ -334,7 +336,7 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
                   children: [
                     Icon(
                       Icons.check_circle_rounded,
-                      color: GrindColors.emerald,
+                      color: GrindColors.neutralMark,
                       size: 20,
                     ),
                     SizedBox(width: 8),
@@ -483,7 +485,8 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
               spacing: 12,
               runSpacing: 6,
               children: [
-                _buildHeatmapLegend(context, 'Workout', GrindColors.emerald),
+                _buildHeatmapLegend(
+                    context, 'Workout', GrindColors.neutralMark),
                 _buildHeatmapLegend(context, 'Check-In', GrindColors.red),
                 _buildHeatmapLegend(
                   context,
@@ -516,7 +519,7 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
                 final Color fillColor;
                 final Color textColor;
                 if (hasWorkout) {
-                  fillColor = GrindColors.emerald;
+                  fillColor = GrindColors.neutralMark;
                   textColor = Colors.white;
                 } else if (hasCheckIn) {
                   fillColor = GrindColors.red;
@@ -537,7 +540,7 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
                         color: isSelected
                             ? Theme.of(context).colorScheme.onSurface
                             : isToday
-                                ? GrindColors.amber
+                                ? GrindColors.neutralMark
                                 : _hubBorderColor(context),
                         width: isSelected || isToday ? 2 : 1,
                       ),
@@ -545,28 +548,28 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          '${d.day}',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w900,
-                            color: textColor,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            '${d.day}',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w900,
+                              color: textColor,
+                            ),
                           ),
-                        ),
-                        Text(
-                          _hubMonthNames[d.month - 1],
-                          style: TextStyle(
-                            fontSize: 9,
-                            fontWeight: FontWeight.w700,
-                            color: hasWorkout || hasCheckIn
-                                ? Colors.white.withValues(alpha: 0.85)
-                                : _hubMutedColor(context),
+                          Text(
+                            _hubMonthNames[d.month - 1],
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w700,
+                              color: hasWorkout || hasCheckIn
+                                  ? Colors.white.withValues(alpha: 0.85)
+                                  : _hubMutedColor(context),
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
                     ),
                   ),
                 );
@@ -671,7 +674,8 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
               final progressDays =
                   unlocked ? m.days : currentStreak.clamp(0, m.days);
               final ratio = (progressDays / m.days).clamp(0.0, 1.0);
-              final accent = unlocked ? GrindColors.emerald : GrindColors.red;
+              final accent =
+                  unlocked ? GrindColors.neutralMark : GrindColors.red;
 
               return Container(
                 margin: const EdgeInsets.only(bottom: 10),
@@ -681,7 +685,7 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
                     color: unlocked
-                        ? GrindColors.emerald.withValues(alpha: 0.45)
+                        ? GrindColors.neutralMark.withValues(alpha: 0.45)
                         : _hubBorderColor(context),
                   ),
                 ),
@@ -755,8 +759,8 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color:
-                                  GrindColors.emerald.withValues(alpha: 0.15),
+                              color: GrindColors.neutralMark
+                                  .withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(99),
                             ),
                             child: const Text(
@@ -834,13 +838,13 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   Color _tierColor(String tier) {
     switch (tier.trim().toLowerCase()) {
       case 'platinum':
-        return GrindColors.sky;
+        return GrindColors.neutralMark;
       case 'gold':
-        return GrindColors.amber;
+        return GrindColors.neutralMark;
       case 'silver':
         return GrindColors.darkMuted;
       default:
-        return GrindColors.bronze;
+        return GrindColors.neutralMark;
     }
   }
 
@@ -1002,12 +1006,12 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                   width: 46,
                   height: 46,
                   decoration: BoxDecoration(
-                    color: GrindColors.amber.withValues(alpha: 0.16),
+                    color: GrindColors.neutralMark.withValues(alpha: 0.16),
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: const Icon(
                     Icons.emoji_events_rounded,
-                    color: GrindColors.amber,
+                    color: GrindColors.neutralMark,
                     size: 26,
                   ),
                 ),
@@ -1042,8 +1046,8 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                 value: ratio,
                 minHeight: 9,
                 backgroundColor: _hubBorderColor(context),
-                valueColor:
-                    const AlwaysStoppedAnimation<Color>(GrindColors.amber),
+                valueColor: const AlwaysStoppedAnimation<Color>(
+                    GrindColors.neutralMark),
               ),
             ),
             const SizedBox(height: 12),
@@ -1205,7 +1209,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                   const SizedBox(width: 6),
                   const Icon(
                     Icons.verified_rounded,
-                    color: GrindColors.emerald,
+                    color: GrindColors.neutralMark,
                     size: 20,
                   ),
                 ],
@@ -1222,7 +1226,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                       fontSize: 11.5,
                       fontWeight: FontWeight.w800,
                       color: a.unlocked
-                          ? GrindColors.emerald
+                          ? GrindColors.neutralMark
                           : _hubMutedColor(context),
                     ),
                   ),
@@ -1233,7 +1237,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w900,
-                    color: a.unlocked ? GrindColors.emerald : tierColor,
+                    color: a.unlocked ? GrindColors.neutralMark : tierColor,
                   ),
                 ),
               ],
@@ -1246,7 +1250,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                 minHeight: 7,
                 backgroundColor: _hubBorderColor(context),
                 valueColor: AlwaysStoppedAnimation<Color>(
-                  a.unlocked ? GrindColors.emerald : tierColor,
+                  a.unlocked ? GrindColors.neutralMark : tierColor,
                 ),
               ),
             ),
@@ -1326,7 +1330,7 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
       ..showSnackBar(
-        const SnackBar(
+        GrindMessage(
           content: Text('Progress report copied to clipboard!'),
           duration: Duration(seconds: 2),
         ),
@@ -1345,7 +1349,7 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
         ..showSnackBar(
-          SnackBar(
+          GrindMessage(
             content: Text(
               state.isCloudUser && state.isOnline
                   ? 'Shared progress report to Community Feed!'
@@ -1359,18 +1363,6 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
         setState(() => _sharingToFeed = false);
       }
     }
-  }
-
-  Color _deltaColor(String delta) {
-    final trimmed = delta.trim();
-    if (trimmed.startsWith('-')) return GrindColors.amber;
-    if (trimmed.startsWith('+') &&
-        trimmed != '+0' &&
-        trimmed != '+0%' &&
-        trimmed != '0%') {
-      return GrindColors.emerald;
-    }
-    return GrindColors.blue;
   }
 
   @override
@@ -1414,8 +1406,9 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
               _buildRangeToggleCard(context, report),
               const SizedBox(height: 14),
               if (report == null)
-                const GrindLoadingState(
-                    message: 'Generating progress report...')
+                const GrindSkeletonState(
+                    label: 'Generating progress report...',
+                    layout: GrindSkeletonLayout.report)
               else ...[
                 _buildComparisonCard(context, report),
                 const SizedBox(height: 14),
@@ -1583,7 +1576,10 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
     required String label,
     required String delta,
   }) {
-    final c = _deltaColor(delta);
+    final amount = double.tryParse(delta.replaceAll('%', '').trim());
+    final c = amount != null && amount > 0
+        ? GrindColors.deltaOf(context)
+        : GrindColors.mutedOf(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
       decoration: BoxDecoration(
@@ -1632,13 +1628,13 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
         label: 'Total Volume',
         value: '${_formatVolumeKg(report.totalVolume)} kg',
         icon: Icons.bar_chart_rounded,
-        color: GrindColors.blue,
+        color: GrindColors.neutralMark,
       ),
       (
         label: 'Duration',
         value: '${_hubFormatInt(report.totalDuration)} min',
         icon: Icons.timer_rounded,
-        color: GrindColors.amber,
+        color: GrindColors.neutralMark,
       ),
       (
         label: 'Calories Burned',
@@ -1650,32 +1646,31 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
         label: 'Avg Daily Calories',
         value: '${_hubFormatInt(report.avgDailyCalories)} kcal',
         icon: Icons.restaurant_rounded,
-        color: GrindColors.emerald,
+        color: GrindColors.neutralMark,
       ),
       (
         label: 'Avg Daily Protein',
         value: '${report.avgDailyProtein} g',
         icon: Icons.egg_alt_rounded,
-        color: GrindColors.blue,
+        color: GrindColors.neutralMark,
       ),
       (
         label: 'Body Weight Change',
         value: weightDeltaStr,
         icon: Icons.monitor_weight_rounded,
-        color:
-            report.weightChange <= 0 ? GrindColors.emerald : GrindColors.amber,
+        color: GrindColors.neutralMark,
       ),
       (
         label: 'PRs Set',
         value: '${report.prsSet}',
         icon: Icons.emoji_events_rounded,
-        color: GrindColors.amber,
+        color: GrindColors.neutralMark,
       ),
       (
         label: 'Active Streak',
         value: '${report.streakDays} days',
         icon: Icons.bolt_rounded,
-        color: GrindColors.emerald,
+        color: GrindColors.neutralMark,
       ),
     ];
 
@@ -1695,65 +1690,35 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final cols = constraints.maxWidth >= 520 ? 3 : 2;
-                return GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: stats.length,
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: cols,
-                    mainAxisSpacing: 8,
-                    crossAxisSpacing: 8,
-                    mainAxisExtent: 82,
-                  ),
-                  itemBuilder: (_, i) {
-                    final item = stats[i];
-                    return Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.surface,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: _hubBorderColor(context)),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(item.icon, size: 15, color: item.color),
-                              const SizedBox(width: 5),
-                              Expanded(
-                                child: Text(
-                                  item.label,
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: _hubMutedColor(context),
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                          Text(
-                            item.value,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w900,
+            GrindAdaptiveTiles(
+              minTileWidth: 120,
+              children: [
+                for (final item in stats)
+                  GrindSurfaceCard(
+                    elevated: true,
+                    emberCorner: true,
+                    padding: const EdgeInsets.all(10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(item.icon,
+                                size: 15, color: _hubMutedColor(context)),
+                            const SizedBox(width: 5),
+                            Expanded(
+                              child: Text(item.label,
+                                  style: GrindText.caption(context)),
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                );
-              },
+                          ],
+                        ),
+                        const SizedBox(height: 7),
+                        Text(item.value,
+                            style: GrindText.metric(context, size: 16)),
+                      ],
+                    ),
+                  ),
+              ],
             ),
           ],
         ),
@@ -1767,14 +1732,6 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
   ) {
     final entries = report.muscleDistribution.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
-    const palette = [
-      GrindColors.red,
-      GrindColors.blue,
-      GrindColors.emerald,
-      GrindColors.amber,
-      GrindColors.purple,
-    ];
-
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -1890,7 +1847,7 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
                           BarChartRodData(
                             toY: entries[i].value.toDouble().clamp(0, 100),
                             width: 18,
-                            color: palette[i % palette.length],
+                            color: GrindColors.mutedOf(context),
                             borderRadius: const BorderRadius.vertical(
                               top: Radius.circular(6),
                             ),
@@ -1910,7 +1867,7 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
               const SizedBox(height: 14),
               ...List.generate(entries.length, (i) {
                 final entry = entries[i];
-                final color = palette[i % palette.length];
+                final color = GrindColors.mutedOf(context);
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 9),
                   child: Column(

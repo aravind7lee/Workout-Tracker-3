@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="start_workout" android:enabled="true"
+        android:icon="@drawable/ic_stat_grindx" android:shortcutShortLabel="@string/widget_start_label">
+        <intent android:action="www.arav.grindx.START_WORKOUT"
+            android:targetPackage="www.arav.grindx" android:targetClass="www.arav.grindx.MainActivity" />
+    </shortcut>
+</shortcuts>

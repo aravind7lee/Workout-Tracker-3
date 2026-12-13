@@ -1,3 +1,4 @@
+import '../widgets/glass.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -28,7 +29,7 @@ class _PlanWeekCalendarScreenState extends State<PlanWeekCalendarScreen> {
     final state = context.read<AppState>();
     final selected = {...?schedule[day]};
     try {
-      final accepted = await showModalBottomSheet<bool>(
+      final accepted = await showGlassSheet<bool>(
         context: context,
         showDragHandle: true,
         useSafeArea: true,
@@ -77,8 +78,7 @@ class _PlanWeekCalendarScreenState extends State<PlanWeekCalendarScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content: Text('Could not save assignments. Try again.')),
+          GrindMessage(content: Text('Could not save assignments. Try again.')),
         );
       }
     } finally {
@@ -95,7 +95,9 @@ class _PlanWeekCalendarScreenState extends State<PlanWeekCalendarScreen> {
         final schedule = _schedule ?? snapshot.data;
         if (schedule == null) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Week calendar'), actions: const [HistoryCalendarButton(area: HistoryArea.workout)]),
+            appBar: AppBar(title: const Text('Week calendar'), actions: const [
+              HistoryCalendarButton(area: HistoryArea.workout)
+            ]),
             body: GrindPageContainer(
               child: ListView(
                 padding: const EdgeInsets.all(16),
@@ -106,7 +108,9 @@ class _PlanWeekCalendarScreenState extends State<PlanWeekCalendarScreen> {
                         onRetry: () => setState(() => _load =
                             context.read<AppState>().loadPlanCalendar()))
                   else
-                    const GrindSkeletonState(label: 'Loading calendar'),
+                    const GrindSkeletonState(
+                        label: 'Loading calendar',
+                        layout: GrindSkeletonLayout.calendar),
                 ],
               ),
             ),

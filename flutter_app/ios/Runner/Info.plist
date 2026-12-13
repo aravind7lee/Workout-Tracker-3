@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Record a private voice note for your PR Time Capsule.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
@@ -62,6 +66,16 @@
 			</array>
 		</dict>
 	</dict>
+	<key>FlutterDeepLinkingEnabled</key>
+	<false/>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemType</key><string>www.arav.grindx.start-workout</string>
+			<key>UIApplicationShortcutItemTitle</key><string>Start workout</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key><string>dumbbell.fill</string>
+		</dict>
+	</array>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UIBackgroundModes</key>
@@ -73,13 +87,13 @@
 	<key>FirebaseAppDelegateProxyEnabled</key>
 	<true/>
 	<key>NSMotionUsageDescription</key>
-	<string>GRIND-X uses motion and pedometer sensors to track your daily steps.</string>
+	<string>GRIND-X uses motion for daily steps and for the optional tilt effect on trained muscle diagrams.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>GRIND-X optionally records outdoor cardio routes and distance while a cardio timer is active.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose a photo from your library for your GRIND-X athlete profile picture.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Take a profile photo for your GRIND-X athlete account.</string>
+	<string>Take a profile photo or scan a packaged food barcode.</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

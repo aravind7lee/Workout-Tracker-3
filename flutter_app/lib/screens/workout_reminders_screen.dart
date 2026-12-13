@@ -1,3 +1,4 @@
+import '../widgets/glass.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -103,7 +104,7 @@ class _WorkoutRemindersScreenState extends State<WorkoutRemindersScreen> {
       }
       _saved = next;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        GrindMessage(
           content: Text(_enabled
               ? '${_slots.length} reminder${_slots.length == 1 ? '' : 's'} saved.'
               : 'Reminders turned off.'),
@@ -134,7 +135,9 @@ class _WorkoutRemindersScreenState extends State<WorkoutRemindersScreen> {
           children: [
             const GrindDataNotice(),
             if (_loading)
-              const GrindSkeletonState(label: 'Loading reminders')
+              const GrindSkeletonState(
+                  label: 'Loading reminders',
+                  layout: GrindSkeletonLayout.reminders)
             else if (_saved == null)
               GrindErrorState(message: _error!, onRetry: _load)
             else ...[
@@ -180,8 +183,8 @@ class _WorkoutRemindersScreenState extends State<WorkoutRemindersScreen> {
                     onPickTime: () => _pickTime(index),
                     onRemove: _slots.length == 1
                         ? null
-                        : () => setState(() => _slots = [..._slots]
-                          ..removeAt(index)),
+                        : () => setState(
+                            () => _slots = [..._slots]..removeAt(index)),
                   ),
                 if (_slots.length < WorkoutReminderSchedule.maxSlots)
                   OutlinedButton.icon(

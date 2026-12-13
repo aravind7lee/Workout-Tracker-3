@@ -17,6 +17,12 @@
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		97C147092EC40001007C117D /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 97C147082EC40001007C117D /* PrivacyInfo.xcprivacy */; };
+		CE16A0000000000000000004 = { isa = PBXBuildFile; fileRef = CE16A0000000000000000001;  };
+		CE16A0000000000000000005 = { isa = PBXBuildFile; fileRef = CE16A0000000000000000001;  };
+		CE16A0000000000000000006 = { isa = PBXBuildFile; fileRef = CE16A0000000000000000002;  };
+		CE16A0000000000000000007 = { isa = PBXBuildFile; fileRef = CE16A0000000000000000003; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		CE16A0000000000000000015 = {isa = PBXBuildFile; fileRef = CE16A0000000000000000013; };
+		CE16A0000000000000000016 = {isa = PBXBuildFile; fileRef = CE16A0000000000000000014; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -27,6 +33,7 @@
 			remoteGlobalIDString = 97C146ED1CF9000F007C117D;
 			remoteInfo = Runner;
 		};
+		CE16A000000000000000000B = { isa = PBXContainerItemProxy; containerPortal = 97C146E61CF9000F007C117D; proxyType = 1; remoteGlobalIDString = CE16A000000000000000000D; remoteInfo = WorkoutWidget; };
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -40,6 +47,7 @@
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		CE16A000000000000000000A = { isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (CE16A0000000000000000007, ); name = "Embed App Extensions"; runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -61,6 +69,11 @@
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		97C147082EC40001007C117D /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		CE16A0000000000000000001 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutAttributes.swift; sourceTree = "<group>"; };
+		CE16A0000000000000000002 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutWidget.swift; sourceTree = "<group>"; };
+		CE16A0000000000000000003 = { isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = WorkoutWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		CE16A0000000000000000013 = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = rest_countdown_voice.wav; sourceTree = "<group>"; };
+		CE16A0000000000000000014 = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = rest_complete_voice.wav; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -99,6 +112,7 @@
 			isa = PBXGroup;
 			children = (
 				9740EEB11CF90186004384FC /* Flutter */,
+				CE16A0000000000000000008,
 				97C146F01CF9000F007C117D /* Runner */,
 				97C146EF1CF9000F007C117D /* Products */,
 				331C8082294A63A400263BE5 /* RunnerTests */,
@@ -109,6 +123,7 @@
 			isa = PBXGroup;
 			children = (
 				97C146EE1CF9000F007C117D /* Runner.app */,
+				CE16A0000000000000000003,
 				331C8081294A63A400263BE5 /* RunnerTests.xctest */,
 			);
 			name = Products;
@@ -119,6 +134,8 @@
 			children = (
 				97C146FA1CF9000F007C117D /* Main.storyboard */,
 				97C146FD1CF9000F007C117D /* Assets.xcassets */,
+				CE16A0000000000000000014,
+				CE16A0000000000000000013,
 				97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */,
 				97C147021CF9000F007C117D /* Info.plist */,
 				97C147082EC40001007C117D /* PrivacyInfo.xcprivacy */,
@@ -131,6 +148,7 @@
 			path = Runner;
 			sourceTree = "<group>";
 		};
+		CE16A0000000000000000008 = { isa = PBXGroup; children = (CE16A0000000000000000001, CE16A0000000000000000002, ); path = WorkoutWidget; sourceTree = "<group>"; };
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -160,11 +178,13 @@
 				97C146EB1CF9000F007C117D /* Frameworks */,
 				97C146EC1CF9000F007C117D /* Resources */,
 				9705A1C41CF9048500538489 /* Embed Frameworks */,
+				CE16A000000000000000000A,
 				3B06AD1E1E4923F5004D2608 /* Thin Binary */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				CE16A000000000000000000C,
 			);
 			name = Runner;
 			packageProductDependencies = (
@@ -174,6 +194,7 @@
 			productReference = 97C146EE1CF9000F007C117D /* Runner.app */;
 			productType = "com.apple.product-type.application";
 		};
+		CE16A000000000000000000D = { isa = PBXNativeTarget; buildConfigurationList = CE16A000000000000000000E; buildPhases = (CE16A0000000000000000009, ); buildRules = (); dependencies = (); name = WorkoutWidget; productName = WorkoutWidget; productReference = CE16A0000000000000000003; productType = "com.apple.product-type.app-extension"; };
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -211,6 +232,7 @@
 			projectRoot = "";
 			targets = (
 				97C146ED1CF9000F007C117D /* Runner */,
+				CE16A000000000000000000D,
 				331C8080294A63A400263BE5 /* RunnerTests */,
 			);
 		};
@@ -231,6 +253,8 @@
 				97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */,
 				3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */,
 				97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */,
+				CE16A0000000000000000016,
+				CE16A0000000000000000015,
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
 				97C147092EC40001007C117D /* PrivacyInfo.xcprivacy in Resources */,
 			);
@@ -288,9 +312,11 @@
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
+				CE16A0000000000000000004,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		CE16A0000000000000000009 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (CE16A0000000000000000005, CE16A0000000000000000006, ); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -299,6 +325,7 @@
 			target = 97C146ED1CF9000F007C117D /* Runner */;
 			targetProxy = 331C8085294A63A400263BE5 /* PBXContainerItemProxy */;
 		};
+		CE16A000000000000000000C = { isa = PBXTargetDependency; target = CE16A000000000000000000D; targetProxy = CE16A000000000000000000B; };
 /* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
@@ -601,6 +628,9 @@
 			};
 			name = Release;
 		};
+		CE16A000000000000000000F = { isa = XCBuildConfiguration; baseConfigurationReference = 9740EEB21CF90195004384FC; buildSettings = { APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = WorkoutWidget/WorkoutWidget.entitlements; CODE_SIGN_STYLE = Automatic; INFOPLIST_FILE = WorkoutWidget/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 16.2; PRODUCT_BUNDLE_IDENTIFIER = www.arav.grindx.WorkoutWidget; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Debug; };
+		CE16A0000000000000000010 = { isa = XCBuildConfiguration; baseConfigurationReference = 7AFA3C8E1D35360C0083082E; buildSettings = { APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = WorkoutWidget/WorkoutWidget.entitlements; CODE_SIGN_STYLE = Automatic; INFOPLIST_FILE = WorkoutWidget/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 16.2; PRODUCT_BUNDLE_IDENTIFIER = www.arav.grindx.WorkoutWidget; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Release; };
+		CE16A0000000000000000011 = { isa = XCBuildConfiguration; baseConfigurationReference = 7AFA3C8E1D35360C0083082E; buildSettings = { APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = WorkoutWidget/WorkoutWidget.entitlements; CODE_SIGN_STYLE = Automatic; INFOPLIST_FILE = WorkoutWidget/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 16.2; PRODUCT_BUNDLE_IDENTIFIER = www.arav.grindx.WorkoutWidget; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Profile; };
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -634,6 +664,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		CE16A000000000000000000E = { isa = XCConfigurationList; buildConfigurations = (CE16A000000000000000000F, CE16A0000000000000000010, CE16A0000000000000000011, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */

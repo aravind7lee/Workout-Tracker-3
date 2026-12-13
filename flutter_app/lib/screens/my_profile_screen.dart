@@ -1,3 +1,4 @@
+import '../widgets/glass.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -42,7 +43,6 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
   bool _savingInfo = false;
   bool _uploadingPhoto = false;
   bool _refreshing = false;
-  DateTime? _lastSyncAt;
 
   @override
   void initState() {
@@ -52,7 +52,6 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
     _emailCtrl = TextEditingController(text: user?.email ?? '');
     _phoneCtrl = TextEditingController(text: user?.phone ?? '');
     _locationCtrl = TextEditingController(text: user?.location ?? '');
-    _lastSyncAt = DateTime.now();
   }
 
   @override
@@ -80,9 +79,6 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
       }
       if (!mounted) return;
       _syncControllersFromUser(state.currentUser);
-      if (!state.isCloudUser || state.isOnline && state.syncIsCurrent) {
-        setState(() => _lastSyncAt = DateTime.now());
-      }
       _showSnack(!state.isCloudUser || state.isOnline && state.syncIsCurrent
           ? 'Profile refreshed'
           : 'Showing your saved profile.');
@@ -116,7 +112,6 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
       if (!mounted) return;
       setState(() {
         _uploadingPhoto = false;
-        _lastSyncAt = DateTime.now();
       });
       _showSnack('Profile photo updated.');
     } catch (e) {
@@ -128,7 +123,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
 
   Future<void> _showPhotoActionSheet(AppState state) async {
     final hasPhoto = (state.currentUser?.profileImage ?? '').trim().isNotEmpty;
-    await showModalBottomSheet<void>(
+    await showGlassSheet<void>(
       context: context,
       backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
@@ -187,11 +182,11 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                   leading: Container(
                     padding: const EdgeInsets.all(9),
                     decoration: BoxDecoration(
-                      color: GrindColors.blue.withValues(alpha: 0.14),
+                      color: GrindColors.neutralMark.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Icon(Icons.camera_alt_rounded,
-                        color: GrindColors.blue),
+                        color: GrindColors.neutralMark),
                   ),
                   title: const Text('Take Photo with Camera',
                       style: TextStyle(fontWeight: FontWeight.w800)),
@@ -206,11 +201,11 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                     leading: Container(
                       padding: const EdgeInsets.all(9),
                       decoration: BoxDecoration(
-                        color: GrindColors.amber.withValues(alpha: 0.14),
+                        color: GrindColors.neutralMark.withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: const Icon(Icons.delete_outline_rounded,
-                          color: GrindColors.amber),
+                          color: GrindColors.neutralMark),
                     ),
                     title: const Text('Remove Photo',
                         style: TextStyle(fontWeight: FontWeight.w800)),
@@ -265,7 +260,6 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
       if (!mounted) return;
       setState(() {
         _editingInfo = false;
-        _lastSyncAt = DateTime.now();
       });
       _showSnack(
         state.isCloudUser && state.isOnline
@@ -292,7 +286,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
     final formKey = GlobalKey<FormState>();
     bool saving = false;
 
-    await showModalBottomSheet<void>(
+    await showGlassSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Theme.of(context).colorScheme.surface,
@@ -491,7 +485,6 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final user = state.currentUser;
-    final isOnline = state.isCloudUser && state.isOnline;
     final muted = _muted(context);
     final border = _border(context);
 
@@ -503,14 +496,6 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
         ? weightForBmi / math.pow(heightCm / 100.0, 2)
         : null;
 
-    final syncTime = _lastSyncAt;
-    final syncLabel = syncTime == null
-        ? null
-        : MaterialLocalizations.of(context).formatTimeOfDay(
-            TimeOfDay.fromDateTime(syncTime),
-            alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-          );
-
     final memberSince = user?.createdAt != null
         ? '${user!.createdAt!.day.toString().padLeft(2, '0')}/${user.createdAt!.month.toString().padLeft(2, '0')}/${user.createdAt!.year}'
         : (user?.isOfflineGuest == true
@@ -521,6 +506,9 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        forceMaterialTransparency: true,
+        flexibleSpace: const GlassHeader(),
         title: widget.onOpenMenu == null
             ? const Text('Profile')
             : const GrindBrandedTitle('Profile'),
@@ -616,6 +604,15 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                         ),
                       ],
                     ),
+                    if (!_editingInfo)
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          _syncControllersFromUser(user);
+                          setState(() => _editingInfo = true);
+                        },
+                        icon: const Icon(Icons.edit_outlined, size: 16),
+                        label: const Text('Edit profile'),
+                      ),
                     const SizedBox(height: 12),
                     GrindAdaptiveTiles(
                       minTileWidth: 75,
@@ -626,7 +623,9 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                           ('Day streak', state.currentStreakDays),
                         ])
                           GrindSurfaceCard(
-                            padding: const EdgeInsets.all(10),
+                            emberCorner: true,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 10),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -644,196 +643,99 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                 ),
               ),
               const SizedBox(height: 20),
-              // PROFILE INFO CARD (View + Inline Edit)
-              Card(
-                margin: EdgeInsets.zero,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
+              if (_editingInfo)
+                GrindSurfaceCard(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text('Profile info',
-                                style: GrindText.sectionTitle(context)),
-                          ),
-                          if (!_editingInfo)
-                            FilledButton.icon(
-                              onPressed: () {
-                                _syncControllersFromUser(user);
-                                setState(() => _editingInfo = true);
-                              },
-                              style: FilledButton.styleFrom(
-                                minimumSize: const Size(0, 36),
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 14, vertical: 8),
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(999)),
-                              ),
-                              icon: const Icon(Icons.edit_rounded, size: 15),
-                              label: const Text('EDIT',
-                                  style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w800)),
+                      Text('Edit profile',
+                          style: GrindText.sectionTitle(context)),
+                      const SizedBox(height: 12),
+                      Form(
+                        key: _editFormKey,
+                        child: Column(
+                          children: [
+                            TextFormField(
+                              controller: _nameCtrl,
+                              decoration:
+                                  const InputDecoration(labelText: 'Full Name'),
+                              validator: (v) => (v == null || v.trim().isEmpty)
+                                  ? 'Full Name required'
+                                  : null,
                             ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      if (_editingInfo)
-                        Form(
-                          key: _editFormKey,
-                          child: Column(
-                            children: [
-                              TextFormField(
-                                controller: _nameCtrl,
-                                decoration: const InputDecoration(
-                                    labelText: 'Full Name'),
-                                validator: (v) =>
-                                    (v == null || v.trim().isEmpty)
-                                        ? 'Full Name required'
-                                        : null,
-                              ),
-                              const SizedBox(height: 12),
-                              TextFormField(
-                                controller: _emailCtrl,
-                                keyboardType: TextInputType.emailAddress,
-                                decoration: const InputDecoration(
-                                    labelText: 'Email Address'),
-                                validator: (v) {
-                                  final t = (v ?? '').trim();
-                                  if (t.isEmpty || !t.contains('@')) {
-                                    return 'Valid email required';
-                                  }
-                                  return null;
-                                },
-                              ),
-                              const SizedBox(height: 12),
-                              TextFormField(
-                                controller: _phoneCtrl,
-                                keyboardType: TextInputType.phone,
-                                decoration: const InputDecoration(
-                                    labelText: 'Phone (optional)'),
-                              ),
-                              const SizedBox(height: 12),
-                              TextFormField(
-                                controller: _locationCtrl,
-                                decoration: const InputDecoration(
-                                    labelText:
-                                        'Location / Home Gym (optional)'),
-                              ),
-                              const SizedBox(height: 16),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: OutlinedButton(
-                                      onPressed: _savingInfo
-                                          ? null
-                                          : () {
-                                              _syncControllersFromUser(user);
-                                              setState(
-                                                  () => _editingInfo = false);
-                                            },
-                                      child: const Text('CANCEL',
-                                          style: TextStyle(
-                                              fontWeight: FontWeight.w800)),
-                                    ),
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              controller: _emailCtrl,
+                              keyboardType: TextInputType.emailAddress,
+                              decoration: const InputDecoration(
+                                  labelText: 'Email Address'),
+                              validator: (v) {
+                                final t = (v ?? '').trim();
+                                if (t.isEmpty || !t.contains('@')) {
+                                  return 'Valid email required';
+                                }
+                                return null;
+                              },
+                            ),
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              controller: _phoneCtrl,
+                              keyboardType: TextInputType.phone,
+                              decoration: const InputDecoration(
+                                  labelText: 'Phone (optional)'),
+                            ),
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              controller: _locationCtrl,
+                              decoration: const InputDecoration(
+                                  labelText: 'Location / Home Gym (optional)'),
+                            ),
+                            const SizedBox(height: 16),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton(
+                                    onPressed: _savingInfo
+                                        ? null
+                                        : () {
+                                            _syncControllersFromUser(user);
+                                            setState(
+                                                () => _editingInfo = false);
+                                          },
+                                    child: const Text('CANCEL',
+                                        style: TextStyle(
+                                            fontWeight: FontWeight.w800)),
                                   ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: FilledButton.icon(
-                                      onPressed: _savingInfo
-                                          ? null
-                                          : () => _saveProfileInfo(state),
-                                      icon: _savingInfo
-                                          ? const SizedBox(
-                                              width: 16,
-                                              height: 16,
-                                              child: CircularProgressIndicator(
-                                                  strokeWidth: 2,
-                                                  color: Colors.white),
-                                            )
-                                          : const Icon(Icons.save_rounded,
-                                              size: 17),
-                                      label: const Text('SAVE',
-                                          style: TextStyle(
-                                              fontWeight: FontWeight.w800)),
-                                    ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: FilledButton.icon(
+                                    onPressed: _savingInfo
+                                        ? null
+                                        : () => _saveProfileInfo(state),
+                                    icon: _savingInfo
+                                        ? const SizedBox(
+                                            width: 16,
+                                            height: 16,
+                                            child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                color: Colors.white),
+                                          )
+                                        : const Icon(Icons.save_rounded,
+                                            size: 17),
+                                    label: const Text('SAVE',
+                                        style: TextStyle(
+                                            fontWeight: FontWeight.w800)),
                                   ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        )
-                      else ...[
-                        _ProfileInfoField(
-                            label: 'Full Name',
-                            value: user?.name ?? 'Not set',
-                            muted: muted),
-                        _ProfileInfoField(
-                            label: 'Email Address',
-                            value: (user?.email.trim().isNotEmpty ?? false)
-                                ? user!.email
-                                : 'Not set',
-                            muted: muted),
-                        if ((user?.phone ?? '').trim().isNotEmpty)
-                          _ProfileInfoField(
-                              label: 'Phone', value: user!.phone, muted: muted),
-                        if ((user?.location ?? '').trim().isNotEmpty)
-                          _ProfileInfoField(
-                              label: 'Location',
-                              value: user!.location,
-                              muted: muted),
-                        _ProfileInfoField(
-                            label: 'Member Since',
-                            value: user?.createdAt == null
-                                ? 'Not set'
-                                : memberSince,
-                            muted: muted),
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Account Status',
-                                style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: muted),
-                              ),
-                              const SizedBox(height: 4),
-                              Row(
-                                children: [
-                                  Container(
-                                    width: 8,
-                                    height: 8,
-                                    decoration: BoxDecoration(
-                                      color: isOnline ? GrindColors.red : muted,
-                                      shape: BoxShape.circle,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 7),
-                                  Expanded(
-                                    child: Text(
-                                      isOnline ? 'Active' : 'Offline',
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 13.5,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ],
                   ),
                 ),
-              ),
               const SizedBox(height: 14),
 
               Card(
@@ -841,44 +743,6 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                 clipBehavior: Clip.antiAlias,
                 child: Column(
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 8,
-                            height: 8,
-                            decoration: BoxDecoration(
-                              color: state.socketConnected
-                                  ? GrindColors.emeraldTextOf(context)
-                                  : muted,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            state.socketConnected
-                                ? 'LIVE SYNC'
-                                : isOnline
-                                    ? 'CONNECTING'
-                                    : 'OFFLINE MODE',
-                            style: GrindText.mono(context,
-                                size: 10.5, weight: FontWeight.w800),
-                          ),
-                          const Spacer(),
-                          if (syncLabel != null)
-                            Flexible(
-                              child: Text(
-                                'UPDATED $syncLabel',
-                                textAlign: TextAlign.right,
-                                overflow: TextOverflow.ellipsis,
-                                style: GrindText.mono(context,
-                                    size: 10.5, color: muted),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
                     _AccountActionRow(
                       icon: Icons.refresh_rounded,
                       label: 'Refresh profile',
@@ -1024,7 +888,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                     Divider(height: 1, color: border),
                     ListTile(
                       leading: const Icon(Icons.military_tech_rounded,
-                          color: GrindColors.amber),
+                          color: GrindColors.neutralMark),
                       title: const Text('Achievements & Trophies',
                           style: TextStyle(fontWeight: FontWeight.w800)),
                       subtitle: Text(
@@ -1040,7 +904,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                     Divider(height: 1, color: border),
                     ListTile(
                       leading: const Icon(Icons.history_rounded,
-                          color: GrindColors.blue),
+                          color: GrindColors.neutralMark),
                       title: const Text('Workout History & Activity',
                           style: TextStyle(fontWeight: FontWeight.w800)),
                       subtitle: Text(
@@ -1056,7 +920,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                     Divider(height: 1, color: border),
                     ListTile(
                       leading: const Icon(Icons.settings_rounded,
-                          color: GrindColors.emerald),
+                          color: GrindColors.neutralMark),
                       title: const Text('App Settings & Notifications',
                           style: TextStyle(fontWeight: FontWeight.w800)),
                       subtitle: Text(
@@ -1092,8 +956,8 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
-      ..showSnackBar(
-          SnackBar(content: Text(msg), duration: const Duration(seconds: 2)));
+      ..showSnackBar(GrindMessage(
+          content: Text(msg), duration: const Duration(seconds: 2)));
   }
 
   Color _muted(BuildContext ctx) => Theme.of(ctx).brightness == Brightness.dark
@@ -1103,40 +967,6 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
   Color _border(BuildContext ctx) => Theme.of(ctx).brightness == Brightness.dark
       ? GrindColors.darkBorder
       : GrindColors.lightBorder;
-}
-
-class _ProfileInfoField extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color muted;
-
-  const _ProfileInfoField({
-    required this.label,
-    required this.value,
-    required this.muted,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-                fontSize: 11.5, fontWeight: FontWeight.w700, color: muted),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            value,
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _FullScreenProfilePhotoPage extends StatelessWidget {
@@ -1361,8 +1191,10 @@ class _ProfilePhotoCropperScreenState extends State<ProfilePhotoCropperScreen> {
         ],
       ),
       body: img == null
-          ? const Center(
-              child: CircularProgressIndicator(color: GrindColors.red))
+          ? const Padding(
+              padding: EdgeInsets.all(16),
+              child: GrindSkeletonState(
+                  label: 'Loading photo', layout: GrindSkeletonLayout.photo))
           : Column(
               children: [
                 const SizedBox(height: 8),
@@ -1506,7 +1338,7 @@ class _ProfilePhotoCropperScreenState extends State<ProfilePhotoCropperScreen> {
                           child: FilledButton.icon(
                             onPressed: _exporting ? null : _confirmCrop,
                             style: FilledButton.styleFrom(
-                              backgroundColor: GrindColors.emerald,
+                              backgroundColor: GrindColors.neutralMark,
                               foregroundColor: Colors.white,
                               minimumSize: const Size.fromHeight(48),
                               shape: RoundedRectangleBorder(

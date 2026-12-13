@@ -117,11 +117,19 @@ class WorkoutReminderScheduler {
   static Future<tz.Location> deviceLocation() async {
     final zone = await _device.invokeMethod<String>('timeZone');
     if (zone == null) throw StateError('Device time zone is unavailable');
-    if (!_timeZonesLoaded) {
-      tz_data.initializeTimeZones();
-      _timeZonesLoaded = true;
-    }
+    _initializeTimeZones();
     return tz.getLocation(zone);
+  }
+
+  static tz.Location get utc {
+    _initializeTimeZones();
+    return tz.UTC;
+  }
+
+  static void _initializeTimeZones() {
+    if (_timeZonesLoaded) return;
+    tz_data.initializeTimeZones();
+    _timeZonesLoaded = true;
   }
 
   static Future<Set<int>> _pendingExtraIds(
@@ -193,8 +201,8 @@ class WorkoutReminderScheduler {
           continue;
         }
         final days = (day - now.weekday) % 7;
-        var next = tz.TZDateTime(location, now.year, now.month,
-            now.day + days, slot.hour, slot.minute);
+        var next = tz.TZDateTime(location, now.year, now.month, now.day + days,
+            slot.hour, slot.minute);
         if (!next.isAfter(now)) {
           next = tz.TZDateTime(location, now.year, now.month,
               now.day + days + 7, slot.hour, slot.minute);

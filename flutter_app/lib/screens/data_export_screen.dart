@@ -1,3 +1,4 @@
+import '../widgets/glass.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -112,7 +113,7 @@ class _DataExportScreenState extends State<DataExportScreen> {
     if (!mounted) return;
     setState(() => _copying = false);
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+        .showSnackBar(GrindMessage(content: Text(message)));
   }
 
   @override

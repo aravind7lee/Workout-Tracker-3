@@ -1,7 +1,10 @@
+import '../widgets/glass.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/app_models.dart';
+import '../models/workout_tip.dart';
+import '../services/fcm_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
@@ -59,7 +62,9 @@ class _TrainingNotificationsScreenState
               children: [
                 const GrindDataNotice(),
                 if (snapshot.connectionState != ConnectionState.done)
-                  const GrindSkeletonState(label: 'Loading notifications')
+                  const GrindSkeletonState(
+                      label: 'Loading notifications',
+                      layout: GrindSkeletonLayout.notifications)
                 else if (snapshot.hasError)
                   GrindErrorState(
                       message: 'Could not load notifications.',
@@ -125,7 +130,8 @@ class _SettingsFormState extends State<_SettingsForm> {
     }
     if (!mounted) return;
     setState(() => _busy = false);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(status)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(GrindMessage(content: Text(status)));
   }
 
   Widget _choice<T>(String title, T current, Map<T, String> values,
@@ -167,6 +173,17 @@ class _SettingsFormState extends State<_SettingsForm> {
     final state = context.watch<AppState>();
     return Scaffold(
       appBar: AppBar(title: Text(widget.title)),
+      bottomNavigationBar: SafeArea(
+        minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        child: FilledButton(
+          onPressed: _busy ? null : _save,
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            shape: const StadiumBorder(),
+          ),
+          child: Text(_busy ? 'Saving…' : 'Save preferences'),
+        ),
+      ),
       body: GrindPageContainer(
         child: ListView(
           padding: const EdgeInsets.all(16),
@@ -203,6 +220,13 @@ class _SettingsFormState extends State<_SettingsForm> {
                         title: const Text('Dark mode'),
                         value: state.isDark,
                         onChanged: _busy ? null : (_) => state.toggleTheme()),
+                    SwitchListTile(
+                      title: const Text('Reduce transparency'),
+                      subtitle: const Text(
+                          'Use solid navigation, controls and surfaces'),
+                      value: state.reduceTransparency,
+                      onChanged: state.setReduceTransparency,
+                    ),
                     _choice(
                         'Weight units',
                         _draft.units,
@@ -225,20 +249,71 @@ class _SettingsFormState extends State<_SettingsForm> {
                         },
                         (value) => _draft =
                             _draft.copyWith(defaultRestSeconds: value)),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Rest cue'),
+                      subtitle:
+                          const Text('Voice announces the final ten seconds'),
+                      trailing: DropdownButton<RestCue>(
+                        value: context.watch<AppState>().restCue,
+                        onChanged: (cue) {
+                          if (cue != null) {
+                            context.read<AppState>().setRestCue(cue);
+                          }
+                        },
+                        items: [
+                          for (final cue in RestCue.values)
+                            DropdownMenuItem(
+                              value: cue,
+                              child: Text(switch (cue) {
+                                RestCue.voice => 'Voice',
+                                RestCue.tone => 'Tone',
+                                RestCue.off => 'Off',
+                              }),
+                            ),
+                        ],
+                      ),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Ghost Lifter'),
+                      subtitle: const Text(
+                          'Compare working sets with your last session'),
+                      value: context.watch<AppState>().ghostLifter,
+                      onChanged: context.read<AppState>().setGhostLifter,
+                    ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Replay workout tips'),
+                      trailing: const Icon(Icons.replay_rounded),
+                      onTap: () async {
+                        await state.replayWorkoutTips();
+                        if (!context.mounted) return;
+                        await showGlassSheet<void>(
+                          context: context,
+                          showDragHandle: true,
+                          builder: (_) => SafeArea(
+                            child: ListView(
+                              shrinkWrap: true,
+                              padding: const EdgeInsets.all(16),
+                              children: [
+                                Text('Workout tips',
+                                    style: GrindText.sectionTitle(context)),
+                                for (final tip in WorkoutTip.values)
+                                  ListTile(
+                                      title: Text(tip.title),
+                                      subtitle: Text(tip.body)),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
                     _switch('Automatic backup', _draft.autoSync,
                         (on) => _draft = _draft.copyWith(autoSync: on)),
                   ],
                 ],
               ),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _busy ? null : _save,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(48, 48),
-                shape: const StadiumBorder(),
-              ),
-              child: Text(_busy ? 'Saving…' : 'Save preferences'),
             ),
           ],
         ),

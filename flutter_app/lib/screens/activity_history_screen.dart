@@ -9,41 +9,26 @@ import 'chats_community_screen.dart';
 import 'workouts_history_details_screen.dart';
 
 enum HistoryArea {
-  all('All', Icons.apps_rounded, GrindColors.red),
-  workout('Workouts', Icons.fitness_center_rounded, GrindColors.red),
-  records('Records', Icons.emoji_events_outlined, GrindColors.amber),
-  cardio('Cardio', Icons.directions_run_rounded, GrindColors.cyan),
-  steps('Steps', Icons.directions_walk_rounded, GrindColors.emerald),
-  meals('Nutrition', Icons.restaurant_outlined, GrindColors.orange),
-  water('Hydration', Icons.water_drop_outlined, GrindColors.blue),
-  body('Body', Icons.monitor_weight_outlined, GrindColors.violet),
-  streak('Streaks', Icons.local_fire_department_outlined, GrindColors.rose);
+  all('All', Icons.apps_rounded),
+  workout('Workouts', Icons.fitness_center_rounded),
+  records('Records', Icons.emoji_events_outlined),
+  cardio('Cardio', Icons.directions_run_rounded),
+  steps('Steps', Icons.directions_walk_rounded),
+  meals('Nutrition', Icons.restaurant_outlined),
+  water('Hydration', Icons.water_drop_outlined),
+  body('Body', Icons.monitor_weight_outlined),
+  streak('Streaks', Icons.local_fire_department_outlined);
 
-  const HistoryArea(this.label, this.icon, this.accent);
+  const HistoryArea(this.label, this.icon);
   final String label;
   final IconData icon;
-  final Color accent;
 
-  Color foreground(BuildContext context) {
-    if (Theme.of(context).brightness == Brightness.dark) {
-      return switch (this) {
-        all || workout => GrindColors.redBright,
-        water => GrindColors.sky,
-        body => const Color(0xFFC4A7FF),
-        _ => accent,
-      };
-    }
+  Color foreground(BuildContext context) => this == records
+      ? GrindColors.redTextOf(context)
+      : GrindColors.mutedOf(context);
 
-    return switch (this) {
-      all || workout => GrindColors.redDark,
-      records || meals => const Color(0xFF92400E),
-      cardio => const Color(0xFF155E75),
-      steps => const Color(0xFF065F46),
-      water => const Color(0xFF1D4ED8),
-      body => const Color(0xFF6332B8),
-      streak => const Color(0xFFA51E42),
-    };
-  }
+  Color mark(BuildContext context) =>
+      this == records ? GrindColors.red : GrindColors.textOf(context);
 }
 
 class HistoryCalendarButton extends StatelessWidget {
@@ -164,10 +149,7 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
     String weight(double kg) =>
         '${(imperial ? kg * 2.20462 : kg).toStringAsFixed(1)} $unit';
     for (final workout in state.workouts) {
-      add(
-          HistoryArea.workout,
-          workout.completedAt,
-          workout.title,
+      add(HistoryArea.workout, workout.completedAt, workout.title,
           '${workout.durationMinutes} min · ${weight(workout.totalVolume)} · ${workout.exercises.length} exercises',
           workoutId: workout.localId);
     }
@@ -180,10 +162,7 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
           '${meal.calories.round()} kcal · P ${meal.protein.round()} g · C ${meal.carbs.round()} g · F ${meal.fat.round()} g');
     }
     for (final metric in state.bodyMetrics) {
-      add(
-          HistoryArea.body,
-          metric.date,
-          'Body weight',
+      add(HistoryArea.body, metric.date, 'Body weight',
           '${weight(metric.weight)}${metric.bodyFatPercentage == null ? '' : ' · ${metric.bodyFatPercentage}% body fat'}');
     }
     for (final day in state.streakCheckInDates) {
@@ -191,8 +170,7 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
           'Training day logged',
           timed: false);
     }
-    for (final session
-        in data?.sessions ?? const <CardioSessionRecord>[]) {
+    for (final session in data?.sessions ?? const <CardioSessionRecord>[]) {
       add(
           HistoryArea.cardio,
           session.completedAt,
@@ -207,13 +185,14 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
     }
     for (final water in data?.water ?? const <HydrationRecord>[]) {
       if (water.amountMl > 0) {
-        add(HistoryArea.water, DateTime.tryParse(water.dateKey),
-            'Water logged', '${water.amountMl} of ${water.targetMl} mL',
+        add(HistoryArea.water, DateTime.tryParse(water.dateKey), 'Water logged',
+            '${water.amountMl} of ${water.targetMl} mL',
             timed: false);
       }
     }
     entries.sort((a, b) {
-      final day = DateUtils.dateOnly(b.date).compareTo(DateUtils.dateOnly(a.date));
+      final day =
+          DateUtils.dateOnly(b.date).compareTo(DateUtils.dateOnly(a.date));
       if (day != 0) return day;
       // Day-level records sit after timed ones within the same day.
       if (a.timed != b.timed) return a.timed ? -1 : 1;
@@ -253,7 +232,8 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
             ? 'This week'
             : '${weekStart.year}')
         : dates.formatFullDate(_date);
-    final canGoNext = _week ? weekEnd.isBefore(_offset(today, 1)) : _date.isBefore(today);
+    final canGoNext =
+        _week ? weekEnd.isBefore(_offset(today, 1)) : _date.isBefore(today);
     final gutter = GrindLayout.gutter(context);
 
     return FutureBuilder(
@@ -332,8 +312,8 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
                         onPrevious: () => setState(
                             () => _date = _offset(_date, _week ? -7 : -1)),
                         onNext: canGoNext
-                            ? () => setState(() => _date = _clampToToday(
-                                _offset(_date, _week ? 7 : 1)))
+                            ? () => setState(() => _date =
+                                _clampToToday(_offset(_date, _week ? 7 : 1)))
                             : null,
                         onPick: _pickDate,
                       ),
@@ -373,7 +353,9 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
                       ],
                       if (loading && entries.isEmpty) ...[
                         const SizedBox(height: 16),
-                        const GrindSkeletonState(label: 'Loading activity'),
+                        const GrindSkeletonState(
+                            label: 'Loading activity',
+                            layout: GrindSkeletonLayout.timeline),
                       ],
                     ]),
                   ),
@@ -617,16 +599,16 @@ class _WeekStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dates = MaterialLocalizations.of(context);
-    final duration = GrindLayout.motionDuration(
-        context, const Duration(milliseconds: 200));
+    final duration =
+        GrindLayout.motionDuration(context, const Duration(milliseconds: 200));
     return GrindSurfaceCard(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
       child: Row(
         children: [
           for (var i = 0; i < 7; i++)
             Builder(builder: (context) {
-              final day = DateTime(
-                  weekStart.year, weekStart.month, weekStart.day + i);
+              final day =
+                  DateTime(weekStart.year, weekStart.month, weekStart.day + i);
               final future = day.isAfter(today);
               final isSelected = selected == day;
               final isToday = day == today;
@@ -841,7 +823,7 @@ class _PeriodSummary extends StatelessWidget {
                       flex: counts[area]!,
                       child: Container(
                         margin: const EdgeInsetsDirectional.only(end: 2),
-                        color: area.accent,
+                        color: area.mark(context),
                       ),
                     ),
                 ],
@@ -861,7 +843,7 @@ class _PeriodSummary extends StatelessWidget {
                       width: 8,
                       height: 8,
                       decoration: BoxDecoration(
-                          color: area.accent, shape: BoxShape.circle),
+                          color: area.mark(context), shape: BoxShape.circle),
                     ),
                     const SizedBox(width: 5),
                     Text('${area.label} ${counts[area]}',
@@ -932,7 +914,7 @@ class _EntryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = entry.area.accent;
+    final accent = entry.area.mark(context);
     final foreground = entry.area.foreground(context);
     final time = entry.timed
         ? MaterialLocalizations.of(context).formatTimeOfDay(

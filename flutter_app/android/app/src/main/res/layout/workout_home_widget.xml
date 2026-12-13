@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center_vertical"
+    android:padding="12dp" android:background="#1C1B1A">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="@string/widget_today_label" android:textColor="#F7F7F7" android:textSize="12sp" />
+    <TextView android:id="@+id/today_workout"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:maxLines="2" android:ellipsize="end"
+        android:textStyle="bold" android:textColor="#FFFFFF" android:textSize="17sp" />
+    <TextView android:id="@+id/widget_start_workout"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="44dp"
+        android:gravity="center_vertical" android:textStyle="bold"
+        android:text="@string/widget_start_label" android:textColor="#FF8B7D" android:textSize="14sp" />
+</LinearLayout>

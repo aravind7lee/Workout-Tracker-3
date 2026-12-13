@@ -81,7 +81,9 @@ class CoachReadinessScreen extends StatelessWidget {
           children: [
             const GrindDataNotice(),
             if (!hasHistory && state.isOnline && state.isSyncing)
-              const GrindSkeletonState(label: 'Loading training history')
+              const GrindSkeletonState(
+                  label: 'Loading training history',
+                  layout: GrindSkeletonLayout.readiness)
             else if (!hasHistory)
               const GrindEmptyState(
                 icon: Icons.insights_outlined,

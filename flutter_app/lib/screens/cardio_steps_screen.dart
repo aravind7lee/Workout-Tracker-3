@@ -1,3 +1,4 @@
+import '../widgets/glass.dart';
 import 'activity_history_screen.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
@@ -86,7 +87,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
 
   Future<void> _chooseSport(AppState state) async {
     var query = '';
-    final selected = await showModalBottomSheet<String>(
+    final selected = await showGlassSheet<String>(
       context: context,
       showDragHandle: true,
       useSafeArea: true,
@@ -159,7 +160,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
   Future<void> _chooseReferenceRoute(AppState state) async {
     final routes = state.cardioSessions
         .where((session) => session.routePoints.length >= 2);
-    final selected = await showModalBottomSheet<CardioSessionRecord>(
+    final selected = await showGlassSheet<CardioSessionRecord>(
       context: context,
       showDragHandle: true,
       useSafeArea: true,
@@ -222,7 +223,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
-      ..showSnackBar(SnackBar(content: Text(msg)));
+      ..showSnackBar(GrindMessage(content: Text(msg)));
   }
 
   Future<void> _openEditStepGoalDialog(AppState state) async {
@@ -231,7 +232,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
 
     final saved = await showDialog<int>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => GlassAlert(
         title: const Text('Daily Step Goal',
             style: TextStyle(fontWeight: FontWeight.w900)),
         content: Form(
@@ -294,7 +295,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
     String modalIntensity = state.cardioIntensity;
     bool saving = false;
 
-    final savedRecord = await showModalBottomSheet<CardioSessionRecord>(
+    final savedRecord = await showGlassSheet<CardioSessionRecord>(
       context: context,
       isScrollControlled: true,
       builder: (ctx) {
@@ -443,7 +444,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                             return ChoiceChip(
                               label: Text(level),
                               selected: sel,
-                              selectedColor: GrindColors.cyan,
+                              selectedColor: GrindColors.neutralMark,
                               labelStyle: TextStyle(
                                 color: sel ? Colors.white : null,
                                 fontSize: 12,
@@ -547,7 +548,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
       AppState state, CardioSessionRecord session) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => GlassAlert(
         title: const Text('Delete Cardio Session?',
             style: TextStyle(fontWeight: FontWeight.w900)),
         content: Text('Remove "${session.title}" from cardio history?'),
@@ -576,7 +577,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
     final pace = _formatPace(session.durationSeconds, session.distanceKm,
         isImperial: isImperial);
 
-    showModalBottomSheet<void>(
+    showGlassSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (ctx) => SafeArea(
@@ -610,7 +611,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                   Expanded(
                     child: GrindMetricTile(
                       icon: Icons.straighten_rounded,
-                      accent: GrindColors.emerald,
+                      accent: GrindColors.neutralMark,
                       label: session.distanceSource == 'gps_measured'
                           ? 'GPS Distance'
                           : 'Distance',
@@ -621,7 +622,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                   Expanded(
                     child: GrindMetricTile(
                       icon: Icons.speed_rounded,
-                      accent: GrindColors.cyan,
+                      accent: GrindColors.neutralMark,
                       label: 'Avg Pace',
                       value: pace,
                     ),
@@ -806,7 +807,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                         child: FilterChip(
                           label: Text(f),
                           selected: sel,
-                          selectedColor: GrindColors.cyan,
+                          selectedColor: GrindColors.neutralMark,
                           checkmarkColor: Colors.white,
                           labelStyle: TextStyle(
                             color: sel ? Colors.white : null,
@@ -917,7 +918,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
           Expanded(
             child: GrindMetricTile(
               icon: Icons.straighten_rounded,
-              accent: GrindColors.cyan,
+              accent: GrindColors.neutralMark,
               label: 'Est. Distance',
               value: hasSteps ? distText : '0.00',
               sublabel: 'Step stride est.',
@@ -927,7 +928,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
           Expanded(
             child: GrindMetricTile(
               icon: Icons.local_fire_department_rounded,
-              accent: GrindColors.amber,
+              accent: GrindColors.neutralMark,
               label: 'Est. Burn',
               value: '$estCal kcal',
               sublabel: 'Step weight est.',
@@ -937,7 +938,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
           Expanded(
             child: GrindMetricTile(
               icon: Icons.timer_rounded,
-              accent: GrindColors.emerald,
+              accent: GrindColors.neutralMark,
               label: '7d Cardio',
               value: '$weekCardioMins m',
               sublabel: 'Logged minutes',
@@ -954,7 +955,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
             Expanded(
               child: GrindMetricTile(
                 icon: Icons.straighten_rounded,
-                accent: GrindColors.cyan,
+                accent: GrindColors.neutralMark,
                 label: 'Est. Distance',
                 value: hasSteps ? distText : '0.00',
                 sublabel: 'Estimated from steps',
@@ -964,7 +965,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
             Expanded(
               child: GrindMetricTile(
                 icon: Icons.local_fire_department_rounded,
-                accent: GrindColors.amber,
+                accent: GrindColors.neutralMark,
                 label: 'Est. Burn',
                 value: '$estCal kcal',
                 sublabel: 'Estimated from steps',
@@ -975,7 +976,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
         const SizedBox(height: 10),
         GrindMetricTile(
           icon: Icons.timer_rounded,
-          accent: GrindColors.emerald,
+          accent: GrindColors.neutralMark,
           label: '7-Day Cardio Duration',
           value: '$weekCardioMins minutes',
           sublabel: 'Measured & manually logged sessions',
@@ -1018,8 +1019,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
       var notes = '';
       final saved = await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
-          scrollable: true,
+        builder: (context) => GlassAlert(
           title: const Text('Save activity'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1099,7 +1099,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
   Future<void> _discardRecording(AppState state) async {
     final discard = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => GlassAlert(
         title: const Text('Discard this activity?'),
         content: const Text(
             'Recorded steps will still count toward your daily goal.'),
@@ -1173,20 +1173,21 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
         : switch (gpsStatus) {
             GpsTrackerStatus.disabledService => (
                 'Location off',
-                GrindColors.amber
+                GrindColors.neutralMark
               ),
             GpsTrackerStatus.permissionRequired ||
             GpsTrackerStatus.permissionPermanentlyDenied =>
-              ('Location blocked', GrindColors.amber),
+              ('Location blocked', GrindColors.neutralMark),
             _ when gpsReady || (active && route.isNotEmpty) => (
                 'GPS ready',
-                GrindColors.emerald
+                GrindColors.neutralMark
               ),
-            _ => ('Searching GPS', GrindColors.amber),
+            _ => ('Searching GPS', GrindColors.neutralMark),
           };
 
     if (!active) {
-      final showMap = trackGps && (_previewPosition != null || reference != null);
+      final showMap =
+          trackGps && (_previewPosition != null || reference != null);
       return GrindSurfaceCard(
         elevated: true,
         padding: EdgeInsets.zero,
@@ -1287,11 +1288,10 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                               : Icons.location_disabled_rounded,
                           label: trackGps ? 'Check GPS' : 'GPS off',
                           size: 52,
-                          onTap: busy ||
-                                  !trackGps ||
-                                  !state.gpsSupportedPlatform
-                              ? null
-                              : () => _previewGps(state),
+                          onTap:
+                              busy || !trackGps || !state.gpsSupportedPlatform
+                                  ? null
+                                  : () => _previewGps(state),
                         ),
                       ),
                     ],
@@ -1317,7 +1317,8 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                     if (trackGps) ...[
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
-                        secondary: const Icon(Icons.pause_circle_outline_rounded),
+                        secondary:
+                            const Icon(Icons.pause_circle_outline_rounded),
                         title: const Text('Auto-pause'),
                         subtitle: const Text('Pause the clock when you stop'),
                         value: state.cardioAutoPause,
@@ -1326,7 +1327,8 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                       ListTile(
                         contentPadding: EdgeInsets.zero,
                         leading: const Icon(Icons.route_outlined),
-                        title: Text(reference?.title ?? 'Follow a recorded route'),
+                        title:
+                            Text(reference?.title ?? 'Follow a recorded route'),
                         subtitle: reference == null
                             ? const Text('Show a past route as a guide')
                             : null,
@@ -1357,9 +1359,9 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
 
     final paused = !running;
     final statusColor = paused
-        ? GrindColors.amber
+        ? GrindColors.neutralMark
         : state.cardioAutoPaused
-            ? GrindColors.amber
+            ? GrindColors.neutralMark
             : GrindColors.red;
     final stats = <(String, String)>[
       if (trackGps || steps > 0)
@@ -1468,16 +1470,15 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                         for (final (label, value) in stats.skip(i).take(2))
                           Expanded(
                             child: Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(vertical: 12),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
                               child: Column(
                                 children: [
                                   FittedBox(
                                     fit: BoxFit.scaleDown,
                                     child: Text(
                                       value,
-                                      style: GrindText.metric(context,
-                                          size: 28),
+                                      style:
+                                          GrindText.metric(context, size: 28),
                                     ),
                                   ),
                                   const SizedBox(height: 2),
@@ -1522,7 +1523,9 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
     required bool showGps,
   }) =>
       [
-        if (state.cardioTrackGps && state.gpsStatusDetail != null && showGps) ...[
+        if (state.cardioTrackGps &&
+            state.gpsStatusDetail != null &&
+            showGps) ...[
           const SizedBox(height: 8),
           Text(state.gpsStatusDetail!, style: GrindText.caption(context)),
           if (locationSettings != null)
@@ -1727,7 +1730,6 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
               ),
             ),
             barGroups: List.generate(days.length, (i) {
-              final metGoal = days[i].steps >= state.dailyStepGoal;
               return BarChartGroupData(
                 x: i,
                 barRods: [
@@ -1736,7 +1738,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                     width: daysCount == 7 ? 18 : 5,
                     borderRadius:
                         const BorderRadius.vertical(top: Radius.circular(6)),
-                    color: metGoal ? GrindColors.emerald : GrindColors.cyan,
+                    color: GrindColors.mutedOf(context),
                   ),
                 ],
               );
@@ -1773,8 +1775,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: (isMeasured ? GrindColors.cyan : GrindColors.amber)
-                      .withValues(alpha: 0.14),
+                  color: GrindColors.neutralMark.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(11),
                 ),
                 child: Icon(
@@ -1782,7 +1783,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                       ? Icons.route_rounded
                       : Icons.directions_run_rounded,
                   size: 20,
-                  color: isMeasured ? GrindColors.cyan : GrindColors.amber,
+                  color: GrindColors.mutedOf(context),
                 ),
               ),
               const SizedBox(width: 10),
@@ -1820,20 +1821,20 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                 label: isMeasured ? 'Timer Measured' : 'Manual Log',
                 icon:
                     isMeasured ? Icons.timer_rounded : Icons.edit_note_rounded,
-                color: isMeasured ? GrindColors.cyan : GrindColors.amber,
+                color: GrindColors.mutedOf(context),
                 compact: true,
               ),
               GrindStatusBadge(
                 label: _formatClock(s.durationSeconds),
                 icon: Icons.schedule_rounded,
-                color: GrindColors.blue,
+                color: GrindColors.neutralMark,
                 compact: true,
               ),
               if (s.steps > 0)
                 GrindStatusBadge(
                   label: '${_formatInt(s.steps)} steps',
                   icon: Icons.directions_walk_rounded,
-                  color: GrindColors.cyan,
+                  color: GrindColors.neutralMark,
                   compact: true,
                 ),
               if (s.distanceKm > 0)
@@ -1843,14 +1844,14 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                   icon: isGpsDist
                       ? Icons.gps_fixed_rounded
                       : Icons.straighten_rounded,
-                  color: isGpsDist ? GrindColors.emerald : GrindColors.amber,
+                  color: GrindColors.mutedOf(context),
                   compact: true,
                 ),
               if (s.routePoints.length >= 2)
                 const GrindStatusBadge(
                   label: 'Tap for Route',
                   icon: Icons.route_rounded,
-                  color: GrindColors.emerald,
+                  color: GrindColors.neutralMark,
                   compact: true,
                 ),
               if (s.calories > 0)
@@ -1864,7 +1865,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                 GrindStatusBadge(
                   label: '${s.avgHeartRate} bpm',
                   icon: Icons.favorite_border_rounded,
-                  color: GrindColors.violet,
+                  color: GrindColors.neutralMark,
                   compact: true,
                 ),
             ],
@@ -1879,7 +1880,6 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
   }
 }
 
-
 /// Map-shaped placeholder shown before a GPS fix or for indoor sports.
 class _RecordHeroPlaceholder extends StatelessWidget {
   const _RecordHeroPlaceholder({required this.icon, required this.message});
@@ -1889,31 +1889,22 @@ class _RecordHeroPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       height: 220,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: dark
-              ? const [Color(0xFF2A1512), Color(0xFF141212)]
-              : const [Color(0xFFFFE9E4), Color(0xFFF4F1EE)],
-        ),
-      ),
+      color: GrindColors.darkCard,
       child: Center(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 56, color: GrindColors.red),
+              Icon(icon, size: 44, color: GrindColors.darkText),
               const SizedBox(height: 10),
               Text(
                 message,
                 textAlign: TextAlign.center,
-                style: GrindText.body(context, size: 13,
-                    color: GrindColors.mutedOf(context)),
+                style: GrindText.body(context,
+                    size: 13, color: GrindColors.darkMuted),
               ),
             ],
           ),
@@ -1924,7 +1915,8 @@ class _RecordHeroPlaceholder extends StatelessWidget {
 }
 
 class _GpsPill extends StatelessWidget {
-  const _GpsPill({required this.label, required this.color, this.pulse = false});
+  const _GpsPill(
+      {required this.label, required this.color, this.pulse = false});
 
   final String label;
   final Color color;
@@ -2009,7 +2001,8 @@ class _StatusDotState extends State<_StatusDot>
   Widget build(BuildContext context) => FadeTransition(
         opacity: _blink,
         child: DecoratedBox(
-          decoration: BoxDecoration(color: widget.color, shape: BoxShape.circle),
+          decoration:
+              BoxDecoration(color: widget.color, shape: BoxShape.circle),
           child: const SizedBox(width: 8, height: 8),
         ),
       );
@@ -2038,9 +2031,8 @@ class _SportChip extends StatelessWidget {
         color: selected ? GrindColors.red : GrindColors.cardElevatedOf(context),
         shape: StadiumBorder(
           side: BorderSide(
-              color: selected
-                  ? GrindColors.red
-                  : GrindColors.borderOf(context)),
+              color:
+                  selected ? GrindColors.red : GrindColors.borderOf(context)),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(

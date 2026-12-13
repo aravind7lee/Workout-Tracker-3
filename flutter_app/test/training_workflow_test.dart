@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:async';
 import 'dart:convert';
 
@@ -6,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:grindx_app/models/app_models.dart';
+import 'package:grindx_app/models/pr_capsule.dart';
 import 'package:grindx_app/screens/coach_readiness_screen.dart';
 import 'package:grindx_app/screens/custom_exercise_screen.dart';
 import 'package:grindx_app/screens/data_export_screen.dart';
@@ -18,8 +20,12 @@ import 'package:grindx_app/screens/workout_feedback_screen.dart';
 import 'package:grindx_app/screens/workout_reminders_screen.dart';
 import 'package:grindx_app/screens/workout_session_screen.dart';
 import 'package:grindx_app/services/workout_reminders.dart';
+import 'package:grindx_app/services/fcm_service.dart';
 import 'package:grindx_app/state/app_state.dart';
 import 'package:grindx_app/theme/app_theme.dart';
+import 'package:grindx_app/widgets/glass.dart';
+import 'package:grindx_app/widgets/grindx_widgets.dart';
+import 'package:grindx_app/widgets/share_card.dart';
 import 'package:provider/provider.dart';
 
 class _TrainingState extends AppState {
@@ -97,8 +103,10 @@ class _TrainingState extends AppState {
   bool get isOnline => !offline;
 
   @override
-  Future<void> logWorkout(WorkoutSessionRecord session) async =>
-      savedWorkout = session;
+  Future<List<PrCapsule>> logWorkout(WorkoutSessionRecord session) async {
+    savedWorkout = session;
+    return const [];
+  }
 
   @override
   Future<({List<CardioSessionRecord> sessions, List<DailyStepRecord> steps})>
@@ -152,6 +160,235 @@ Widget _app(_TrainingState state, ThemeData theme, Widget screen) =>
     );
 
 void main() {
+  testWidgets('Skeleton loops, pauses out of view and honors reduced motion',
+      (tester) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    bool reduceMotion = false;
+    late StateSetter update;
+    await tester.pumpWidget(MaterialApp(
+      home: StatefulBuilder(builder: (context, setState) {
+        update = setState;
+        return MediaQuery(
+          data:
+              MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
+          child: Scaffold(
+            body: SingleChildScrollView(
+              controller: scroll,
+              child: const Column(children: [
+                GrindSkeletonState(
+                    label: 'Loading workouts',
+                    layout: GrindSkeletonLayout.history),
+                SizedBox(height: 1600),
+              ]),
+            ),
+          ),
+        );
+      }),
+    ));
+    await tester.pump(const Duration(seconds: 2));
+    expect(tester.binding.transientCallbackCount, 1);
+
+    scroll.jumpTo(800);
+    await tester.pump();
+    expect(tester.binding.transientCallbackCount, 0);
+    scroll.jumpTo(0);
+    await tester.pump();
+    expect(tester.binding.transientCallbackCount, 1);
+
+    update(() => reduceMotion = true);
+    await tester.pumpAndSettle();
+    expect(tester.binding.transientCallbackCount, 0);
+    update(() => reduceMotion = false);
+    await tester.pump();
+    expect(tester.binding.transientCallbackCount, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(tester.binding.transientCallbackCount, 0);
+  });
+
+  testWidgets(
+      'Glass uses a solid surface with high contrast or reduced transparency',
+      (tester) async {
+    for (final (contrast, transparency) in [
+      (false, false),
+      (true, false),
+      (false, true)
+    ]) {
+      await tester.pumpWidget(MaterialApp(
+        themeAnimationDuration: Duration.zero,
+        theme: AppTheme.lightTheme.copyWith(extensions: [
+          GrindGlassTheme(reduceTransparency: transparency),
+        ]),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(highContrast: contrast),
+          child: child!,
+        ),
+        home: const Scaffold(body: GlassSurface(child: Text('Contrast check'))),
+      ));
+      expect(find.byType(BackdropFilter),
+          contrast || transparency ? findsNothing : findsOneWidget);
+    }
+  });
+
+  testWidgets('Share card sends a PNG with an origin to the system sheet',
+      (tester) async {
+    const share = MethodChannel('dev.fluttercommunity.plus/share');
+    const pathProvider = MethodChannel('plugins.flutter.io/path_provider');
+    final temp = Directory.systemTemp.createTempSync('grindx-share-test-');
+    MethodCall? request;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(share, (call) async {
+      request = call;
+      return 'success';
+    });
+    messenger.setMockMethodCallHandler(pathProvider, (_) async => temp.path);
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(share, null);
+      messenger.setMockMethodCallHandler(pathProvider, null);
+      temp.deleteSync(recursive: true);
+    });
+    const card = GrindShareCard(
+        heading: 'Personal record',
+        value: 'Bench press',
+        caption: '100 kg × 5 reps');
+    late BuildContext source;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: Center(
+        child: Builder(builder: (context) {
+          source = context;
+          return const SizedBox(width: 240, child: card);
+        }),
+      )),
+    ));
+    await tester.runAsync(() async {
+      await card.share(source);
+      expect(request?.method, 'shareFiles');
+      final params = request!.arguments as Map<Object?, Object?>;
+      final paths = (params['paths'] as List).cast<String>();
+      final file = File(paths.single);
+      final bytes = await file.readAsBytes();
+      expect(bytes.take(8), [137, 80, 78, 71, 13, 10, 26, 10]);
+      expect(params['originWidth'], greaterThan(0));
+    });
+  });
+
+  testWidgets('Rest alerts replace the same OS alarm and handle exact denial',
+      (tester) async {
+    AndroidFlutterLocalNotificationsPlugin.registerWith();
+    const system = MethodChannel('dexterous.com/flutter/local_notifications');
+    final calls = <MethodCall>[];
+    var exact = false;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(system, (call) async {
+      calls.add(call);
+      return switch (call.method) {
+        'initialize' ||
+        'requestNotificationsPermission' ||
+        'areNotificationsEnabled' =>
+          true,
+        'canScheduleExactNotifications' ||
+        'requestExactAlarmsPermission' =>
+          exact,
+        _ => null,
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(system, null));
+    const native = MethodChannel('grindx/workout');
+    final voiceCalls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(native, (call) async {
+      voiceCalls.add(call);
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(native, null));
+
+    final service = FcmService.instance;
+    final end = DateTime.now().add(const Duration(seconds: 90));
+    expect(await service.updateRestAlert(end), RestAlertStatus.delayed);
+    exact = true;
+    expect(await service.updateRestAlert(end.add(const Duration(seconds: 15))),
+        RestAlertStatus.exact);
+    final alarms =
+        calls.where((call) => call.method == 'zonedSchedule').toList();
+    expect(alarms.length, 2);
+    expect(alarms.first.arguments['id'], alarms.last.arguments['id']);
+    expect(alarms.first.arguments['platformSpecifics']['scheduleMode'],
+        'inexactAllowWhileIdle');
+    expect(alarms.last.arguments['platformSpecifics']['scheduleMode'],
+        'exactAllowWhileIdle');
+    await service.updateRestAlert(null);
+    expect(calls.last.method, 'cancel');
+    expect(calls.last.arguments['id'], alarms.last.arguments['id']);
+
+    voiceCalls.clear();
+    calls.clear();
+    expect(await service.updateRestAlert(end, cue: RestCue.voice),
+        RestAlertStatus.exact);
+    expect(voiceCalls.where((call) => call.arguments != null).single.arguments,
+        end.millisecondsSinceEpoch);
+    final scheduled =
+        calls.singleWhere((call) => call.method == 'zonedSchedule');
+    expect(scheduled.arguments['platformSpecifics']['playSound'], isFalse);
+    await service.updateRestAlert(null);
+    expect(voiceCalls.last.arguments, isNull);
+  });
+
+  testWidgets('Set swipe duplicates values and Undo restores a deleted row',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final state = _TrainingState();
+    addTearDown(state.dispose);
+    await tester.pumpWidget(_app(
+        state,
+        AppTheme.darkTheme,
+        WorkoutSessionScreen(
+            initialPlan: WorkoutPlanRecord(
+          localId: 'test-routine',
+          name: 'Single lift',
+          updatedAt: DateTime.now(),
+          exercises: const [
+            PlanExerciseItem(name: 'Bench press', sets: 1, weight: 50)
+          ],
+        ))));
+    final rows = find.byWidgetPredicate((widget) =>
+        widget is Dismissible && widget.secondaryBackground != null);
+    await Scrollable.ensureVisible(tester.element(rows.first), alignment: .45);
+    await tester.pump();
+    final before = rows.evaluate().length;
+    await tester.drag(rows.first, const Offset(250, 0));
+    await tester.pumpAndSettle();
+    expect(rows.evaluate().length, before + 1);
+    await Scrollable.ensureVisible(tester.element(rows.last), alignment: .45);
+    await tester.pump();
+    await tester.drag(rows.last, const Offset(-250, 0));
+    await tester.pumpAndSettle();
+    expect(rows.evaluate().length, before);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(rows.evaluate().length, before + 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Removing and undoing restores the original exercise and sets',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final state = _TrainingState();
+    addTearDown(state.dispose);
+    await tester.pumpWidget(_app(state, AppTheme.darkTheme,
+        WorkoutSessionScreen(initialPlan: state.plans.first)));
+    final remove = find.byTooltip('Remove exercise').first;
+    await tester.ensureVisible(remove);
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    expect(find.text('Removed Bench press'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bench press'), findsOneWidget);
+    expect(find.text('50'), findsWidgets);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('Load coach applies progression to the next working set',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));

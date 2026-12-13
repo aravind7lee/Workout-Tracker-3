@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 import '../models/app_models.dart';
+import '../models/pr_capsule.dart';
 
 class LocalDb {
   LocalDb._();
@@ -15,7 +17,7 @@ class LocalDb {
     final path = p.join(dir, 'grindx_offline_v1.db');
     _db = await openDatabase(
       path,
-      version: 8,
+      version: 9,
       onCreate: (db, version) async {
         await _createV1Tables(db);
         await _createV2Tables(db);
@@ -24,6 +26,7 @@ class LocalDb {
         await db.execute('ALTER TABLE workouts ADD COLUMN rating INTEGER');
         await _addStepHours(db);
         await _addCardioStartedAt(db);
+        await _createPrCapsules(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -44,9 +47,106 @@ class LocalDb {
         }
         if (oldVersion < 7) await _addStepHours(db);
         if (oldVersion < 8) await _addCardioStartedAt(db);
+        if (oldVersion < 9) await _createPrCapsules(db);
       },
     );
     return _db!;
+  }
+
+  Future<void> _createPrCapsules(Database db) => db.execute('''
+    CREATE TABLE pr_capsules (
+      id TEXT PRIMARY KEY,
+      owner TEXT NOT NULL,
+      exercise TEXT NOT NULL,
+      exercise_key TEXT NOT NULL,
+      target_kg REAL NOT NULL,
+      audio BLOB NOT NULL,
+      unlocked INTEGER NOT NULL DEFAULT 0,
+      revealed INTEGER NOT NULL DEFAULT 0
+    )
+  ''');
+
+  Future<List<PrCapsule>> prCapsules(String owner) async {
+    final database = await db;
+    final rows = await database.query('pr_capsules',
+        columns: ['id', 'exercise', 'target_kg', 'unlocked', 'revealed'],
+        where: 'owner = ?',
+        whereArgs: [owner],
+        orderBy: 'id DESC');
+    return rows.map(PrCapsule.fromRow).toList();
+  }
+
+  Future<void> addPrCapsule(
+      String owner, PrCapsule capsule, Uint8List audio) async {
+    final database = await db;
+    await database.insert('pr_capsules', {
+      'id': capsule.id,
+      'owner': owner,
+      'exercise': capsule.exercise,
+      'exercise_key': capsule.exercise.trim().toLowerCase(),
+      'target_kg': capsule.targetKg,
+      'audio': audio,
+    });
+  }
+
+  Future<List<PrCapsule>> saveWorkoutAndUnlockCapsules(
+      String owner, WorkoutSessionRecord session) async {
+    final database = await db;
+    return database.transaction((transaction) async {
+      await _writeWorkout(transaction, session);
+      final unlocked = <PrCapsule>[];
+      for (final log in session.exercises) {
+        var bestWeight = 0.0;
+        for (final set in log.sets) {
+          if (set.completed &&
+              set.setType != 'warmup' &&
+              set.reps > 0 &&
+              set.weight > bestWeight) {
+            bestWeight = set.weight;
+          }
+        }
+        if (bestWeight == 0) continue;
+        const eligible =
+            'owner = ? AND exercise_key = ? AND unlocked = 0 AND target_kg <= ?';
+        final args = [owner, log.exerciseName.trim().toLowerCase(), bestWeight];
+        final matches = await transaction.query(
+          'pr_capsules',
+          columns: ['id', 'exercise', 'target_kg'],
+          where: eligible,
+          whereArgs: args,
+          orderBy: 'id',
+        );
+        if (matches.isEmpty) continue;
+        await transaction.update('pr_capsules', {'unlocked': 1},
+            where: eligible, whereArgs: args);
+        unlocked.addAll(
+            matches.map((row) => PrCapsule.fromRow({...row, 'unlocked': 1})));
+      }
+      return unlocked;
+    });
+  }
+
+  Future<bool> revealPrCapsule(String owner, String id) async {
+    final database = await db;
+    return await database.update('pr_capsules', {'revealed': 1},
+            where: 'owner = ? AND id = ? AND unlocked = 1 AND revealed = 0',
+            whereArgs: [owner, id]) ==
+        1;
+  }
+
+  Future<Uint8List?> prCapsuleAudio(String owner, String id) async {
+    final database = await db;
+    final rows = await database.query('pr_capsules',
+        columns: ['audio'],
+        where: 'owner = ? AND id = ? AND unlocked = 1',
+        whereArgs: [owner, id]);
+    return rows.firstOrNull?['audio'] as Uint8List?;
+  }
+
+  Future<void> deletePrCapsule(String owner, String id) async {
+    final database = await db;
+    await database.delete('pr_capsules',
+        where: 'owner = ? AND id = ?', whereArgs: [owner, id]);
   }
 
   Future<void> _addCardioStartedAt(Database db) =>
@@ -319,9 +419,12 @@ class LocalDb {
     }).toList();
   }
 
-  Future<void> upsertWorkout(WorkoutSessionRecord w) async {
-    final d = await db;
-    await d.insert(
+  Future<void> upsertWorkout(WorkoutSessionRecord w) async =>
+      _writeWorkout(await db, w);
+
+  Future<void> _writeWorkout(
+      DatabaseExecutor executor, WorkoutSessionRecord w) async {
+    await executor.insert(
       'workouts',
       {
         'local_id': w.localId,
@@ -443,7 +546,12 @@ class LocalDb {
   // ---- MEALS & TEMPLATES & HYDRATION ----
   Future<List<MealLogRecord>> getMeals() async {
     final d = await db;
-    final rows = await d.query('meals', orderBy: 'consumed_at DESC');
+    final rows = await d.query(
+      'meals',
+      where:
+          "local_id NOT IN (SELECT local_id FROM sync_queue WHERE entity_type = 'meal_delete')",
+      orderBy: 'consumed_at DESC',
+    );
     return rows
         .map((r) => MealLogRecord(
               localId: r['local_id'] as String,
@@ -461,29 +569,105 @@ class LocalDb {
         .toList();
   }
 
-  Future<void> upsertMeal(MealLogRecord meal) async {
+  Future<void> upsertMeal(MealLogRecord meal,
+      {bool queueForSync = false}) async {
     final d = await db;
-    await d.insert(
-      'meals',
-      {
+    Future<void> persist(DatabaseExecutor executor) => executor
+        .insert(
+          'meals',
+          {
+            'local_id': meal.localId,
+            'remote_id': meal.remoteId,
+            'name': meal.name,
+            'calories': meal.calories,
+            'protein': meal.protein,
+            'carbs': meal.carbs,
+            'fat': meal.fat,
+            'meal_type': meal.mealType,
+            'consumed_at': meal.consumedAt.toIso8601String(),
+            'synced': meal.synced ? 1 : 0,
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        )
+        .then((_) {});
+    if (!queueForSync) {
+      await persist(d);
+      return;
+    }
+    await d.transaction((txn) async {
+      await persist(txn);
+      await txn.delete('sync_queue',
+          where: "entity_type = 'meal' AND local_id = ?",
+          whereArgs: [meal.localId]);
+      await txn.insert('sync_queue', {
+        'entity_type': 'meal',
         'local_id': meal.localId,
-        'remote_id': meal.remoteId,
-        'name': meal.name,
-        'calories': meal.calories,
-        'protein': meal.protein,
-        'carbs': meal.carbs,
-        'fat': meal.fat,
-        'meal_type': meal.mealType,
-        'consumed_at': meal.consumedAt.toIso8601String(),
-        'synced': meal.synced ? 1 : 0,
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+        'payload_json': jsonEncode(meal.toApiPayload()),
+        'created_at': DateTime.now().toIso8601String(),
+      });
+    });
   }
 
   Future<void> deleteMeal(String localId) async {
     final d = await db;
     await d.delete('meals', where: 'local_id = ?', whereArgs: [localId]);
+  }
+
+  Future<void> queueMealDeletion(String localId, DateTime undoUntil) async {
+    final d = await db;
+    await d.transaction((txn) async {
+      final pending = await txn.query('sync_queue',
+          where: "entity_type = 'meal_delete' AND local_id = ?",
+          whereArgs: [localId],
+          limit: 1);
+      if (pending.isNotEmpty) return;
+      await txn.insert('sync_queue', {
+        'entity_type': 'meal_delete',
+        'local_id': localId,
+        'payload_json':
+            jsonEncode({'undoUntil': undoUntil.toUtc().toIso8601String()}),
+        'created_at': DateTime.now().toIso8601String(),
+      });
+    });
+  }
+
+  Future<bool> undoMealDeletion(String localId) async {
+    final d = await db;
+    return d.transaction((txn) async {
+      final rows = await txn.query('sync_queue',
+          where: "entity_type = 'meal_delete' AND local_id = ?",
+          whereArgs: [localId],
+          limit: 1);
+      if (rows.isEmpty) return false;
+      final payload = jsonDecode(rows.single['payload_json'] as String) as Map;
+      if (!DateTime.parse(payload['undoUntil'] as String)
+          .isAfter(DateTime.now())) {
+        return false;
+      }
+      await txn.delete('sync_queue',
+          where: 'id = ?', whereArgs: [rows.single['id']]);
+      return true;
+    });
+  }
+
+  Future<String?> mealRemoteId(String localId) async {
+    final d = await db;
+    final rows = await d.query('meals',
+        columns: ['remote_id'],
+        where: 'local_id = ?',
+        whereArgs: [localId],
+        limit: 1);
+    return rows.firstOrNull?['remote_id'] as String?;
+  }
+
+  Future<void> completeMealDeletion(String localId) async {
+    final d = await db;
+    await d.transaction((txn) async {
+      await txn.delete('meals', where: 'local_id = ?', whereArgs: [localId]);
+      await txn.delete('sync_queue',
+          where: "local_id = ? AND entity_type IN ('meal', 'meal_delete')",
+          whereArgs: [localId]);
+    });
   }
 
   Future<List<MealTemplateRecord>> getMealTemplates() async {
@@ -1091,6 +1275,7 @@ class LocalDb {
       'meal_templates',
       'body_metrics',
       'personal_records',
+      'pr_capsules',
       'favorites',
       'exercise_reviews',
       'chat_messages',

@@ -32,6 +32,7 @@ class ApiService {
     String path, {
     Map<String, dynamic>? body,
     Duration timeout = const Duration(seconds: 20),
+    bool allowNotFound = false,
   }) async {
     final uri = Uri.parse('$baseUrl$path');
     final requestToken = _token;
@@ -84,6 +85,7 @@ class ApiService {
       onTokenRefreshed?.call(renewed);
     }
 
+    if (allowNotFound && res.statusCode == 404) return null;
     final decoded = res.body.isNotEmpty ? jsonDecode(res.body) : {};
     if (res.statusCode >= 200 && res.statusCode < 300) {
       return decoded;
@@ -317,7 +319,7 @@ class ApiService {
   }
 
   Future<void> deleteMeal(String id) async {
-    await _request('DELETE', '/nutrition/meals/$id');
+    await _request('DELETE', '/nutrition/meals/$id', allowNotFound: true);
   }
 
   Future<Map<String, dynamic>> fetchNutritionTargets() async {

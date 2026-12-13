@@ -1,11 +1,17 @@
+import 'package:crypto/crypto.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/legends_data.dart';
+import 'live_workout.dart';
+import '../services/workout_platform.dart';
 import '../models/app_models.dart';
+import '../models/pr_capsule.dart';
+import '../models/workout_tip.dart';
 import '../services/api_service.dart';
 import '../services/fcm_service.dart';
 import '../services/gps_tracker_service.dart';
@@ -22,6 +28,16 @@ class AppState extends ChangeNotifier {
   final StepTrackerService _steps = StepTrackerService.instance;
   final GpsTrackerService _gps = GpsTrackerService.instance;
   final FcmService _fcm = FcmService.instance;
+
+  bool _reduceTransparency = false;
+  bool get reduceTransparency => _reduceTransparency;
+
+  Future<void> setReduceTransparency(bool value) async {
+    _reduceTransparency = value;
+    notifyListeners();
+    await (await SharedPreferences.getInstance())
+        .setBool('reduce_transparency', value);
+  }
 
   ThemeMode _themeMode = ThemeMode.dark;
   UserProfile? _currentUser;
@@ -368,8 +384,10 @@ class AppState extends ChangeNotifier {
   void _touchConversation(ChatMessageRecord m, {String? peerName}) {
     if (!m.room.startsWith('dm:')) return;
     final me = _currentUser?.id;
-    final peerId =
-        m.room.split(':').skip(1).firstWhere((id) => id != me, orElse: () => '');
+    final peerId = m.room
+        .split(':')
+        .skip(1)
+        .firstWhere((id) => id != me, orElse: () => '');
     final existing = _conversations[m.room];
     if (existing != null && existing.lastAt.isAfter(m.createdAt)) return;
     _conversations[m.room] = DirectConversation(
@@ -437,6 +455,15 @@ class AppState extends ChangeNotifier {
 
     final prefs = await SharedPreferences.getInstance();
     _dailyStepTracking = prefs.getBool('daily_steps_tracking') ?? false;
+    _reduceTransparency = prefs.getBool('reduce_transparency') ?? false;
+    _ghostLifter = prefs.getBool('workout_ghost_lifter') ?? true;
+    _seenWorkoutTips = (prefs.getStringList('workout_seen_tips') ?? [])
+        .map((key) => WorkoutTip.values.asNameMap()[key])
+        .whereType<WorkoutTip>()
+        .toSet();
+    _restCue =
+        RestCue.values.asNameMap()[prefs.getString('workout_rest_cue')] ??
+            RestCue.tone;
     final savedTheme = prefs.getString('theme') ?? 'dark';
     _themeMode = savedTheme == 'light' ? ThemeMode.light : ThemeMode.dark;
 
@@ -479,9 +506,12 @@ class AppState extends ChangeNotifier {
     _wireFcmListeners();
     await _restoreActiveCardioSession();
     await _initConnectivity();
+    // Rest is restored paused after process death.
+    unawaited(_fcm.updateRestAlert(null));
     unawaited(_fcm.initialize());
 
     _initialized = true;
+    unawaited(refreshWorkoutWidget());
     _scheduleDayRollover();
     unawaited(_resumeDailySteps());
     notifyListeners();
@@ -496,6 +526,7 @@ class AppState extends ChangeNotifier {
   Future<void> handleAppResumed() async {
     if (!_initialized) return;
     _scheduleDayRollover();
+    unawaited(refreshWorkoutWidget());
     unawaited(syncHydrationReminders());
     unawaited(_resumeDailySteps());
     if (_cardioRunning) {
@@ -597,9 +628,9 @@ class AppState extends ChangeNotifier {
     _meals = await _db.getMeals();
     _mealTemplates = await _db.getMealTemplates();
     _todayHydration = await _db.getHydration(_dateKeyFor(DateTime.now()));
-    _hydrationReminders =
-        (await SharedPreferences.getInstance()).getBool('hydration_reminders') ??
-            true;
+    _hydrationReminders = (await SharedPreferences.getInstance())
+            .getBool('hydration_reminders') ??
+        true;
     _bodyMetrics = await _db.getBodyMetrics();
     _personalRecords = await _db.getPersonalRecords();
     _favorites = await _db.getFavorites();
@@ -844,7 +875,8 @@ class AppState extends ChangeNotifier {
       if (authorId == _currentUser?.id || _blockedUserIds.contains(authorId)) {
         return;
       }
-      final name = author is Map ? '${author['name'] ?? 'An athlete'}' : 'An athlete';
+      final name =
+          author is Map ? '${author['name'] ?? 'An athlete'}' : 'An athlete';
       final content = '${post['content'] ?? ''}'.trim();
       unawaited(FcmService.instance.showSocialNotification(
         title: '$name posted in Community',
@@ -906,6 +938,10 @@ class AppState extends ChangeNotifier {
               .toList();
           break;
         case 'meal_updated':
+          if (payload['action'] != 'deleted') {
+            await refreshAndSyncAll();
+            return;
+          }
           final meal = _meals
               .where((item) => item.remoteId == payload['mealId'])
               .firstOrNull;
@@ -987,7 +1023,8 @@ class AppState extends ChangeNotifier {
     final userMap = Map<String, dynamic>.from((res['user'] as Map?) ?? {});
     _token = token;
     _api.setToken(token);
-    _currentUser = await _keepOnboardingCompletion(UserProfile.fromJson(userMap));
+    _currentUser =
+        await _keepOnboardingCompletion(UserProfile.fromJson(userMap));
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('auth_token', token);
     await _loadCustomExercises();
@@ -1002,6 +1039,8 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    await _fcm.updateRestAlert(null, owner: liveWorkout);
+    liveWorkout.clear();
     if (_cardioRunning) await toggleCardioTimer();
     await _steps.stopRecording();
     _stepUploadTimer?.cancel();
@@ -1010,6 +1049,7 @@ class AppState extends ChangeNotifier {
     _socket.disconnect();
     _token = null;
     _currentUser = null;
+    await refreshWorkoutWidget();
     _streakCheckInDates = {};
     _registeredDevicesCount = 0;
     _backendFcmConfigured = null;
@@ -1633,25 +1673,123 @@ class AppState extends ChangeNotifier {
     return pts;
   }
 
+  Set<WorkoutTip> _seenWorkoutTips = {};
+  bool hasSeenWorkoutTip(WorkoutTip tip) => _seenWorkoutTips.contains(tip);
+
+  Future<void> dismissWorkoutTip(WorkoutTip tip) async {
+    if (!_seenWorkoutTips.add(tip)) return;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(
+        'workout_seen_tips', _seenWorkoutTips.map((tip) => tip.name).toList());
+  }
+
+  Future<void> replayWorkoutTips() async {
+    _seenWorkoutTips.clear();
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('workout_seen_tips');
+  }
+
+  bool _ghostLifter = true;
+  bool get ghostLifter => _ghostLifter;
+  Future<void> setGhostLifter(bool enabled) async {
+    _ghostLifter = enabled;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('workout_ghost_lifter', enabled);
+  }
+
+  RestCue _restCue = RestCue.tone;
+  RestCue get restCue => _restCue;
+  Future<void> setRestCue(RestCue cue) async {
+    _restCue = cue;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('workout_rest_cue', cue.name);
+    final deadline = liveWorkout.value?.restDeadline;
+    if (deadline != null && deadline.isAfter(DateTime.now())) {
+      await _fcm.updateRestAlert(deadline, owner: liveWorkout, cue: cue);
+    }
+  }
+
+  late final liveWorkout = LiveWorkout()..addListener(_publishLiveWorkout);
+  Future<void> _livePlatformWrites = Future.value();
+
+  void _publishLiveWorkout() {
+    final workout = liveWorkout.value;
+    _livePlatformWrites =
+        _livePlatformWrites.then((_) => WorkoutPlatform.publish(workout));
+  }
+
+  Future<void> _strengthDraftWrites = Future.value();
+
   String get _strengthDraftKey =>
       'strength_draft_${_currentUser?.id ?? 'device'}';
 
   Future<Map<String, dynamic>?> loadStrengthDraft() async {
+    if (liveWorkout.hasDraftCache) return liveWorkout.draft;
+    if (!initialized) return null;
+    final owner = _currentUser?.id;
+    await _strengthDraftWrites;
+    if (owner != _currentUser?.id) return null;
+    if (liveWorkout.hasDraftCache) return liveWorkout.draft;
     final raw = await _db.getKV(_strengthDraftKey);
     if (raw == null) return null;
     final json = jsonDecode(raw);
     return json is Map ? Map<String, dynamic>.from(json) : null;
   }
 
-  Future<void> saveStrengthDraft(
-      String? ownerId, Map<String, dynamic>? draft) async {
-    if (ownerId != _currentUser?.id) return;
-    await _db.setKV(_strengthDraftKey, jsonEncode(draft));
+  Future<void> saveStrengthDraft(String? ownerId, Map<String, dynamic>? draft) {
+    if (ownerId != _currentUser?.id) return Future.value();
+    liveWorkout.draft = draft;
+    liveWorkout.hasDraftCache = true;
+    if (!initialized) return Future.value();
+    final key = _strengthDraftKey;
+    return _strengthDraftWrites = _strengthDraftWrites.then((_) async {
+      await _db.setKV(key, jsonEncode(draft));
+    }).catchError((Object error) {
+      debugPrint('Could not save strength draft: ${error.runtimeType}');
+    });
   }
 
+  String get _capsuleOwner => _currentUser?.id ?? 'device';
+
+  Future<List<PrCapsule>> prCapsules() => _db.prCapsules(_capsuleOwner);
+
+  bool get _protectCapsuleAudio =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+
+  Future<void> addPrCapsule(PrCapsule capsule, Uint8List audio) async {
+    final owner = _capsuleOwner;
+    final stored = _protectCapsuleAudio
+        ? await WorkoutPlatform.invoke<Uint8List>('protectCapsuleAudio', audio)
+        : audio;
+    if (stored == null || owner != _capsuleOwner) {
+      throw StateError('Could not protect the voice note');
+    }
+    await _db.addPrCapsule(owner, capsule, stored);
+  }
+
+  Future<bool> revealPrCapsule(String id) =>
+      _db.revealPrCapsule(_capsuleOwner, id);
+
+  Future<Uint8List?> prCapsuleAudio(String id) async {
+    final owner = _capsuleOwner;
+    final stored = await _db.prCapsuleAudio(owner, id);
+    if (stored == null || owner != _capsuleOwner) return null;
+    return _protectCapsuleAudio
+        ? WorkoutPlatform.invoke<Uint8List>('readCapsuleAudio', stored)
+        : stored;
+  }
+
+  Future<void> deletePrCapsule(String id) =>
+      _db.deletePrCapsule(_capsuleOwner, id);
+
   // ---- WORKOUT LOGGING, UPDATING, DELETING ----
-  Future<void> logWorkout(WorkoutSessionRecord session) async {
-    await _db.upsertWorkout(session);
+  Future<List<PrCapsule>> logWorkout(WorkoutSessionRecord session) async {
+    final owner = _capsuleOwner;
+    final unlocked = await _db.saveWorkoutAndUnlockCapsules(owner, session);
     _workouts = [
       session,
       ..._workouts.where((item) => item.localId != session.localId)
@@ -1696,6 +1834,7 @@ class AppState extends ChangeNotifier {
     _pendingSyncCount = await _db.getSyncQueueCount();
     _recomputeOfflineDerivedInsights();
     notifyListeners();
+    return owner == _capsuleOwner ? unlocked : const [];
   }
 
   Future<void> updateWorkoutSession(WorkoutSessionRecord updated) async {
@@ -1769,19 +1908,64 @@ class AppState extends ChangeNotifier {
   Future<Map<int, Set<String>>> loadPlanCalendar() async {
     final raw = await _db.getKV(_planCalendarKey);
     if (raw == null) return {};
-    final map = jsonDecode(raw) as Map;
-    return {
-      for (int day = 1; day <= 7; day++)
-        day: (map['$day'] as List? ?? const []).whereType<String>().toSet(),
-    };
+    try {
+      final map = jsonDecode(raw);
+      if (map is! Map) return {};
+      return {
+        for (int day = 1; day <= 7; day++)
+          day: (map['$day'] is List ? map['$day'] as List : const [])
+              .whereType<String>()
+              .toSet(),
+      };
+    } on FormatException {
+      return {};
+    }
   }
 
-  Future<void> savePlanCalendar(Map<int, Set<String>> schedule) => _db.setKV(
-      _planCalendarKey,
-      jsonEncode({
-        for (final entry in schedule.entries)
-          '${entry.key}': entry.value.toList(),
-      }));
+  WorkoutPlanRecord? _scheduledWorkout(Set<String> ids) => _plans
+      .where((plan) =>
+          plan.exercises.isNotEmpty &&
+          (ids.contains(plan.localId) ||
+              (plan.remoteId != null && ids.contains(plan.remoteId))))
+      .firstOrNull;
+
+  Future<WorkoutPlanRecord?> workoutPlanForDay(int weekday) async {
+    final schedule = await loadPlanCalendar();
+    return _scheduledWorkout(schedule[weekday] ?? const {});
+  }
+
+  int _workoutWidgetRevision = 0;
+
+  Future<void> refreshWorkoutWidget() async {
+    if (!WorkoutPlatform.supported) return;
+    final revision = ++_workoutWidgetRevision;
+    if (!_initialized || !isLoggedIn) {
+      await WorkoutPlatform.invoke<void>('workoutWidget', <String, String>{});
+      return;
+    }
+    try {
+      final schedule = await loadPlanCalendar();
+      if (revision != _workoutWidgetRevision) return;
+      final plans = <String, String>{};
+      for (final item in schedule.entries) {
+        final plan = _scheduledWorkout(item.value);
+        if (plan != null) plans['${item.key}'] = plan.name;
+      }
+      await WorkoutPlatform.invoke<void>('workoutWidget', plans);
+    } catch (error) {
+      debugPrint('Workout widget schedule unavailable: ${error.runtimeType}');
+    }
+  }
+
+  Future<void> savePlanCalendar(Map<int, Set<String>> schedule) async {
+    await _db.setKV(
+        _planCalendarKey,
+        jsonEncode({
+          for (final entry in schedule.entries)
+            '${entry.key}': entry.value.toList(),
+        }));
+    await refreshWorkoutWidget();
+  }
 
   Future<void> savePlan(WorkoutPlanRecord plan) async {
     final isEdit = plan.remoteId != null && plan.remoteId!.isNotEmpty;
@@ -1812,6 +1996,7 @@ class AppState extends ChangeNotifier {
     }
 
     _pendingSyncCount = await _db.getSyncQueueCount();
+    unawaited(refreshWorkoutWidget());
     notifyListeners();
   }
 
@@ -1833,6 +2018,7 @@ class AppState extends ChangeNotifier {
     if (isCloudUser && _isOnline && plan.remoteId != null) {
       unawaited(_api.deletePlan(plan.remoteId!).catchError((_) {}));
     }
+    unawaited(refreshWorkoutWidget());
     notifyListeners();
   }
 
@@ -1908,47 +2094,59 @@ class AppState extends ChangeNotifier {
 
   // ---- MEALS, TEMPLATES & HYDRATION ----
   Future<void> logMeal(MealLogRecord meal) async {
-    await _db.upsertMeal(meal);
-    _meals = [meal, ..._meals];
-
+    await _db.upsertMeal(meal, queueForSync: isCloudUser);
+    await _reloadMealsAfterEdit();
     if (isCloudUser && _isOnline) {
-      try {
-        final res = await _api.createMeal(meal.toApiPayload());
-        final remoteData =
-            Map<String, dynamic>.from((res['data'] as Map?) ?? {});
-        await _db.upsertMeal(MealLogRecord(
-          localId: meal.localId,
-          remoteId: (remoteData['_id'] ?? remoteData['id'])?.toString(),
-          name: meal.name,
-          calories: meal.calories,
-          protein: meal.protein,
-          carbs: meal.carbs,
-          fat: meal.fat,
-          mealType: meal.mealType,
-          consumedAt: meal.consumedAt,
-          synced: true,
-        ));
-        _meals = await _db.getMeals();
-      } catch (_) {
-        await _db.enqueueSync('meal', meal.localId, meal.toApiPayload());
-      }
-    } else if (isCloudUser) {
-      await _db.enqueueSync('meal', meal.localId, meal.toApiPayload());
+      final owner = _currentUser?.id;
+      await _activeSync;
+      if (_currentUser?.id == owner) await refreshAndSyncAll();
     }
+  }
 
+  Future<void> _reloadMealsAfterEdit() async {
+    _meals = await _db.getMeals();
     _pendingSyncCount = await _db.getSyncQueueCount();
     _recomputeOfflineDerivedInsights();
     notifyListeners();
   }
 
+  static const mealUndoDuration = Duration(seconds: 6);
+
   Future<void> deleteMeal(MealLogRecord meal) async {
-    await _db.deleteMeal(meal.localId);
-    _meals = await _db.getMeals();
-    if (isCloudUser && _isOnline && meal.remoteId != null) {
-      unawaited(_api.deleteMeal(meal.remoteId!).catchError((_) {}));
-    }
-    _recomputeOfflineDerivedInsights();
-    notifyListeners();
+    final owner = _currentUser?.id;
+    await _db.queueMealDeletion(
+        meal.localId, DateTime.now().add(mealUndoDuration));
+    await _reloadMealsAfterEdit();
+    unawaited(Future<void>.delayed(mealUndoDuration, () async {
+      if (_currentUser?.id != owner) return;
+      if (isCloudUser) {
+        await _activeSync;
+        if (_currentUser?.id == owner) await refreshAndSyncAll();
+      } else {
+        final queue = await _db.getSyncQueue();
+        for (final item in queue) {
+          if (item['entity_type'] != 'meal_delete' ||
+              item['local_id'] != meal.localId) {
+            continue;
+          }
+          final payload = jsonDecode(item['payload_json'] as String) as Map;
+          if (DateTime.parse(payload['undoUntil'] as String)
+              .isAfter(DateTime.now())) {
+            continue;
+          }
+          await _db.completeMealDeletion(meal.localId);
+          if (_currentUser?.id == owner) await _reloadMealsAfterEdit();
+        }
+      }
+    }).catchError((Object error) {
+      debugPrint('Meal deletion deferred: ${error.runtimeType}');
+    }));
+  }
+
+  Future<bool> undoDeleteMeal(String localId) async {
+    final undone = await _db.undoMealDeletion(localId);
+    if (undone) await _reloadMealsAfterEdit();
+    return undone;
   }
 
   Future<void> saveMealTemplate(MealTemplateRecord template) async {
@@ -1963,11 +2161,12 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> addWaterMl(int deltaMl) => _setWaterMl(
-      (_todayHydration.amountMl + deltaMl).clamp(0, 12000));
+  Future<void> addWaterMl(int deltaMl) =>
+      _setWaterMl((_todayHydration.amountMl + deltaMl).clamp(0, 12000));
 
   /// Sets today's water to exactly [cups] 250 ml cups (tapping cups).
-  Future<void> setWaterCups(int cups) => _setWaterMl((cups * 250).clamp(0, 12000));
+  Future<void> setWaterCups(int cups) =>
+      _setWaterMl((cups * 250).clamp(0, 12000));
 
   Future<void> _setWaterMl(int amountMl) async {
     final key = _dateKeyFor(DateTime.now());
@@ -2005,8 +2204,7 @@ class AppState extends ChangeNotifier {
         : HydrationRecord(dateKey: today, targetMl: _todayHydration.targetMl);
     final goalMet =
         hydration.targetMl > 0 && hydration.amountMl >= hydration.targetMl;
-    final key =
-        '$today|$goalMet|${hydration.targetMl}|$_hydrationReminders';
+    final key = '$today|$goalMet|${hydration.targetMl}|$_hydrationReminders';
     if (!force && key == _hydrationScheduleKey) return;
     _hydrationScheduleKey = key;
     try {
@@ -3640,6 +3838,10 @@ class AppState extends ChangeNotifier {
 
     try {
       final queue = await _db.getSyncQueue();
+      final removingMeals = {
+        for (final item in queue)
+          if (item['entity_type'] == 'meal_delete') item['local_id'],
+      };
       for (final item in queue) {
         if (_currentUser?.id != owner) return;
         final rowId = item['id'] as int;
@@ -3672,7 +3874,22 @@ class AppState extends ChangeNotifier {
                 await _api.updatePlan(id, payload);
               }
               break;
+            case 'meal_delete':
+              final deadline = DateTime.parse(payload['undoUntil'] as String);
+              if (deadline.isAfter(DateTime.now())) continue;
+              final localId = item['local_id'] as String;
+              final remoteId = await _db.mealRemoteId(localId) ??
+                  sha256
+                      .convert(utf8.encode('$owner:meal:$localId'))
+                      .toString()
+                      .substring(0, 24);
+              if (_currentUser?.id != owner) return;
+              await _api.deleteMeal(remoteId);
+              if (_currentUser?.id != owner) return;
+              await _db.completeMealDeletion(localId);
+              continue;
             case 'meal':
+              if (removingMeals.contains(item['local_id'])) continue;
               final clientLocalId = item['local_id'] as String;
               final response = await _api
                   .createMeal({...payload, 'clientLocalId': clientLocalId});
@@ -3803,8 +4020,8 @@ class AppState extends ChangeNotifier {
         safely(() async {
           final profileMap = await _api.getProfile();
           if (owner != _currentUser?.id || profileMap.isEmpty) return;
-          final refreshed = await _keepOnboardingCompletion(
-              UserProfile.fromJson(profileMap));
+          final refreshed =
+              await _keepOnboardingCompletion(UserProfile.fromJson(profileMap));
           if (refreshed.id == owner && owner == _currentUser?.id) {
             _currentUser = refreshed;
             await _persistCurrentUser();
@@ -4023,6 +4240,10 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _wipeAllLocalAccountState() async {
+    await _fcm.updateRestAlert(null, owner: liveWorkout);
+    liveWorkout.clear();
+    await _strengthDraftWrites;
+    final deletedDraftKey = _strengthDraftKey;
     try {
       await _fcm.applyWorkoutReminderSchedule(const WorkoutReminderSchedule());
     } catch (_) {}
@@ -4030,6 +4251,7 @@ class AppState extends ChangeNotifier {
     _socket.disconnect();
     _token = null;
     _currentUser = null;
+    await refreshWorkoutWidget();
     _blockedUserIds = {};
     _registeredDevicesCount = 0;
     _backendFcmConfigured = null;
@@ -4037,9 +4259,19 @@ class AppState extends ChangeNotifier {
     _api.setToken(null);
     await _notificationWrites;
     await _db.clearAllUserData();
+    await _db.setKV(deletedDraftKey, 'null');
+    if (_protectCapsuleAudio) {
+      await WorkoutPlatform.invoke<void>('clearCapsuleKey');
+    }
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('auth_token');
     await prefs.remove('auth_user');
+    await prefs.remove('workout_seen_tips');
+    await prefs.remove('workout_ghost_lifter');
+    await prefs.remove('workout_rest_cue');
+    _seenWorkoutTips.clear();
+    _ghostLifter = true;
+    _restCue = RestCue.tone;
     _streakCheckInDates = {};
     await _loadFromLocalDb();
     _recomputeOfflineDerivedInsights();
@@ -4048,6 +4280,7 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    liveWorkout.dispose();
     _chatExpiryTimer?.cancel();
     _stepFlushTimer?.cancel();
     _socketSyncTimer?.cancel();

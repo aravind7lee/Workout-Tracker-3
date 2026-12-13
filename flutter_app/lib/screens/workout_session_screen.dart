@@ -2,23 +2,29 @@ import 'chats_community_screen.dart';
 import 'activity_history_screen.dart';
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
+import '../widgets/glass.dart';
+import '../widgets/ghost_lifter.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
+import '../services/fcm_service.dart';
 
 import '../models/app_models.dart';
+import '../models/workout_tip.dart';
 import '../data/muscle_focus.dart';
 import '../widgets/muscle_focus_diagram.dart';
 import '../widgets/exercise_set_setup.dart';
 import '../state/app_state.dart';
+import '../state/live_workout.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
 import '../widgets/grind_glass_button.dart';
 import 'cardio_steps_screen.dart';
 import 'form_check_screen.dart';
 import 'pr_celebration_screen.dart';
+import 'pr_capsules_screen.dart';
 import 'warmup_screen.dart';
 import 'workout_feedback_screen.dart';
 
@@ -28,11 +34,17 @@ class WorkoutSessionScreen extends StatefulWidget {
     this.initialPlan,
     this.initialExercise,
     this.recoverDraft = false,
+    this.active = true,
+    this.launchRequest = 0,
+    this.launchPlan,
   });
 
   final WorkoutPlanRecord? initialPlan;
   final ExerciseItem? initialExercise;
   final bool recoverDraft;
+  final bool active;
+  final int launchRequest;
+  final WorkoutPlanRecord? launchPlan;
 
   @override
   State<WorkoutSessionScreen> createState() => _WorkoutSessionScreenState();
@@ -71,11 +83,11 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
   late final AppState _appState;
   late final String? _draftOwnerId;
   Timer? _draftTimer;
-  Future<void> _draftWrites = Future.value();
   bool _restoringDraft = false;
+  WorkoutTip? _visibleTip;
   bool _restored = false;
   bool _draftCommitted = false;
-  int _restoredSeconds = 0;
+  WorkoutSessionClock _clock = WorkoutSessionClock();
   final TextEditingController _titleController = TextEditingController();
   final List<_ActiveExerciseEntry> _activeExercises = [];
 
@@ -85,22 +97,70 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
 
   // Elapsed workout timer (wall-clock accurate across app backgrounding)
   Timer? _elapsedTimer;
-  final Stopwatch _workoutClock = Stopwatch();
+  Stopwatch get _workoutClock => _clock.elapsed;
   bool _workoutStarted = false;
   bool get _elapsedRunning => _workoutClock.isRunning;
 
   // Rest countdown timer
   List<int> _restPresets = const [60, 90, 120];
   int _restPresetSeconds = 60;
-  int _restRemainingSeconds = 60;
-  int? _restEndsAtMs;
-  bool _restRunning = false;
+  int get _restRemainingSeconds => _clock.restRemainingSeconds;
+  set _restRemainingSeconds(int value) => _clock.restRemainingSeconds = value;
+  int? get _restEndsAtMs => _clock.restEndsAtMs;
+  set _restEndsAtMs(int? value) => _clock.restEndsAtMs = value;
+  bool get _restRunning => _clock.restRunning;
+  set _restRunning(bool value) => _clock.restRunning = value;
   bool _autoRestOnSet = true;
+  final Object _editor = Object();
+  Object get _restAlertOwner => _appState.liveWorkout;
+  RestAlertStatus _restAlertStatus = RestAlertStatus.unavailable;
+  bool _restPermissionMessageShown = false;
+  bool _wakeEnabled = false;
+  static Future<void> _wakeWrites = Future.value();
+
+  void _updateWakeLock(bool enabled) {
+    if (_wakeEnabled == enabled) return;
+    _wakeEnabled = enabled;
+    _wakeWrites = _wakeWrites
+        .then((_) => WakelockPlus.toggle(enable: enabled))
+        .catchError((Object error) {
+      if (error is! MissingPluginException) {
+        debugPrint('GrindX wake lock failed: ${error.runtimeType}');
+      }
+    });
+  }
+
+  Future<void> _refreshRestAlert(int? deadline) async {
+    _restAlertStatus = RestAlertStatus.unavailable;
+    final status = await FcmService.instance.updateRestAlert(
+      deadline == null ? null : DateTime.fromMillisecondsSinceEpoch(deadline),
+      owner: _restAlertOwner,
+      cue: _appState.restCue,
+    );
+    if (!mounted ||
+        deadline == null ||
+        deadline != _restEndsAtMs ||
+        !_restRunning) {
+      return;
+    }
+    _restAlertStatus = status;
+    if (status == RestAlertStatus.exact ||
+        _restPermissionMessageShown ||
+        !FcmService.isSupportedMobilePlatform) {
+      return;
+    }
+    _restPermissionMessageShown = true;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(GrindMessage(
+      content: Text(status == RestAlertStatus.delayed
+          ? 'Exact alarms are off. Rest alerts may arrive late in the background.'
+          : 'Enable GrindX notifications for rest alerts when your phone is locked.'),
+    ));
+  }
 
   bool _saving = false;
   bool _reviewingFinish = false;
 
-  int get _elapsedSeconds => _restoredSeconds + _workoutClock.elapsed.inSeconds;
+  int get _elapsedSeconds => _clock.elapsedSeconds;
 
   @override
   void initState() {
@@ -122,16 +182,60 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
     } else {
       _titleController.text = 'Strength Workout';
     }
+    WidgetsBinding.instance.addObserver(this);
+    _titleController.addListener(_scheduleDraftWrite);
     if (widget.recoverDraft && appState.initialized) {
-      WidgetsBinding.instance.addObserver(this);
-      _titleController.addListener(_scheduleDraftWrite);
-      _restoringDraft = true;
-      unawaited(_restoreStrengthDraft());
+      _beginRecovery();
+    } else if (widget.launchRequest > 0) {
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _applyLaunchRequest());
     }
+  }
+
+  @override
+  void didUpdateWidget(covariant WorkoutSessionScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.active && !widget.active) _visibleTip = null;
+    if (widget.launchRequest != oldWidget.launchRequest) {
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _applyLaunchRequest());
+    }
+    if (widget.recoverDraft &&
+        widget.active &&
+        !oldWidget.active &&
+        !_workoutStarted &&
+        _appState.liveWorkout.value != null) {
+      _beginRecovery();
+    }
+  }
+
+  void _applyLaunchRequest() {
+    if (!mounted || !widget.active || _restoringDraft || _workoutStarted) {
+      return;
+    }
+    if (_appState.liveWorkout.value != null) {
+      _beginRecovery();
+      return;
+    }
+    final plan = widget.launchPlan;
+    if (plan == null || _activeExercises.isNotEmpty) return;
+    _applyPlan(plan, notifyUser: false);
+    _startWorkout();
+  }
+
+  void _beginRecovery() {
+    if (_restoringDraft || _workoutStarted) return;
+    _restoringDraft = true;
+    unawaited(_restoreStrengthDraft());
   }
 
   Future<void> _restoreStrengthDraft() async {
     try {
+      final live = _appState.liveWorkout;
+      if (live.value != null && !live.isEditing(_editor)) {
+        await live.editorReleased;
+        if (!mounted || _draftOwnerId != _appState.currentUser?.id) return;
+      }
       final draft = await _appState.loadStrengthDraft();
       if (!mounted || draft == null) return;
       final session = WorkoutSessionRecord.fromJson(draft);
@@ -140,10 +244,16 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
         _queueDraft(null);
         return;
       }
-      if (session.exercises.isEmpty) return;
+      final activeClock = live.clock;
+      if (session.exercises.isEmpty || !live.claim(_editor, clock: _clock)) {
+        return;
+      }
       final imperial = _appState.settings.units == 'imperial';
+      final shattered =
+          (draft['ghostWins'] as List?)?.whereType<String>().toSet() ??
+              const <String>{};
       final active = [
-        for (final exercise in session.exercises)
+        for (final (exerciseIndex, exercise) in session.exercises.indexed)
           _ActiveExerciseEntry(
             exerciseName: exercise.exerciseName,
             muscle: exercise.muscle,
@@ -152,7 +262,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
             supersetGroup:
                 _parseSupersetTagFromNotes(exercise.notes).supersetGroup,
             sets: [
-              for (final set in exercise.sets)
+              for (final (setIndex, set) in exercise.sets.indexed)
                 _EditableSetEntry(
                     weight: set.weight,
                     reps: set.reps,
@@ -160,7 +270,9 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
                     completed: set.completed,
                     setType: set.setType,
                     rpe: set.rpe,
-                    isImperial: imperial),
+                    isImperial: imperial)
+                  ..ghostShattered =
+                      shattered.contains('$exerciseIndex:$setIndex'),
             ],
           ),
       ];
@@ -171,18 +283,35 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
         _selectedMuscle = _matchOption(session.muscle, _muscleCategories,
             fallback: 'Full Body');
         _finishLocalId = session.localId;
-        _restoredSeconds =
-            (draft['elapsedSeconds'] as int? ?? 0).clamp(0, 86400);
         _restPresetSeconds =
             (draft['restPreset'] as int? ?? _restPresetSeconds).clamp(15, 600);
         _restPresets = ({..._restPresets, _restPresetSeconds}.toList()..sort());
-        _restRemainingSeconds =
-            (draft['restRemaining'] as int? ?? _restPresetSeconds)
-                .clamp(0, 600);
+        if (activeClock != null) {
+          _clock = activeClock;
+          _restAlertStatus = RestAlertStatus.exact;
+        } else {
+          _clock.carriedSeconds =
+              (draft['elapsedSeconds'] as int? ?? 0).clamp(0, 86400);
+          _restRemainingSeconds =
+              (draft['restRemaining'] as int? ?? _restPresetSeconds)
+                  .clamp(0, 600);
+          final deadline = draft['restDeadline'] as int?;
+          if (deadline != null &&
+              deadline > DateTime.now().millisecondsSinceEpoch) {
+            _restEndsAtMs = deadline;
+            _restRunning = true;
+            _restAlertStatus = RestAlertStatus.exact;
+            _restRemainingSeconds =
+                ((deadline - DateTime.now().millisecondsSinceEpoch) / 1000)
+                    .ceil();
+          } else if (deadline != null) {
+            _restRemainingSeconds = 0;
+          }
+        }
         _autoRestOnSet = draft['autoRest'] != false;
         _feedback = (rating: session.rating, notes: session.notes);
         _workoutStarted = true;
-        _restored = true;
+        _restored = !_elapsedRunning;
         for (final exercise in _activeExercises) {
           exercise.dispose();
         }
@@ -193,29 +322,70 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
     } catch (error) {
       debugPrint('Could not recover strength workout: ${error.runtimeType}');
     } finally {
-      if (mounted) super.setState(() => _restoringDraft = false);
+      if (mounted) {
+        super.setState(() => _restoringDraft = false);
+        if (_workoutStarted) {
+          _publishWorkout();
+          _startElapsedTicker();
+        } else if (widget.launchRequest > 0 &&
+            _appState.liveWorkout.value == null) {
+          _applyLaunchRequest();
+        }
+      }
     }
   }
 
   void _queueDraft(Map<String, dynamic>? draft) {
-    if (!widget.recoverDraft || !_appState.initialized) return;
-    _draftWrites = _draftWrites
-        .then((_) => _appState.saveStrengthDraft(_draftOwnerId, draft))
-        .catchError((Object error, StackTrace stack) {
-      debugPrint('Could not save strength draft: ${error.runtimeType}');
-    });
+    unawaited(_appState.saveStrengthDraft(_draftOwnerId, draft));
+  }
+
+  List<WorkoutExerciseLog> _snapshotExercises() => [
+        for (final exercise in _activeExercises)
+          WorkoutExerciseLog(
+            exerciseName: exercise.exerciseName,
+            muscle: exercise.muscle,
+            category: exercise.category,
+            notes:
+                _composeSupersetNotes(exercise.supersetGroup, exercise.notes),
+            sets: [
+              for (final set in exercise.sets)
+                ExerciseSetLog(
+                  weight: set.weight,
+                  reps: set.reps,
+                  restSeconds: set.restSeconds,
+                  completed: set.completed,
+                  setType: set.setType,
+                  rpe: set.rpe,
+                ),
+            ],
+          ),
+      ];
+
+  void _publishWorkout() {
+    final live = _appState.liveWorkout;
+    if (!_workoutStarted || _draftCommitted || !live.isEditing(_editor)) return;
+    final (exercise, set) = LiveWorkoutSnapshot.nextSet(_snapshotExercises());
+    final deadline = _restEndsAtMs;
+    live.publish(
+        _editor,
+        LiveWorkoutSnapshot(
+          id: _finishLocalId ??=
+              'workout-${DateTime.now().microsecondsSinceEpoch}',
+          exercise: exercise,
+          setNumber: set,
+          paused: !_elapsedRunning,
+          restDeadline: deadline == null
+              ? null
+              : DateTime.fromMillisecondsSinceEpoch(deadline),
+        ));
   }
 
   void _writeStrengthDraft() {
     _draftTimer?.cancel();
-    if (!widget.recoverDraft ||
-        !_workoutStarted ||
+    if (!_workoutStarted ||
         _draftCommitted ||
-        _restoringDraft) {
-      return;
-    }
-    if (_activeExercises.isEmpty) {
-      _queueDraft(null);
+        _restoringDraft ||
+        !_appState.liveWorkout.isEditing(_editor)) {
       return;
     }
     final id =
@@ -230,33 +400,20 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
       'elapsedSeconds': _elapsedSeconds,
       'restPreset': _restPresetSeconds,
       'restRemaining': _restRemainingSeconds,
+      'restDeadline': _restEndsAtMs,
       'autoRest': _autoRestOnSet,
-      'exercises': [
-        for (final exercise in _activeExercises)
-          WorkoutExerciseLog(
-            exerciseName: exercise.exerciseName,
-            muscle: exercise.muscle,
-            category: exercise.category,
-            notes:
-                _composeSupersetNotes(exercise.supersetGroup, exercise.notes),
-            sets: [
-              for (final set in exercise.sets)
-                ExerciseSetLog(
-                    weight: set.weight,
-                    reps: set.reps,
-                    restSeconds: set.restSeconds,
-                    completed: set.completed,
-                    setType: set.setType,
-                    rpe: set.rpe),
-            ],
-          ).toJson(),
+      'ghostWins': [
+        for (final (exerciseIndex, exercise) in _activeExercises.indexed)
+          for (final (setIndex, set) in exercise.sets.indexed)
+            if (set.ghostShattered) '$exerciseIndex:$setIndex',
       ],
+      'exercises':
+          _snapshotExercises().map((exercise) => exercise.toJson()).toList(),
     });
   }
 
   void _scheduleDraftWrite() {
-    if (!widget.recoverDraft ||
-        !_appState.initialized ||
+    if (!_appState.initialized ||
         !_workoutStarted ||
         _draftCommitted ||
         _restoringDraft) {
@@ -268,12 +425,17 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
 
   @override
   void setState(VoidCallback fn) {
+    final deadline = _restEndsAtMs;
     super.setState(fn);
+    if (deadline != _restEndsAtMs) unawaited(_refreshRestAlert(_restEndsAtMs));
+    _publishWorkout();
     _scheduleDraftWrite();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _updateWakeLock(false);
+    if (state == AppLifecycleState.resumed && mounted) super.setState(() {});
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       _writeStrengthDraft();
@@ -318,9 +480,11 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
 
   @override
   void dispose() {
+    _updateWakeLock(false);
     WidgetsBinding.instance.removeObserver(this);
     _draftTimer?.cancel();
     _writeStrengthDraft();
+    _appState.liveWorkout.release(_editor);
     _elapsedTimer?.cancel();
     _titleController.dispose();
     for (final ex in _activeExercises) {
@@ -342,9 +506,20 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
           _restEndsAtMs = null;
           _restRemainingSeconds = 0;
           _restRunning = false;
-          HapticFeedback.mediumImpact();
+          _publishWorkout();
+          _writeStrengthDraft();
+          if (_restAlertStatus == RestAlertStatus.unavailable &&
+              WidgetsBinding.instance.lifecycleState ==
+                  AppLifecycleState.resumed) {
+            unawaited(FcmService.instance
+                .updateRestAlert(null, owner: _restAlertOwner));
+            if (_appState.restCue != RestCue.off) {
+              unawaited(HapticFeedback.mediumImpact());
+              unawaited(SystemSound.play(SystemSoundType.alert));
+            }
+          }
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
+            GrindMessage(
               content: Text('Rest complete — ready for your next set!'),
             ),
           );
@@ -352,7 +527,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
           _restRemainingSeconds = rem;
         }
       }
-      super.setState(() {});
+      if (widget.active) super.setState(() {});
       if (!_elapsedRunning && !_restRunning) _elapsedTimer?.cancel();
     });
   }
@@ -362,6 +537,14 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
         _workoutStarted ||
         _activeExercises.isEmpty ||
         _saving) {
+      return;
+    }
+    if (_appState.liveWorkout.value != null ||
+        !_appState.liveWorkout.claim(_editor, clock: _clock)) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        GrindMessage(
+            content: const Text('Return to the workout already in progress.')),
+      );
       return;
     }
     setState(() {
@@ -419,7 +602,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
   }
 
   Future<void> _editWorkoutNotes() async {
-    final updated = await showModalBottomSheet<String>(
+    final updated = await showGlassSheet<String>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -461,8 +644,10 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
                 .ceil()
                 .clamp(0, 3600);
       }
-      _restEndsAtMs = null;
-      setState(() => _restRunning = false);
+      setState(() {
+        _restEndsAtMs = null;
+        _restRunning = false;
+      });
       return;
     }
 
@@ -492,7 +677,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
 
   Future<void> _reorderExercises() async {
     final order = List<_ActiveExerciseEntry>.of(_activeExercises);
-    final accepted = await showModalBottomSheet<bool>(
+    final accepted = await showGlassSheet<bool>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
@@ -807,64 +992,50 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
                       ),
                       const SizedBox(height: 40),
                       if (next != null)
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(GrindRadii.panel),
-                          child: BackdropFilter(
-                            filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-                            child: Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.14),
-                                borderRadius:
-                                    BorderRadius.circular(GrindRadii.panel),
-                                border: Border.all(
-                                    color:
-                                        Colors.white.withValues(alpha: 0.22)),
+                        GlassSurface(
+                          dark: true,
+                          padding: const EdgeInsets.all(12),
+                          child: Row(
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: Image.asset(
+                                  'assets/images/strength-equipment.jpg',
+                                  width: 48,
+                                  height: 48,
+                                  cacheWidth: 192,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) =>
+                                      const SizedBox(width: 48, height: 48),
+                                ),
                               ),
-                              child: Row(
-                                children: [
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(10),
-                                    child: Image.asset(
-                                      'assets/images/strength-equipment.jpg',
-                                      width: 48,
-                                      height: 48,
-                                      cacheWidth: 192,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) =>
-                                          const SizedBox(width: 48, height: 48),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('UP NEXT',
+                                        style: GrindText.mono(context,
+                                            size: 10, color: dim)),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Set ${next.setNo}  |  ${next.name}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GrindText.body(context,
+                                              color: Colors.white)
+                                          .copyWith(
+                                              fontWeight: FontWeight.w800),
                                     ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text('UP NEXT',
-                                            style: GrindText.mono(context,
-                                                size: 10, color: dim)),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          'Set ${next.setNo}  |  ${next.name}',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: GrindText.body(context,
-                                                  color: Colors.white)
-                                              .copyWith(
-                                                  fontWeight: FontWeight.w800),
-                                        ),
-                                        Text(
-                                          '${_formatWeight(isImperial ? next.weight * 2.20462 : next.weight)} $unit x ${next.reps} reps',
-                                          style: GrindText.caption(context,
-                                              color: dim),
-                                        ),
-                                      ],
+                                    Text(
+                                      '${_formatWeight(isImperial ? next.weight * 2.20462 : next.weight)} $unit x ${next.reps} reps',
+                                      style: GrindText.caption(context,
+                                          color: dim),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
+                            ],
                           ),
                         ),
                       const SizedBox(height: 16),
@@ -895,6 +1066,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
     for (final ex in _activeExercises) {
       ex.dispose();
     }
+    _undoGeneration++;
     _activeExercises.clear();
 
     _titleController.text = plan.name;
@@ -933,7 +1105,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
     if (notifyUser && mounted) {
       setState(() {});
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Loaded plan: ${plan.name}')),
+        GrindMessage(content: Text('Loaded plan: ${plan.name}')),
       );
     }
   }
@@ -942,6 +1114,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
     for (final ex in _activeExercises) {
       ex.dispose();
     }
+    _undoGeneration++;
     _activeExercises.clear();
 
     _titleController.text = last.title;
@@ -999,7 +1172,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
     if (mounted) {
       setState(() {});
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Loaded last session: ${last.title}')),
+        GrindMessage(content: Text('Loaded last session: ${last.title}')),
       );
     }
   }
@@ -1044,7 +1217,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
     _ActiveExerciseEntry? existing,
   }) async {
     final imperial = state.settings.units == 'imperial';
-    final saved = await showModalBottomSheet<List<ExerciseSetLog>>(
+    final saved = await showGlassSheet<List<ExerciseSetLog>>(
       context: context,
       useSafeArea: true,
       showDragHandle: true,
@@ -1101,11 +1274,49 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
     });
   }
 
+  int _undoGeneration = 0;
+
+  void _offerRemovalUndo({
+    required String label,
+    required bool Function() restore,
+    required VoidCallback disposeRemoved,
+  }) {
+    final generation = _undoGeneration;
+    var restored = false;
+    final message = ScaffoldMessenger.of(context).showSnackBar(GrindMessage(
+      content: Text(label),
+      action: SnackBarAction(
+        label: 'Undo',
+        onPressed: () {
+          if (!mounted ||
+              _saving ||
+              _draftCommitted ||
+              generation != _undoGeneration) {
+            return;
+          }
+          setState(() => restored = restore());
+          if (restored) _writeStrengthDraft();
+        },
+      ),
+    ));
+    unawaited(message.closed.then((_) {
+      if (!restored) disposeRemoved();
+    }));
+  }
+
   void _removeExercise(int index) {
-    setState(() {
-      final removed = _activeExercises.removeAt(index);
-      removed.dispose();
-    });
+    final removed = _activeExercises[index];
+    setState(() => _activeExercises.removeAt(index));
+    _writeStrengthDraft();
+    _offerRemovalUndo(
+      label: 'Removed ${removed.exerciseName}',
+      restore: () {
+        _activeExercises.insert(
+            index.clamp(0, _activeExercises.length), removed);
+        return true;
+      },
+      disposeRemoved: removed.dispose,
+    );
   }
 
   void _addSetToExercise(int exIndex) {
@@ -1126,10 +1337,35 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
   }
 
   void _removeSetFromExercise(int exIndex, int setIndex) {
-    setState(() {
-      final removed = _activeExercises[exIndex].sets.removeAt(setIndex);
-      removed.dispose();
-    });
+    final exercise = _activeExercises[exIndex];
+    final removed = exercise.sets[setIndex];
+    setState(() => exercise.sets.removeAt(setIndex));
+    _writeStrengthDraft();
+    _offerRemovalUndo(
+      label: 'Removed set ${setIndex + 1}',
+      restore: () {
+        if (!_activeExercises.contains(exercise)) return false;
+        exercise.sets.insert(setIndex.clamp(0, exercise.sets.length), removed);
+        return true;
+      },
+      disposeRemoved: removed.dispose,
+    );
+  }
+
+  void _duplicateSet(int exIndex, int setIndex) {
+    final sets = _activeExercises[exIndex].sets;
+    final source = sets[setIndex];
+    setState(() => sets.insert(
+        setIndex + 1,
+        _EditableSetEntry(
+          weight: source.weight,
+          reps: source.reps,
+          restSeconds: source.restSeconds,
+          setType: source.setType,
+          rpe: source.rpe,
+          isImperial: _appState.settings.units == 'imperial',
+        )));
+    _writeStrengthDraft();
   }
 
   int get _totalSetCount =>
@@ -1158,14 +1394,14 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
   Future<void> _showPlanPicker(AppState state) async {
     if (state.plans.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        GrindMessage(
           content: Text('No saved plans yet. Create one in Plans & Splits!'),
         ),
       );
       return;
     }
 
-    final selectedPlan = await showModalBottomSheet<WorkoutPlanRecord>(
+    final selectedPlan = await showGlassSheet<WorkoutPlanRecord>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -1178,7 +1414,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
     if (_activeExercises.isNotEmpty) {
       final replace = await showDialog<bool>(
         context: context,
-        builder: (dialogCtx) => AlertDialog(
+        builder: (dialogCtx) => GlassAlert(
           title: const Text('Replace current exercises?'),
           content: Text(
             'Loading "${selectedPlan.name}" will replace the exercises currently in this session.',
@@ -1204,8 +1440,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
 
   Future<void> _showSwapExercisePicker(AppState state, int exIndex) async {
     final current = _activeExercises[exIndex];
-    final replacement =
-        await showModalBottomSheet<({String name, String muscle})>(
+    final replacement = await showGlassSheet<({String name, String muscle})>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -1311,7 +1546,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
         initialWeight > barWeight ? initialWeight : (isImperial ? 135.0 : 60.0);
     final weightCtrl = TextEditingController(text: _formatWeight(targetWeight));
 
-    showModalBottomSheet<void>(
+    showGlassSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -1441,8 +1676,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
   }
 
   Future<void> _showExercisePicker(AppState state) async {
-    final choice =
-        await showModalBottomSheet<({String name, ExerciseItem? item})>(
+    final choice = await showGlassSheet<({String name, ExerciseItem? item})>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -1461,7 +1695,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
     var muscle = item?.muscleGroup ?? _selectedMuscle;
     if (item == null &&
         MuscleFocus.forExercise(state.exercises, choice.name, muscle).isEmpty) {
-      final selected = await showModalBottomSheet<String>(
+      final selected = await showGlassSheet<String>(
         context: context,
         useSafeArea: true,
         showDragHandle: true,
@@ -1508,7 +1742,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
 
     if (_activeExercises.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        GrindMessage(
           content:
               Text('Add at least one exercise before saving your workout.'),
         ),
@@ -1521,7 +1755,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
       final hasAnySets = _totalSetCount > 0;
       if (!hasAnySets) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          GrindMessage(
             content: Text('Add at least one set to finish your workout.'),
           ),
         );
@@ -1531,7 +1765,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
       _reviewingFinish = true;
       final choice = await showDialog<bool>(
         context: context,
-        builder: (dialogCtx) => AlertDialog(
+        builder: (dialogCtx) => GlassAlert(
           title: const Text('No sets marked completed'),
           content: const Text(
             'None of your sets are checked off yet. Mark all sets as completed and save this workout?',
@@ -1557,7 +1791,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
       markAllCompleted = true;
     } else if (_completedSetCount < _totalSetCount) {
       _reviewingFinish = true;
-      final finish = await showModalBottomSheet<bool>(
+      final finish = await showGlassSheet<bool>(
         context: context,
         showDragHandle: true,
         useSafeArea: true,
@@ -1672,7 +1906,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
 
     if (exerciseLogs.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        GrindMessage(
           content: Text('Ensure completed sets have at least 1 rep.'),
         ),
       );
@@ -1736,16 +1970,18 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
     );
 
     try {
-      await appState.logWorkout(session);
+      final unlockedCapsules = await appState.logWorkout(session);
       _draftCommitted = true;
+      if (mounted) super.setState(() {});
       _draftTimer?.cancel();
       _queueDraft(null);
+      appState.liveWorkout.clear();
       if (!mounted) return;
 
       final unlockedPrs = <PersonalRecord>[];
-      for (final ex in exerciseLogs) {
-        final latestPr = appState.personalRecords[ex.exerciseName];
-        final prev = previousPrs[ex.exerciseName];
+      for (final name in exerciseLogs.map((ex) => ex.exerciseName).toSet()) {
+        final latestPr = appState.personalRecords[name];
+        final prev = previousPrs[name];
         if (latestPr != null &&
             (prev == null ||
                 latestPr.maxWeight > prev.maxWeight ||
@@ -1755,23 +1991,20 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
         }
       }
 
-      HapticFeedback.heavyImpact();
-      if (unlockedPrs.isNotEmpty) {
-        // Celebrate the heaviest new record before the session summary.
+      final reduceMotion = MediaQuery.disableAnimationsOf(context);
+      if (unlockedPrs.isEmpty) {
+        HapticFeedback.heavyImpact();
+      } else {
         final top =
             unlockedPrs.reduce((a, b) => b.maxWeight > a.maxWeight ? b : a);
-        await showGeneralDialog<void>(
-          context: context,
+        final celebration = RawDialogRoute<void>(
           barrierDismissible: false,
           barrierColor: Colors.black,
-          transitionDuration: const Duration(milliseconds: 320),
+          transitionDuration:
+              reduceMotion ? Duration.zero : const Duration(milliseconds: 260),
           transitionBuilder: (context, anim, _, child) => FadeTransition(
-            opacity: CurvedAnimation(parent: anim, curve: Curves.easeOut),
-            child: ScaleTransition(
-              scale: Tween(begin: 0.96, end: 1.0).animate(
-                  CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
-              child: child,
-            ),
+            opacity: anim,
+            child: child,
           ),
           pageBuilder: (_, __, ___) => PrCelebrationScreen(
             record: top,
@@ -1779,13 +2012,18 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
             extraRecords: unlockedPrs.length - 1,
           ),
         );
+        await Navigator.of(context, rootNavigator: true).push(celebration);
+        await celebration.completed;
         if (!mounted) return;
       }
+      await showCapsuleUnlocks(context, appState, unlockedCapsules);
+      if (!mounted) return;
       await showGeneralDialog<void>(
         context: context,
         barrierDismissible: false,
         barrierColor: Colors.black,
-        transitionDuration: const Duration(milliseconds: 260),
+        transitionDuration:
+            reduceMotion ? Duration.zero : const Duration(milliseconds: 260),
         transitionBuilder: (context, anim, _, child) => FadeTransition(
           opacity: CurvedAnimation(parent: anim, curve: Curves.easeOut),
           child: child,
@@ -1808,10 +2046,18 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
       }
     } catch (err) {
       if (mounted) {
-        if (wasRunning) _workoutClock.start();
-        _startElapsedTicker();
+        final saved = _draftCommitted;
+        if (saved) {
+          _resetSessionForNext();
+        } else {
+          if (wasRunning) _workoutClock.start();
+          _startElapsedTicker();
+        }
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to save workout: $err')),
+          GrindMessage(
+              content: Text(saved
+                  ? 'Workout saved. The celebration could not be shown.'
+                  : 'Failed to save workout: $err')),
         );
       }
     } finally {
@@ -1821,11 +2067,35 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
     }
   }
 
+  Future<void> _discardSession() async {
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (context) => GlassAlert(
+        title: const Text('Discard workout?'),
+        content: const Text('This session and its sets will be removed.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Keep workout')),
+          TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Discard')),
+        ],
+      ),
+    );
+    if (!mounted || discard != true) return;
+    _draftTimer?.cancel();
+    _queueDraft(null);
+    _appState.liveWorkout.clear();
+    _resetSessionForNext();
+  }
+
   void _resetSessionForNext() {
     for (final ex in _activeExercises) {
       ex.dispose();
     }
     setState(() {
+      _undoGeneration++;
       _activeExercises.clear();
       _feedback = (rating: null, notes: '');
       _finishLocalId = null;
@@ -1833,14 +2103,62 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
       _titleController.text = 'Strength Workout';
       _selectedMuscle = 'Full Body';
       _selectedCategory = 'Strength';
-      _workoutClock.reset();
-      _restoredSeconds = 0;
+      _workoutClock
+        ..stop()
+        ..reset();
+      _clock.carriedSeconds = 0;
       _restored = false;
+      _visibleTip = null;
       _workoutStarted = false;
       _restRemainingSeconds = _restPresetSeconds;
       _restEndsAtMs = null;
       _restRunning = false;
     });
+  }
+
+  Widget _workoutTip(AppState state) {
+    if (!_workoutStarted || !widget.active || !state.initialized) {
+      return const SizedBox.shrink();
+    }
+    final available = [
+      if (_restRunning) WorkoutTip.rest,
+      if (_activeExercises.isNotEmpty) WorkoutTip.swipe,
+      if (_activeExercises
+          .any((exercise) => _usesBarbell(exercise.exerciseName)))
+        WorkoutTip.plates,
+      if (state.ghostLifter &&
+          _activeExercises.any((exercise) =>
+              ghostSetAt(_previousSetsFor(state, exercise.exerciseName), 0) !=
+              null))
+        WorkoutTip.ghost,
+    ];
+    final tip = _visibleTip ??
+        available.where((tip) => !state.hasSeenWorkoutTip(tip)).firstOrNull;
+    if (tip == null) return const SizedBox.shrink();
+    if (_visibleTip == null) {
+      _visibleTip = tip;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(state.dismissWorkoutTip(tip));
+      });
+    }
+    return GrindSurfaceCard(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(tip.title, style: GrindText.sectionTitle(context)),
+          const SizedBox(height: 4),
+          Text(tip.body),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TextButton(
+              onPressed: () => setState(() => _visibleTip = null),
+              child: const Text('Dismiss tip'),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildElapsedPill() {
@@ -1903,14 +2221,10 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
     );
   }
 
-  Widget _buildFinishBar(Color surface, Color border,
-      {bool includeSafeArea = true}) {
-    final bar = Container(
+  Widget _buildFinishBar({bool includeSafeArea = true}) {
+    final bar = GlassSurface(
+      radius: 24,
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-      decoration: BoxDecoration(
-        color: surface,
-        border: Border(top: BorderSide(color: border)),
-      ),
       child: GrindGlassButton(
         onPressed: _saving
             ? null
@@ -1919,7 +2233,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
                 : _activeExercises.isEmpty
                     ? null
                     : _startWorkout,
-        icon: _saving
+        icon: _saving && !_draftCommitted
             ? SizedBox(
                 width: 18,
                 height: 18,
@@ -1933,7 +2247,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
                 : Icons.play_arrow_rounded),
         label: Text(
           _saving
-              ? 'Saving workout'
+              ? (_draftCommitted ? 'Workout saved' : 'Saving workout')
               : _workoutStarted
                   ? 'Finish & save workout'
                   : 'Start workout',
@@ -1949,11 +2263,21 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
 
   @override
   Widget build(BuildContext context) {
+    final current = ModalRoute.isCurrentOf(context) ?? true;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _updateWakeLock(widget.active &&
+        current &&
+        _elapsedRunning &&
+        !_saving &&
+        !_reviewingFinish &&
+        (lifecycle == null || lifecycle == AppLifecycleState.resumed));
+
     if (_restoringDraft) {
       return const GrindPageContainer(
         child: Padding(
           padding: EdgeInsets.all(16),
-          child: GrindSkeletonState(label: 'Loading workout'),
+          child: GrindSkeletonState(
+              label: 'Loading workout', layout: GrindSkeletonLayout.routine),
         ),
       );
     }
@@ -2002,7 +2326,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
                 GrindStatusBadge(
                   label: 'Cardio',
                   icon: Icons.directions_run_rounded,
-                  color: GrindColors.cyanTextOf(context),
+                  color: GrindColors.mutedOf(context),
                   compact: true,
                   semanticsLabel: 'Open Cardio and Steps',
                   onTap: () => Navigator.of(context).push(
@@ -2013,22 +2337,39 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
                 if (_workoutStarted) ...[
                   const SizedBox(width: 8),
                   _buildElapsedPill(),
+                  IconButton(
+                    tooltip: 'Discard workout',
+                    onPressed: _saving ? null : _discardSession,
+                    icon: const Icon(Icons.delete_outline_rounded),
+                  ),
                 ],
               ],
             ),
           ),
         if (_workoutStarted)
-          _RestTimerBanner(
-            presetSeconds: _restPresetSeconds,
-            remainingSeconds: _restRemainingSeconds,
-            isRunning: _restRunning,
-            autoRestEnabled: _autoRestOnSet,
-            presets: _restPresets,
-            onToggleAutoRest: (v) => setState(() => _autoRestOnSet = v),
-            onSelectPreset: _selectRestPreset,
-            onToggleRun: _toggleRestTimer,
-            onReset: _resetRestTimer,
-            onOpenFocus: _openRestFocus,
+          TweenAnimationBuilder<double>(
+            key: ValueKey(_restRunning),
+            tween: Tween(begin: _restRunning ? 0 : 1, end: 1),
+            duration: (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
+                ? Duration.zero
+                : const Duration(milliseconds: 210),
+            curve: Curves.easeOutCubic,
+            builder: (_, phase, child) => Transform.translate(
+              offset: Offset(0, (1 - phase) * 7),
+              child: child,
+            ),
+            child: _RestTimerBanner(
+              presetSeconds: _restPresetSeconds,
+              remainingSeconds: _restRemainingSeconds,
+              isRunning: _restRunning,
+              autoRestEnabled: _autoRestOnSet,
+              presets: _restPresets,
+              onToggleAutoRest: (v) => setState(() => _autoRestOnSet = v),
+              onSelectPreset: _selectRestPreset,
+              onToggleRun: _toggleRestTimer,
+              onReset: _resetRestTimer,
+              onOpenFocus: _openRestFocus,
+            ),
           ),
         Expanded(
           child: GrindPageContainer(
@@ -2040,6 +2381,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
                 24,
               ),
               children: [
+                if (_workoutStarted) _workoutTip(state),
                 if (!_workoutStarted && _activeExercises.isEmpty) ...[
                   GrindTrainingHero(
                     asset: 'assets/images/strength-equipment.jpg',
@@ -2323,7 +2665,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
           Padding(
             padding:
                 EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
-            child: _buildFinishBar(surface, border, includeSafeArea: false),
+            child: _buildFinishBar(includeSafeArea: false),
           ),
       ],
     );
@@ -2334,9 +2676,18 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
 
     return Scaffold(
       appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        forceMaterialTransparency: true,
+        flexibleSpace: const GlassHeader(),
         title: const Text('Workout session'),
         actions: [
           const HistoryCalendarButton(area: HistoryArea.workout),
+          if (_workoutStarted)
+            IconButton(
+              tooltip: 'Discard workout',
+              onPressed: _saving ? null : _discardSession,
+              icon: const Icon(Icons.delete_outline_rounded),
+            ),
           if (_workoutStarted)
             Padding(
               padding: const EdgeInsets.only(right: 12),
@@ -2344,8 +2695,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
             ),
         ],
       ),
-      bottomNavigationBar:
-          keyboardOpen ? null : _buildFinishBar(surface, border),
+      bottomNavigationBar: keyboardOpen ? null : _buildFinishBar(),
       body: mainColumn,
     );
   }
@@ -2387,7 +2737,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
     final current = _formatWeight(currentWeight * factor);
     final target = _formatWeight(nextWeight * factor);
 
-    final accepted = await showModalBottomSheet<bool>(
+    final accepted = await showGlassSheet<bool>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
@@ -2447,6 +2797,9 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
     final ex = _activeExercises[exIndex];
     final pr = state.personalRecords[ex.exerciseName];
     final prevHint = state.previousPerformanceHint(ex.exerciseName);
+    final activeExercise = _activeExercises.indexWhere(
+      (exercise) => exercise.sets.any((set) => !set.completed),
+    );
     return _ActiveExerciseCard(
       key: ValueKey(ex.uid),
       entry: ex,
@@ -2472,6 +2825,11 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
       personalRecord: pr,
       previousHint: prevHint,
       previousSets: _previousSetsFor(state, ex.exerciseName),
+      showGhost: _workoutStarted &&
+          state.liveWorkout.isEditing(_editor) &&
+          state.ghostLifter,
+      focusGhost: exIndex == activeExercise,
+      replayGhost: widget.active && _elapsedRunning,
       isImperial: isImperial,
       onCycleSuperset: () => _cycleSupersetGroup(exIndex),
       onSwapExercise: () => _showSwapExercisePicker(state, exIndex),
@@ -2495,6 +2853,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
       },
       onRemoveExercise: () => _removeExercise(exIndex),
       onAddSet: () => _addSetToExercise(exIndex),
+      onDuplicateSet: (setIndex) => _duplicateSet(exIndex, setIndex),
       onRemoveSet: (setIndex) => _removeSetFromExercise(exIndex, setIndex),
       onSetCompletedChanged: (completed) {
         if (completed && _autoRestOnSet) {
@@ -2556,7 +2915,6 @@ class _RestTimerBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surface = isDark ? GrindColors.darkSurface : GrindColors.lightSurface;
     final border = isDark ? GrindColors.darkBorder : GrindColors.lightBorder;
     final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
     final progress = presetSeconds > 0
@@ -2569,12 +2927,9 @@ class _RestTimerBanner extends StatelessWidget {
     final action = GrindColors.actionOf(context);
     final onAction = GrindColors.onActionOf(context);
 
-    return Container(
+    return GlassSurface(
+      radius: 16,
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
-      decoration: BoxDecoration(
-        color: isDark ? GrindColors.darkBg : surface,
-        border: Border(bottom: BorderSide(color: border)),
-      ),
       child: Column(
         children: [
           Row(
@@ -2871,7 +3226,7 @@ class _PlanPickerBanner extends StatelessWidget {
                     Icon(
                       Icons.chevron_right_rounded,
                       size: 16,
-                      color: GrindColors.cyanTextOf(context),
+                      color: GrindColors.mutedOf(context),
                     ),
                   ],
                 ),
@@ -2911,7 +3266,7 @@ class _LiveTelemetryRow extends StatelessWidget {
           child: _MetricTile(
             label: 'Volume',
             value: '${_formatWeight(displayVol)} $unit',
-            color: GrindColors.blue,
+            color: GrindColors.neutralMark,
           ),
         ),
         const SizedBox(width: 8),
@@ -2919,7 +3274,7 @@ class _LiveTelemetryRow extends StatelessWidget {
           child: _MetricTile(
             label: 'Calories',
             value: '~$calories kcal',
-            color: GrindColors.amberTextOf(context),
+            color: GrindColors.mutedOf(context),
           ),
         ),
         const SizedBox(width: 8),
@@ -2927,7 +3282,7 @@ class _LiveTelemetryRow extends StatelessWidget {
           child: _MetricTile(
             label: 'Sets',
             value: '$completedSets / $totalSets',
-            color: GrindColors.emeraldTextOf(context),
+            color: GrindColors.mutedOf(context),
           ),
         ),
       ],
@@ -2995,6 +3350,9 @@ class _ActiveExerciseCard extends StatelessWidget {
     required this.personalRecord,
     required this.previousHint,
     this.previousSets = const [],
+    required this.showGhost,
+    required this.focusGhost,
+    required this.replayGhost,
     required this.isImperial,
     required this.onCycleSuperset,
     required this.onSwapExercise,
@@ -3004,6 +3362,7 @@ class _ActiveExerciseCard extends StatelessWidget {
     required this.onRemoveExercise,
     required this.onAddSet,
     required this.onRemoveSet,
+    required this.onDuplicateSet,
     required this.onSetCompletedChanged,
     required this.onChanged,
   });
@@ -3014,6 +3373,9 @@ class _ActiveExerciseCard extends StatelessWidget {
   final PersonalRecord? personalRecord;
   final String? previousHint;
   final List<ExerciseSetLog> previousSets;
+  final bool showGhost;
+  final bool focusGhost;
+  final bool replayGhost;
   final bool isImperial;
   final VoidCallback onCycleSuperset;
   final VoidCallback onSwapExercise;
@@ -3023,6 +3385,7 @@ class _ActiveExerciseCard extends StatelessWidget {
   final VoidCallback onRemoveExercise;
   final VoidCallback onAddSet;
   final ValueChanged<int> onRemoveSet;
+  final ValueChanged<int> onDuplicateSet;
   final ValueChanged<bool> onSetCompletedChanged;
   final VoidCallback onChanged;
 
@@ -3175,7 +3538,8 @@ class _ActiveExerciseCard extends StatelessWidget {
                             vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: GrindColors.amber.withValues(alpha: 0.14),
+                            color:
+                                GrindColors.neutralMark.withValues(alpha: 0.14),
                             borderRadius: BorderRadius.circular(99),
                           ),
                           child: Row(
@@ -3184,7 +3548,7 @@ class _ActiveExerciseCard extends StatelessWidget {
                               Icon(
                                 Icons.history_rounded,
                                 size: 13,
-                                color: GrindColors.amberTextOf(context),
+                                color: GrindColors.mutedOf(context),
                               ),
                               const SizedBox(width: 4),
                               Flexible(
@@ -3343,19 +3707,64 @@ class _ActiveExerciseCard extends StatelessWidget {
             ...List.generate(entry.sets.length, (setIndex) {
               final setEntry = entry.sets[setIndex];
               final activeIndex = entry.sets.indexWhere((s) => !s.completed);
-              return _SetEditorRow(
-                key: ValueKey(setEntry.uid),
-                setNumber: setIndex + 1,
-                entry: setEntry,
-                isImperial: isImperial,
-                isActive: setIndex == activeIndex,
-                previous: setIndex < previousSets.length
-                    ? previousSets[setIndex]
-                    : null,
-                onRemove: () => onRemoveSet(setIndex),
-                onSetCompletedChanged: onSetCompletedChanged,
-                onChanged: onChanged,
-              );
+              final ghost = showGhost && setEntry.setType != 'warmup'
+                  ? ghostSetAt(
+                      previousSets,
+                      entry.sets
+                          .take(setIndex)
+                          .where((set) => set.setType != 'warmup')
+                          .length)
+                  : null;
+              final ghostFocused = focusGhost && setIndex == activeIndex;
+              return Dismissible(
+                  key: ValueKey(setEntry.uid),
+                  background: const _SetSwipeCue(duplicate: true),
+                  secondaryBackground: const _SetSwipeCue(duplicate: false),
+                  confirmDismiss: (direction) async {
+                    if (direction == DismissDirection.startToEnd) {
+                      onDuplicateSet(setIndex);
+                      return false;
+                    }
+                    return true;
+                  },
+                  onDismissed: (_) => onRemoveSet(setIndex),
+                  child: Column(children: [
+                    _SetEditorRow(
+                      setNumber: setIndex + 1,
+                      entry: setEntry,
+                      isImperial: isImperial,
+                      isActive: setIndex == activeIndex,
+                      previous: setIndex < previousSets.length
+                          ? previousSets[setIndex]
+                          : null,
+                      onRemove: () => onRemoveSet(setIndex),
+                      onDuplicate: () => onDuplicateSet(setIndex),
+                      onSetCompletedChanged: (completed) {
+                        if (completed &&
+                            ghost != null &&
+                            !setEntry.ghostShattered &&
+                            setEntry.weight * setEntry.reps >
+                                ghost.weight * ghost.reps) {
+                          setEntry.ghostShattered = true;
+                          HapticFeedback.mediumImpact();
+                        } else {
+                          HapticFeedback.lightImpact();
+                        }
+                        onSetCompletedChanged(completed);
+                      },
+                      onChanged: onChanged,
+                    ),
+                    if (ghost != null && (ghostFocused || setEntry.completed))
+                      GhostLifter(
+                          previous: ghost,
+                          weight: setEntry.weight,
+                          reps: setEntry.reps,
+                          active: ghostFocused,
+                          playing: replayGhost,
+                          shattered: setEntry.ghostShattered,
+                          completed: setEntry.completed,
+                          imperial: isImperial),
+                  ]));
             }),
             const SizedBox(height: 4),
             FilledButton.tonalIcon(
@@ -3375,15 +3784,30 @@ class _ActiveExerciseCard extends StatelessWidget {
   }
 }
 
+class _SetSwipeCue extends StatelessWidget {
+  const _SetSwipeCue({required this.duplicate});
+  final bool duplicate;
+  @override
+  Widget build(BuildContext context) => Container(
+        alignment: duplicate
+            ? AlignmentDirectional.centerStart
+            : AlignmentDirectional.centerEnd,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        color: GrindColors.cardElevatedOf(context),
+        child:
+            Icon(duplicate ? Icons.copy_rounded : Icons.delete_outline_rounded),
+      );
+}
+
 class _SetEditorRow extends StatelessWidget {
   const _SetEditorRow({
-    super.key,
     required this.setNumber,
     required this.entry,
     required this.isImperial,
     required this.isActive,
     required this.previous,
     required this.onRemove,
+    required this.onDuplicate,
     required this.onSetCompletedChanged,
     required this.onChanged,
   });
@@ -3398,6 +3822,7 @@ class _SetEditorRow extends StatelessWidget {
   /// Same set from the last session that included this exercise.
   final ExerciseSetLog? previous;
   final VoidCallback onRemove;
+  final VoidCallback onDuplicate;
   final ValueChanged<bool> onSetCompletedChanged;
   final VoidCallback onChanged;
 
@@ -3441,7 +3866,7 @@ class _SetEditorRow extends StatelessWidget {
   String _rpeText(double v) => v == v.roundToDouble() ? '${v.round()}' : '$v';
 
   Future<void> _editWeight(BuildContext context) async {
-    final result = await showModalBottomSheet<double>(
+    final result = await showGlassSheet<double>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -3466,7 +3891,7 @@ class _SetEditorRow extends StatelessWidget {
   }
 
   Future<void> _editReps(BuildContext context) async {
-    final result = await showModalBottomSheet<double>(
+    final result = await showGlassSheet<double>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -3488,7 +3913,7 @@ class _SetEditorRow extends StatelessWidget {
 
   Future<void> _openOptions(BuildContext context) async {
     HapticFeedback.selectionClick();
-    await showModalBottomSheet<void>(
+    await showGlassSheet<void>(
       context: context,
       showDragHandle: true,
       useSafeArea: true,
@@ -3554,6 +3979,15 @@ class _SetEditorRow extends StatelessWidget {
                 ),
                 const SizedBox(height: 14),
                 _SheetOption(
+                  icon: Icons.copy_rounded,
+                  title: 'Duplicate set',
+                  subtitle: 'Add a new unchecked set with the same values',
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    onDuplicate();
+                  },
+                ),
+                _SheetOption(
                   icon: Icons.close_rounded,
                   title: 'Delete set',
                   subtitle: 'Remove it from this workout',
@@ -3575,6 +4009,8 @@ class _SetEditorRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final muted = GrindColors.mutedOf(context);
     final text = GrindColors.textOf(context);
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final duration = reduce ? Duration.zero : const Duration(milliseconds: 210);
     final done = entry.completed;
     final raised = isActive && !done;
     final cellFill = raised
@@ -3620,12 +4056,15 @@ class _SetEditorRow extends StatelessWidget {
     }
 
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
+      duration: duration,
       margin: const EdgeInsets.only(bottom: 6),
       padding: const EdgeInsets.fromLTRB(4, 6, 6, 6),
       decoration: BoxDecoration(
-        color:
-            raised ? GrindColors.cardElevatedOf(context) : Colors.transparent,
+        color: done
+            ? GrindColors.red.withValues(alpha: .1)
+            : raised
+                ? GrindColors.cardElevatedOf(context)
+                : Colors.transparent,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
@@ -3695,7 +4134,6 @@ class _SetEditorRow extends StatelessWidget {
             child: InkResponse(
               radius: 26,
               onTap: () {
-                HapticFeedback.lightImpact();
                 entry.completed = !done;
                 onSetCompletedChanged(!done);
               },
@@ -3705,7 +4143,7 @@ class _SetEditorRow extends StatelessWidget {
                 height: 48,
                 child: Center(
                   child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
+                    duration: duration,
                     width: 36,
                     height: 36,
                     decoration: BoxDecoration(
@@ -3716,14 +4154,12 @@ class _SetEditorRow extends StatelessWidget {
                               ? GrindColors.textOf(context)
                               : GrindColors.cardElevatedOf(context),
                     ),
-                    child: Icon(
-                      Icons.check_rounded,
-                      size: 20,
-                      color: done
-                          ? Colors.white
-                          : raised
-                              ? GrindColors.bgOf(context)
-                              : Colors.transparent,
+                    child: TweenAnimationBuilder<double>(
+                      duration: duration,
+                      tween: Tween(end: done ? 1 : 0),
+                      builder: (_, progress, __) => CustomPaint(
+                        painter: _SetCheckPainter(progress),
+                      ),
                     ),
                   ),
                 ),
@@ -3734,6 +4170,31 @@ class _SetEditorRow extends StatelessWidget {
       ),
     );
   }
+}
+
+class _SetCheckPainter extends CustomPainter {
+  const _SetCheckPainter(this.progress);
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(size.width * .27, size.height * .51)
+      ..lineTo(size.width * .43, size.height * .67)
+      ..lineTo(size.width * .73, size.height * .34);
+    final metric = path.computeMetrics().single;
+    canvas.drawPath(
+        metric.extractPath(0, metric.length * progress),
+        Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.6
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round);
+  }
+
+  @override
+  bool shouldRepaint(_SetCheckPainter old) => old.progress != progress;
 }
 
 class _SheetOption extends StatelessWidget {
@@ -4021,16 +4482,10 @@ class _PlanPickerSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surface = isDark ? GrindColors.darkSurface : GrindColors.lightSurface;
-    final border = isDark ? GrindColors.darkBorder : GrindColors.lightBorder;
     final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        border: Border(top: BorderSide(color: border)),
-      ),
+    return Material(
+      type: MaterialType.transparency,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -4159,24 +4614,18 @@ class _ExercisePickerModalState extends State<_ExercisePickerModal> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surface = isDark ? GrindColors.darkSurface : GrindColors.lightSurface;
-    final border = isDark ? GrindColors.darkBorder : GrindColors.lightBorder;
     final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
     final list = _filtered;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     return DraggableScrollableSheet(
+      expand: false,
       initialChildSize: 0.85,
       minChildSize: 0.5,
       maxChildSize: 0.95,
       builder: (_, scrollController) {
         return Container(
           padding: EdgeInsets.only(bottom: bottomInset),
-          decoration: BoxDecoration(
-            color: surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            border: Border(top: BorderSide(color: border)),
-          ),
           child: Column(
             children: [
               const SizedBox(height: 10),
@@ -4295,6 +4744,8 @@ class _ExercisePickerModalState extends State<_ExercisePickerModal> {
                           margin: const EdgeInsets.only(bottom: 8),
                           child: ListTile(
                             onTap: () => widget.onPickExercise(ex),
+                            minVerticalPadding: 8,
+                            leading: ExerciseMuscleThumbnail(exercise: ex),
                             title: Text(
                               ex.name,
                               style:
@@ -4388,7 +4839,7 @@ class _WorkoutCompleteScreenState extends State<WorkoutCompleteScreen> {
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
         ..showSnackBar(
-          SnackBar(
+          GrindMessage(
             content: Text(
               state.isCloudUser && state.isOnline
                   ? 'Workout shared to Community Feed!'
@@ -4400,7 +4851,7 @@ class _WorkoutCompleteScreenState extends State<WorkoutCompleteScreen> {
       if (mounted) {
         setState(() => _sharing = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not share workout: $e')),
+          GrindMessage(content: Text('Could not share workout: $e')),
         );
       }
     }
@@ -4504,7 +4955,8 @@ class _WorkoutCompleteScreenState extends State<WorkoutCompleteScreen> {
                         physics: const NeverScrollableScrollPhysics(),
                         mainAxisSpacing: 8,
                         crossAxisSpacing: 8,
-                        childAspectRatio: 1.9,
+                        mainAxisExtent: math.max(80,
+                            32 + MediaQuery.textScalerOf(context).scale(38)),
                         children: [
                           _SummaryStatChip(
                               label: 'Time', value: '${s.durationMinutes} min'),
@@ -4850,6 +5302,7 @@ class _EditableSetEntry {
   static int _counter = 0;
 
   final String uid;
+  bool ghostShattered = false;
   double weight;
   int reps;
   int restSeconds;
@@ -4916,11 +5369,11 @@ String _formatWeight(double value) {
 Color? _supersetBadgeColor(String? group) {
   switch (group) {
     case 'SS-A':
-      return GrindColors.purple;
+      return GrindColors.neutralMark;
     case 'SS-B':
-      return GrindColors.cyan;
+      return GrindColors.neutralMark;
     case 'SS-C':
-      return GrindColors.amber;
+      return GrindColors.neutralMark;
     default:
       return null;
   }

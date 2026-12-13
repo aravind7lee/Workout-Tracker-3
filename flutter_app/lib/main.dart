@@ -76,15 +76,20 @@ class _GrindXAppState extends State<GrindXApp> with WidgetsBindingObserver {
       value: _appState,
       // Rebuild the app shell only when theme or clock format change, not on
       // every state update.
-      child: Selector<AppState, (ThemeMode, bool)>(
-        selector: (_, state) =>
-            (state.themeMode, state.settings.timeFormat == '24h'),
+      child: Selector<AppState, (ThemeMode, bool, bool)>(
+        selector: (_, state) => (
+          state.themeMode,
+          state.settings.timeFormat == '24h',
+          state.reduceTransparency
+        ),
         builder: (context, prefs, _) {
           return MaterialApp(
             title: 'GRIND-X Workout Tracker',
             debugShowCheckedModeBanner: false,
-            theme: AppTheme.lightTheme,
-            darkTheme: AppTheme.darkTheme,
+            theme: AppTheme.lightTheme.copyWith(
+                extensions: [GrindGlassTheme(reduceTransparency: prefs.$3)]),
+            darkTheme: AppTheme.darkTheme.copyWith(
+                extensions: [GrindGlassTheme(reduceTransparency: prefs.$3)]),
             themeMode: prefs.$1,
             scrollBehavior: const _GrindScrollBehavior(),
             builder: (context, child) => MediaQuery(

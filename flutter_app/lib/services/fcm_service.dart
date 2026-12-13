@@ -5,13 +5,20 @@ import 'dart:math' as math;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import '../models/app_models.dart';
 import 'hydration_reminders.dart';
 import 'workout_reminders.dart';
+import 'workout_platform.dart';
+
+enum RestAlertStatus { exact, delayed, unavailable }
+
+enum RestCue { voice, tone, off }
 
 enum FcmStatus {
   uninitialized,
@@ -514,6 +521,143 @@ class FcmService {
         type: 'hydration',
       ).toPayloadJson(),
     );
+  }
+
+  static const _restAlertId = 1941453200;
+  static const _restWarningId = 1941453201;
+  Future<void> _restAlertWrites = Future.value();
+  int _restAlertRevision = 0;
+  bool _askedRestPermissions = false;
+  Object? _restAlertOwner;
+
+  Future<RestAlertStatus> updateRestAlert(DateTime? deadline,
+      {Object? owner, RestCue cue = RestCue.tone}) {
+    if (!isSupportedMobilePlatform) {
+      return Future.value(RestAlertStatus.unavailable);
+    }
+    if (deadline == null &&
+        owner != null &&
+        !identical(owner, _restAlertOwner)) {
+      return Future.value(RestAlertStatus.unavailable);
+    }
+    _restAlertOwner = deadline == null ? null : owner;
+    final revision = ++_restAlertRevision;
+    final job = _restAlertWrites.then((_) async {
+      if (revision != _restAlertRevision) return RestAlertStatus.unavailable;
+      final isAndroid = defaultTargetPlatform == TargetPlatform.android;
+      if (isAndroid) await WorkoutPlatform.invoke<bool>('restVoice');
+      await _ensureLocalNotifications();
+      await _localNotifications.cancel(_restWarningId);
+      await _localNotifications.cancel(_restAlertId);
+      if (deadline == null || revision != _restAlertRevision) {
+        return RestAlertStatus.unavailable;
+      }
+      final android = _localNotifications.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      final ios = _localNotifications.resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin>();
+      if (!_askedRestPermissions) {
+        _askedRestPermissions = true;
+        if (android != null) {
+          await android.requestNotificationsPermission();
+          if (await android.areNotificationsEnabled() == true &&
+              await android.canScheduleExactNotifications() == false) {
+            await android.requestExactAlarmsPermission();
+          }
+        }
+      }
+      if (android != null && await android.areNotificationsEnabled() == false ||
+          ios != null &&
+              await ios.requestPermissions(alert: true, sound: true) == false) {
+        return RestAlertStatus.unavailable;
+      }
+      var exact = await android?.canScheduleExactNotifications() ?? true;
+      if (revision != _restAlertRevision || !deadline.isAfter(DateTime.now())) {
+        return RestAlertStatus.unavailable;
+      }
+      Future<void> schedule(AndroidScheduleMode mode) async {
+        final useNativeVoice = cue == RestCue.voice &&
+            isAndroid &&
+            mode == AndroidScheduleMode.exactAllowWhileIdle &&
+            (await WorkoutPlatform.invoke<bool>(
+                    'restVoice', deadline.millisecondsSinceEpoch) ??
+                false);
+        Future<void> alert(DateTime at, {required bool warning}) async {
+          final voice = cue == RestCue.voice;
+          final sound =
+              warning ? 'rest_countdown_voice' : 'rest_complete_voice';
+          final channel = switch (cue) {
+            RestCue.voice => useNativeVoice
+                ? 'grindx_rest_voice_vibration'
+                : 'grindx_${sound}_v1',
+            RestCue.tone => 'grindx_rest_timer',
+            RestCue.off => 'grindx_rest_silent',
+          };
+          await _localNotifications.zonedSchedule(
+            warning ? _restWarningId : _restAlertId,
+            warning ? '10 seconds left' : 'Rest complete',
+            warning
+                ? 'Get ready for your next set.'
+                : 'You’re ready for your next set.',
+            tz.TZDateTime.from(at, WorkoutReminderScheduler.utc),
+            NotificationDetails(
+              android: AndroidNotificationDetails(
+                channel,
+                warning ? 'Rest countdown' : 'Rest timer',
+                importance:
+                    warning ? Importance.defaultImportance : Importance.high,
+                priority: Priority.high,
+                icon: '@drawable/ic_stat_grindx',
+                playSound: cue != RestCue.off && !useNativeVoice,
+                enableVibration: !warning && cue != RestCue.off,
+                sound: voice && !useNativeVoice
+                    ? RawResourceAndroidNotificationSound(sound)
+                    : null,
+              ),
+              iOS: DarwinNotificationDetails(
+                sound: voice ? '$sound.wav' : null,
+                presentSound: cue != RestCue.off,
+                presentBanner: !warning,
+              ),
+            ),
+            androidScheduleMode: mode,
+          );
+        }
+
+        await alert(deadline, warning: false);
+        final warning = deadline.subtract(const Duration(seconds: 10));
+        if (cue == RestCue.voice &&
+            !useNativeVoice &&
+            mode != AndroidScheduleMode.inexactAllowWhileIdle &&
+            warning.isAfter(DateTime.now()) &&
+            revision == _restAlertRevision) {
+          await alert(warning, warning: true);
+        }
+      }
+
+      if (exact) {
+        try {
+          await schedule(AndroidScheduleMode.exactAllowWhileIdle);
+          return RestAlertStatus.exact;
+        } on PlatformException catch (error) {
+          if (error.code != 'exact_alarms_not_permitted') rethrow;
+          if (isAndroid) await WorkoutPlatform.invoke<bool>('restVoice');
+          exact = false;
+        }
+      }
+      if (!exact &&
+          revision == _restAlertRevision &&
+          deadline.isAfter(DateTime.now())) {
+        await schedule(AndroidScheduleMode.inexactAllowWhileIdle);
+        return RestAlertStatus.delayed;
+      }
+      return RestAlertStatus.unavailable;
+    }).catchError((Object error) {
+      debugPrint('GrindX rest alert scheduling failed: ${error.runtimeType}');
+      return RestAlertStatus.unavailable;
+    });
+    _restAlertWrites = job.then((_) {});
+    return job;
   }
 
   Future<void>? _localNotificationsSetup;

@@ -96,11 +96,14 @@ class _SplashScreenState extends State<SplashScreen>
       body: Stack(
         fit: StackFit.expand,
         children: [
-          const Image(
-            image: grindStrengthImage,
-            fit: BoxFit.cover,
-            alignment: Alignment(.22, 0),
-            excludeFromSemantics: true,
+          const ColorFiltered(
+            colorFilter: grindMonochrome,
+            child: Image(
+              image: grindStrengthImage,
+              fit: BoxFit.cover,
+              alignment: Alignment(.22, 0),
+              excludeFromSemantics: true,
+            ),
           ),
           const DecoratedBox(
             decoration: BoxDecoration(

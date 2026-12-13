@@ -1,3 +1,4 @@
+import '../widgets/glass.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -13,10 +14,22 @@ import 'privacy_legal_screen.dart';
 import 'training_settings_screens.dart';
 import 'workout_reminders_screen.dart';
 
+enum _SettingsSection {
+  profile('Edit profile'),
+  controls('Advanced preferences'),
+  data('Sync and account data');
+
+  const _SettingsSection(this.title);
+  final String title;
+}
+
 class AppSettingsScreen extends StatefulWidget {
   final VoidCallback? onOpenOnboarding;
+  final _SettingsSection? _section;
 
-  const AppSettingsScreen({super.key, this.onOpenOnboarding});
+  const AppSettingsScreen({super.key, this.onOpenOnboarding}) : _section = null;
+
+  const AppSettingsScreen._section(this._section, {this.onOpenOnboarding});
 
   @override
   State<AppSettingsScreen> createState() => _AppSettingsScreenState();
@@ -254,7 +267,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
   Future<void> _confirmClearLocalCache(AppState state) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => GlassAlert(
         title: const Text(
           'Clear Saved Data on This Device?',
           style: TextStyle(fontWeight: FontWeight.w900),
@@ -327,10 +340,9 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     bool submitting = false;
     final wizardFormKey = GlobalKey<FormState>();
 
-    await showModalBottomSheet<void>(
+    await showGlassSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -668,7 +680,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
   void _showSnack(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
+      GrindMessage(
+          content: Text(message), duration: const Duration(seconds: 2)),
     );
   }
 
@@ -685,134 +698,94 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
-    final hasParentScaffold = Scaffold.maybeOf(context) != null;
+    final section = widget._section;
+    final gutter = GrindLayout.gutter(context);
 
-    final bodyContent = GrindPageContainer(
-      child: ListView(
-        padding: EdgeInsets.fromLTRB(
-          GrindLayout.gutter(context),
-          12,
-          GrindLayout.gutter(context),
-          24 + MediaQuery.paddingOf(context).bottom,
-        ),
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        children: [
-          _buildAccountHeaderBanner(context, state),
-          const SizedBox(height: 14),
-          GrindSurfaceCard(
-            padding: EdgeInsets.zero,
-            radius: GrindRadii.panel,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text('Quick settings',
-                        style: GrindText.sectionTitle(context)),
-                  ),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.tune_rounded),
-                  title: const Text('Preferences'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () =>
-                      _openSettingsPage(const TrainingPreferencesScreen()),
-                ),
-                Divider(
-                    height: 1,
-                    indent: 52,
-                    endIndent: 16,
-                    color: GrindColors.borderOf(context)),
-                ListTile(
-                  leading: const Icon(Icons.notifications_none_rounded),
-                  title: const Text('Notifications'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () =>
-                      _openSettingsPage(const TrainingNotificationsScreen()),
-                ),
-                Divider(
-                    height: 1,
-                    indent: 52,
-                    endIndent: 16,
-                    color: GrindColors.borderOf(context)),
-                ListTile(
-                  leading: const Icon(Icons.schedule_outlined),
-                  title: const Text('Reminders'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () =>
-                      _openSettingsPage(const WorkoutRemindersScreen()),
-                ),
-                Divider(
-                    height: 1,
-                    indent: 52,
-                    endIndent: 16,
-                    color: GrindColors.borderOf(context)),
-                ListTile(
-                  leading: const Icon(Icons.file_download_outlined),
-                  title: const Text('Export data'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _openSettingsPage(const DataExportScreen()),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          _buildProfileEditorCard(context, state),
-          const SizedBox(height: 14),
-          _buildPreferencesNotificationsCard(context, state),
-          const SizedBox(height: 14),
-          _buildDataBackupAccountCard(context, state),
-        ],
-      ),
-    );
+    ListTile link(IconData icon, String label, Widget destination) => ListTile(
+          leading: Icon(icon),
+          title: Text(label),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => _openSettingsPage(destination),
+        );
 
-    if (hasParentScaffold) {
-      return Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-            color: Theme.of(context).colorScheme.surface,
-            child: Row(
-              children: [
-                const Text(
-                  'Settings',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 0.7,
-                  ),
-                ),
-                const Spacer(),
-                if (state.pendingSyncCount > 0)
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: GrindColors.amber.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      '${state.pendingSyncCount} Pending',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-              ],
+    Widget group(String label, List<ListTile> links) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: GrindText.sectionTitle(context)),
+            const SizedBox(height: 8),
+            GrindSurfaceCard(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  for (var i = 0; i < links.length; i++) ...[
+                    if (i > 0)
+                      const Divider(height: 1, indent: 52, endIndent: 16),
+                    links[i],
+                  ],
+                ],
+              ),
             ),
-          ),
-          Expanded(child: bodyContent),
-        ],
-      );
-    }
+            const SizedBox(height: 18),
+          ],
+        );
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Settings'),
+      appBar: AppBar(title: Text(section?.title ?? 'Settings')),
+      body: GrindPageContainer(
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+              gutter, 12, gutter, 24 + MediaQuery.paddingOf(context).bottom),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          children: [
+            if (section == _SettingsSection.profile)
+              _buildProfileEditorCard(context, state)
+            else if (section == _SettingsSection.controls)
+              _buildPreferencesNotificationsCard(context, state)
+            else if (section == _SettingsSection.data)
+              _buildDataBackupAccountCard(context, state)
+            else ...[
+              _buildAccountHeaderBanner(context, state),
+              const SizedBox(height: 18),
+              group('Account', [
+                link(Icons.person_outline_rounded, 'Edit profile',
+                    const AppSettingsScreen._section(_SettingsSection.profile)),
+                link(
+                    Icons.sync_rounded,
+                    'Sync and account data',
+                    AppSettingsScreen._section(_SettingsSection.data,
+                        onOpenOnboarding: widget.onOpenOnboarding)),
+              ]),
+              group('Preferences', [
+                link(Icons.tune_rounded, 'Training preferences',
+                    const TrainingPreferencesScreen()),
+                link(Icons.notifications_none_rounded, 'Notifications',
+                    const TrainingNotificationsScreen()),
+                link(Icons.schedule_outlined, 'Reminders',
+                    const WorkoutRemindersScreen()),
+                link(
+                    Icons.settings_outlined,
+                    'Advanced preferences',
+                    const AppSettingsScreen._section(
+                        _SettingsSection.controls)),
+                link(Icons.file_download_outlined, 'Export data',
+                    const DataExportScreen()),
+              ]),
+              group('Support', [
+                link(Icons.help_outline_rounded, 'Help & support',
+                    const ContactSupportScreen()),
+                link(Icons.privacy_tip_outlined, 'Privacy & legal',
+                    const PrivacyLegalScreen()),
+              ]),
+              Center(
+                child: TextButton(
+                  onPressed: () => _handleLogout(state),
+                  child: const Text('Sign out'),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
-      body: bodyContent,
     );
   }
 
@@ -1156,6 +1129,14 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               value: state.isDark,
               onChanged: (_) => state.toggleTheme(),
             ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Reduce transparency'),
+              subtitle:
+                  const Text('Use solid navigation, controls and surfaces'),
+              value: state.reduceTransparency,
+              onChanged: state.setReduceTransparency,
+            ),
             Divider(height: 1, color: _borderColor(context)),
             const SizedBox(height: 12),
             const Text(
@@ -1473,8 +1454,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   side: BorderSide(
-                      color: GrindColors.emerald.withValues(alpha: 0.55)),
-                  foregroundColor: GrindColors.emerald,
+                      color: GrindColors.neutralMark.withValues(alpha: 0.55)),
+                  foregroundColor: GrindColors.neutralMark,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -1493,9 +1474,9 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               constraints: const BoxConstraints(minHeight: 48),
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: GrindColors.blue,
+                  foregroundColor: GrindColors.neutralMark,
                   side: BorderSide(
-                      color: GrindColors.blue.withValues(alpha: 0.5)),
+                      color: GrindColors.neutralMark.withValues(alpha: 0.5)),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -1518,8 +1499,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   side: BorderSide(
-                      color: GrindColors.blue.withValues(alpha: 0.55)),
-                  foregroundColor: GrindColors.blue,
+                      color: GrindColors.neutralMark.withValues(alpha: 0.55)),
+                  foregroundColor: GrindColors.neutralMark,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -1566,9 +1547,9 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               constraints: const BoxConstraints(minHeight: 48),
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: GrindColors.amber,
+                  foregroundColor: GrindColors.neutralMark,
                   side: BorderSide(
-                      color: GrindColors.amber.withValues(alpha: 0.5)),
+                      color: GrindColors.neutralMark.withValues(alpha: 0.5)),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -1608,9 +1589,9 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               constraints: const BoxConstraints(minHeight: 48),
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: GrindColors.blue,
+                  foregroundColor: GrindColors.neutralMark,
                   side: BorderSide(
-                      color: GrindColors.blue.withValues(alpha: 0.45)),
+                      color: GrindColors.neutralMark.withValues(alpha: 0.45)),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -1685,7 +1666,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     VoidCallback? onAction;
 
     if (!state.isCloudUser) {
-      accent = GrindColors.amber;
+      accent = GrindColors.neutralMark;
       icon = Icons.cloud_off_rounded;
       title = 'Sign-In Required';
       subtitle = 'Sign in to link push notifications to this device.';
@@ -1697,7 +1678,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     } else {
       switch (status) {
         case FcmStatus.active:
-          accent = GrindColors.emerald;
+          accent = GrindColors.neutralMark;
           icon = Icons.notifications_active_rounded;
           title = 'Push Delivery Linked';
           final devText = state.registeredDevicesCount > 0
@@ -1709,7 +1690,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
           onAction = _sendingTestPush ? null : () => _sendTestPush(state);
           break;
         case FcmStatus.permissionRequired:
-          accent = GrindColors.amber;
+          accent = GrindColors.neutralMark;
           icon = Icons.notification_important_outlined;
           title = 'Notification Permission Needed';
           subtitle = state.fcmStatusDetail ??
@@ -1727,21 +1708,21 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
           onAction = () => unawaited(state.openAppNotificationSettings());
           break;
         case FcmStatus.notConfigured:
-          accent = GrindColors.amber;
+          accent = GrindColors.neutralMark;
           icon = Icons.settings_suggest_outlined;
           title = 'Firebase Client Not Configured';
           subtitle = state.fcmStatusDetail ??
               'Add google-services.json (Android) or GoogleService-Info.plist (iOS) to activate FCM.';
           break;
         case FcmStatus.unsupportedPlatform:
-          accent = GrindColors.blue;
+          accent = GrindColors.neutralMark;
           icon = Icons.devices_other_rounded;
           title = 'Mobile Platform Only';
           subtitle = state.fcmStatusDetail ??
               'FCM push delivery activates on Android and iOS builds.';
           break;
         case FcmStatus.registering:
-          accent = GrindColors.blue;
+          accent = GrindColors.neutralMark;
           icon = Icons.sync_rounded;
           title = 'Registering Device Token...';
           subtitle =
@@ -1764,7 +1745,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
           onAction = () => unawaited(state.requestNotificationPermission());
           break;
         case FcmStatus.uninitialized:
-          accent = GrindColors.blue;
+          accent = GrindColors.neutralMark;
           icon = Icons.notifications_none_rounded;
           title = 'Initializing Push Service...';
           subtitle =

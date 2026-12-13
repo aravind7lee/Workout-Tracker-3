@@ -1,3 +1,5 @@
+import 'package:animations/animations.dart';
+import '../widgets/glass.dart';
 import 'activity_history_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -6,6 +8,7 @@ import '../models/app_models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
+import '../widgets/muscle_focus_diagram.dart';
 import 'plan_week_calendar_screen.dart';
 import 'program_schedule_screen.dart';
 import 'workout_session_screen.dart';
@@ -30,14 +33,15 @@ class PlansSplitsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
-
+    final scrollTabs = MediaQuery.textScalerOf(context).scale(13) > 17;
     return DefaultTabController(
       initialIndex: initialTab.clamp(0, 2),
       length: 3,
       child: Scaffold(
         appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          forceMaterialTransparency: true,
+          flexibleSpace: const GlassHeader(),
           title: onOpenMenu == null
               ? const Text('Workouts')
               : const GrindBrandedTitle('Workouts'),
@@ -64,22 +68,34 @@ class PlansSplitsScreen extends StatelessWidget {
                 icon: const Icon(Icons.more_horiz_rounded),
               ),
           ],
-          bottom: TabBar(
-            indicatorColor: GrindColors.red,
-            indicatorWeight: 3,
-            labelColor: GrindColors.red,
-            unselectedLabelColor: muted,
-            labelPadding: const EdgeInsets.symmetric(horizontal: 6),
-            labelStyle: const TextStyle(
-              fontWeight: FontWeight.w800,
-              fontSize: 12,
-              letterSpacing: 0.3,
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(60),
+            child: Container(
+              margin: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+              padding: const EdgeInsets.all(3),
+              decoration: ShapeDecoration(
+                color: GrindColors.cardOf(context),
+                shape: const StadiumBorder(),
+              ),
+              child: TabBar(
+                isScrollable: scrollTabs,
+                tabAlignment:
+                    scrollTabs ? TabAlignment.start : TabAlignment.fill,
+                indicator: ShapeDecoration(
+                  color: GrindColors.surfaceOf(context),
+                  shape: const StadiumBorder(),
+                ),
+                labelPadding:
+                    EdgeInsets.symmetric(horizontal: scrollTabs ? 12 : 4),
+                tabs: const [
+                  Tab(child: Text('Routines', textAlign: TextAlign.center)),
+                  Tab(child: Text('Programs', textAlign: TextAlign.center)),
+                  Tab(
+                      child:
+                          Text('Custom splits', textAlign: TextAlign.center)),
+                ],
+              ),
             ),
-            tabs: [
-              Tab(text: 'Routines'),
-              Tab(text: 'Programs'),
-              Tab(text: 'Custom splits'),
-            ],
           ),
         ),
         body: GrindPageContainer(
@@ -129,7 +145,7 @@ class _MyPlansTabState extends State<_MyPlansTab> {
     WorkoutPlanRecord? existingPlan,
   }) async {
     final appState = context.read<AppState>();
-    final savedPlan = await showModalBottomSheet<WorkoutPlanRecord>(
+    final savedPlan = await showGlassSheet<WorkoutPlanRecord>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -144,7 +160,7 @@ class _MyPlansTabState extends State<_MyPlansTab> {
     await appState.savePlan(savedPlan);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        GrindMessage(
           content: Text(
             existingPlan != null
                 ? 'Updated plan "${savedPlan.name}"'
@@ -160,7 +176,7 @@ class _MyPlansTabState extends State<_MyPlansTab> {
     await context.read<AppState>().duplicatePlan(plan);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Duplicated "${plan.name}"')),
+        GrindMessage(content: Text('Duplicated "${plan.name}"')),
       );
     }
   }
@@ -171,7 +187,7 @@ class _MyPlansTabState extends State<_MyPlansTab> {
   ) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
+      builder: (dialogCtx) => GlassAlert(
         title: const Text('Delete Plan?'),
         content: Text('Remove "${plan.name}" from your saved plans?'),
         actions: [
@@ -195,7 +211,7 @@ class _MyPlansTabState extends State<_MyPlansTab> {
     await context.read<AppState>().deletePlan(plan);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Deleted "${plan.name}"')),
+        GrindMessage(content: Text('Deleted "${plan.name}"')),
       );
     }
   }
@@ -211,168 +227,85 @@ class _MyPlansTabState extends State<_MyPlansTab> {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
-
-    return Column(
-      children: [
-        if (widget.onOpenWorkout != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: GrindSurfaceCard(
-              padding: EdgeInsets.zero,
-              backgroundColor: GrindColors.actionOf(context),
-              onTap: widget.onOpenWorkout,
-              child: ListTile(
-                textColor: GrindColors.onActionOf(context),
-                iconColor: GrindColors.onActionOf(context),
-                title: const Text('Start a workout'),
-                subtitle: Text(
-                  'Open session setup',
-                  style: TextStyle(
-                      color: GrindColors.onActionOf(context)
-                          .withValues(alpha: 0.78)),
+    final plans = state.plans;
+    final padding = EdgeInsets.fromLTRB(
+        16, 12, 16, 24 + MediaQuery.paddingOf(context).bottom);
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: padding.copyWith(bottom: 8),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                GrindDarkPanel(
+                  builder: (context) => GrindSurfaceCard(
+                    padding: EdgeInsets.zero,
+                    child: ListTile(
+                      title: const Text('Start empty workout'),
+                      subtitle: const Text('Add exercises and log your sets'),
+                      trailing: const CircleAvatar(
+                        backgroundColor: GrindColors.red,
+                        foregroundColor: Colors.white,
+                        child: Icon(Icons.arrow_forward_rounded),
+                      ),
+                      onTap: widget.onOpenWorkout ??
+                          () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      const WorkoutSessionScreen())),
+                    ),
+                  ),
                 ),
-                trailing: const CircleAvatar(
-                  backgroundColor: GrindColors.red,
-                  foregroundColor: Colors.white,
-                  child: Icon(Icons.play_arrow_rounded),
+                const SizedBox(height: 12),
+                GrindSectionHeader(
+                  title: 'Saved routines',
+                  trailing: IconButton.filled(
+                    style: IconButton.styleFrom(
+                      backgroundColor: GrindColors.actionOf(context),
+                      foregroundColor: GrindColors.onActionOf(context),
+                    ),
+                    tooltip: 'Create Plan',
+                    onPressed: () => _openCreateOrEditPlanSheet(context),
+                    icon: const Icon(Icons.add_rounded),
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-          child: LayoutBuilder(
-            builder: (ctx, constraints) {
-              final textScale = MediaQuery.textScalerOf(ctx).scale(14) / 14;
-              final stackHeader =
-                  constraints.maxWidth < 340 && textScale > 1.25;
-              final headerCopy = Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'SAVED ROUTINES',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 0.7,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Works 100% offline • Edit, duplicate, or start',
-                    style: TextStyle(fontSize: 12, color: muted),
-                  ),
-                ],
-              );
-              final createBtn = FilledButton.icon(
-                onPressed: () => _openCreateOrEditPlanSheet(context),
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('Create Plan'),
-                style: FilledButton.styleFrom(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              );
-              if (stackHeader) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    headerCopy,
-                    const SizedBox(height: 10),
-                    createBtn,
-                  ],
+        ),
+        if (plans.isEmpty)
+          SliverPadding(
+            padding: padding.copyWith(top: 0),
+            sliver: SliverToBoxAdapter(
+              child: GrindEmptyState(
+                icon: Icons.event_note_outlined,
+                title: 'No workout plans yet',
+                subtitle:
+                    'Build a routine or save a workout day from Programs.',
+                actionLabel: 'Browse programs',
+                onAction: () => DefaultTabController.of(context).animateTo(1),
+              ),
+            ),
+          )
+        else
+          SliverPadding(
+            padding: padding.copyWith(top: 0),
+            sliver: SliverList.builder(
+              itemCount: plans.length,
+              itemBuilder: (context, index) {
+                final plan = plans[index];
+                return _PlanCard(
+                  plan: plan,
+                  onEdit: () =>
+                      _openCreateOrEditPlanSheet(context, existingPlan: plan),
+                  onDuplicate: () => _duplicatePlan(context, plan),
+                  onDelete: () => _confirmDeletePlan(context, plan),
+                  onStart: () => _startWorkout(context, plan),
                 );
-              }
-              return Row(
-                children: [
-                  Expanded(child: headerCopy),
-                  const SizedBox(width: 8),
-                  createBtn,
-                ],
-              );
-            },
+              },
+            ),
           ),
-        ),
-        Expanded(
-          child: state.plans.isEmpty
-              ? Center(
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(
-                      24,
-                      24,
-                      24,
-                      24 + MediaQuery.paddingOf(context).bottom,
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.event_note_rounded,
-                          size: 48,
-                          color: muted,
-                        ),
-                        const SizedBox(height: 12),
-                        const Text(
-                          'No workout plans yet',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Build a custom routine or clone any day from Pro Splits.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 13, color: muted),
-                        ),
-                        const SizedBox(height: 16),
-                        Wrap(
-                          spacing: 10,
-                          runSpacing: 8,
-                          alignment: WrapAlignment.center,
-                          children: [
-                            FilledButton.icon(
-                              onPressed: () =>
-                                  _openCreateOrEditPlanSheet(context),
-                              icon: const Icon(Icons.add_rounded, size: 18),
-                              label: const Text('Create Plan'),
-                              style: FilledButton.styleFrom(),
-                            ),
-                            OutlinedButton.icon(
-                              onPressed: () =>
-                                  DefaultTabController.maybeOf(context)
-                                      ?.animateTo(1),
-                              icon: const Icon(Icons.auto_awesome_rounded,
-                                  size: 18),
-                              label: const Text('Browse Pro Splits'),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              : ListView.builder(
-                  padding: EdgeInsets.fromLTRB(
-                      16, 4, 16, 24 + MediaQuery.paddingOf(context).bottom),
-                  itemCount: state.plans.length,
-                  itemBuilder: (context, index) {
-                    final plan = state.plans[index];
-                    return _PlanCard(
-                      plan: plan,
-                      onEdit: () => _openCreateOrEditPlanSheet(context,
-                          existingPlan: plan),
-                      onDuplicate: () => _duplicatePlan(context, plan),
-                      onDelete: () => _confirmDeletePlan(context, plan),
-                      onStart: () => _startWorkout(context, plan),
-                    );
-                  },
-                ),
-        ),
       ],
     );
   }
@@ -393,15 +326,9 @@ class _PlanCard extends StatelessWidget {
   final VoidCallback onDelete;
   final VoidCallback onStart;
 
-  Future<void> _openPreview(BuildContext context) async {
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      useSafeArea: true,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (sheet) => FractionallySizedBox(
-        heightFactor: 0.85,
-        child: SafeArea(
+  Widget _preview(BuildContext sheet) => Scaffold(
+        appBar: AppBar(title: const Text('Routine')),
+        body: SafeArea(
           top: false,
           child: Column(
             children: [
@@ -454,48 +381,67 @@ class _PlanCard extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-    if (!context.mounted) return;
-    if (action == 'start') onStart();
-    if (action == 'edit') onEdit();
-  }
-
+      );
   @override
   Widget build(BuildContext context) {
-    return GrindSurfaceCard(
-      margin: const EdgeInsets.only(bottom: 7),
-      padding: EdgeInsets.zero,
-      onTap: () => _openPreview(context),
-      child: ListTile(
-        contentPadding: const EdgeInsets.only(left: 12, right: 4),
-        leading: ClipRRect(
-          borderRadius: BorderRadius.circular(9),
-          child: Image.asset(
-            'assets/images/strength-equipment.jpg',
-            width: 40,
-            height: 40,
-            cacheWidth: 160,
-            fit: BoxFit.cover,
-            excludeFromSemantics: true,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 7),
+      child: OpenContainer<String>(
+        closedElevation: 0,
+        openElevation: 0,
+        closedColor: GrindColors.cardOf(context),
+        openColor: GrindColors.bgOf(context),
+        closedShape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(GrindRadii.card)),
+        transitionDuration:
+            (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
+                ? Duration.zero
+                : const Duration(milliseconds: 280),
+        tappable: false,
+        onClosed: (action) {
+          if (!context.mounted) return;
+          if (action == 'start') onStart();
+          if (action == 'edit') onEdit();
+        },
+        openBuilder: (context, _) => _preview(context),
+        closedBuilder: (_, open) => GrindSurfaceCard(
+          padding: EdgeInsets.zero,
+          onTap: open,
+          child: ListTile(
+            contentPadding: const EdgeInsets.only(left: 12, right: 4),
+            leading: ClipRRect(
+              borderRadius: BorderRadius.circular(9),
+              child: ColorFiltered(
+                  colorFilter: grindMonochrome,
+                  child: Image.asset(
+                    'assets/images/strength-equipment.jpg',
+                    width: 40,
+                    height: 40,
+                    cacheWidth: 160,
+                    fit: BoxFit.cover,
+                    excludeFromSemantics: true,
+                  )),
+            ),
+            title:
+                Text(plan.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+            subtitle:
+                Text('${plan.exercises.length} exercises · ${plan.category}'),
+            trailing: PopupMenuButton<String>(
+              tooltip: 'Options for ${plan.name}',
+              onSelected: (action) => switch (action) {
+                'start' => onStart(),
+                'edit' => onEdit(),
+                'duplicate' => onDuplicate(),
+                _ => onDelete(),
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'start', child: Text('Start workout')),
+                PopupMenuItem(value: 'edit', child: Text('Edit routine')),
+                PopupMenuItem(value: 'duplicate', child: Text('Duplicate')),
+                PopupMenuItem(value: 'delete', child: Text('Delete')),
+              ],
+            ),
           ),
-        ),
-        title: Text(plan.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-        subtitle: Text('${plan.exercises.length} exercises · ${plan.category}'),
-        trailing: PopupMenuButton<String>(
-          tooltip: 'Options for ${plan.name}',
-          onSelected: (action) => switch (action) {
-            'start' => onStart(),
-            'edit' => onEdit(),
-            'duplicate' => onDuplicate(),
-            _ => onDelete(),
-          },
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'start', child: Text('Start workout')),
-            PopupMenuItem(value: 'edit', child: Text('Edit routine')),
-            PopupMenuItem(value: 'duplicate', child: Text('Duplicate')),
-            PopupMenuItem(value: 'delete', child: Text('Delete')),
-          ],
         ),
       ),
     );
@@ -572,7 +518,7 @@ class _CreatePlanSheetState extends State<_CreatePlanSheet> {
 
   Future<void> _pickExercises() async {
     final alreadyAdded = _draftExercises.map((e) => e.name).toSet();
-    final picked = await showModalBottomSheet<List<ExerciseItem>>(
+    final picked = await showGlassSheet<List<ExerciseItem>>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -654,7 +600,6 @@ class _CreatePlanSheetState extends State<_CreatePlanSheet> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surface = isDark ? GrindColors.darkSurface : GrindColors.lightSurface;
     final card = isDark ? GrindColors.darkCard : GrindColors.lightBg;
     final border = isDark ? GrindColors.darkBorder : GrindColors.lightBorder;
     final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
@@ -662,17 +607,13 @@ class _CreatePlanSheetState extends State<_CreatePlanSheet> {
     final isEditing = widget.existingPlan != null;
 
     return DraggableScrollableSheet(
+      expand: false,
       initialChildSize: 0.88,
       minChildSize: 0.5,
       maxChildSize: 0.96,
       builder: (_, scrollController) {
         return Container(
           padding: EdgeInsets.only(bottom: bottomInset),
-          decoration: BoxDecoration(
-            color: surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            border: Border(top: BorderSide(color: border)),
-          ),
           child: Column(
             children: [
               const SizedBox(height: 10),
@@ -1002,24 +943,18 @@ class _MultiExercisePickerSheetState extends State<_MultiExercisePickerSheet> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surface = isDark ? GrindColors.darkSurface : GrindColors.lightSurface;
-    final border = isDark ? GrindColors.darkBorder : GrindColors.lightBorder;
     final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
     final list = _filtered;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     return DraggableScrollableSheet(
+      expand: false,
       initialChildSize: 0.85,
       minChildSize: 0.5,
       maxChildSize: 0.95,
       builder: (_, scrollController) {
         return Container(
           padding: EdgeInsets.only(bottom: bottomInset),
-          decoration: BoxDecoration(
-            color: surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            border: Border(top: BorderSide(color: border)),
-          ),
           child: Column(
             children: [
               const SizedBox(height: 10),
@@ -1097,6 +1032,8 @@ class _MultiExercisePickerSheetState extends State<_MultiExercisePickerSheet> {
 
                     return CheckboxListTile(
                       value: isChecked,
+                      minVerticalPadding: 8,
+                      secondary: ExerciseMuscleThumbnail(exercise: ex),
                       activeColor: GrindColors.red,
                       title: Text(
                         ex.name,
@@ -1229,13 +1166,13 @@ class _ProSplitsTabState extends State<_ProSplitsTab> {
     if (!context.mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
+      GrindMessage(
         content: Text('Saved "$dayName" to My Plans!'),
         action: tabController == null
             ? null
             : SnackBarAction(
                 label: 'View',
-                textColor: GrindColors.amber,
+                textColor: GrindColors.neutralMark,
                 onPressed: () => tabController.animateTo(0),
               ),
       ),
@@ -1365,6 +1302,7 @@ class _ProSplitsTabState extends State<_ProSplitsTab> {
                     final isFav = state.favoriteSplitIds.contains(splitId);
                     return _ProSplitCard(
                       split: split,
+                      featured: _selectedFilter == 'All' && index == 0,
                       isFavorite: isFav,
                       onToggleFavorite: splitId > 0
                           ? () => state.toggleFavoriteSplit(splitId)
@@ -1390,12 +1328,14 @@ class _ProSplitsTabState extends State<_ProSplitsTab> {
 class _ProSplitCard extends StatelessWidget {
   const _ProSplitCard({
     required this.split,
+    required this.featured,
     required this.isFavorite,
     required this.onToggleFavorite,
     required this.onSaveDay,
   });
 
   final Map<String, dynamic> split;
+  final bool featured;
   final bool isFavorite;
   final VoidCallback? onToggleFavorite;
   final void Function(String dayName, String dayMuscles, List<String> lines)
@@ -1403,25 +1343,16 @@ class _ProSplitCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
-    final innerBg = isDark ? GrindColors.darkSurface : GrindColors.lightBg;
-
-    final name = (split['name'] ?? 'Workout Split').toString();
+    final name = (split['name'] ?? 'Workout split').toString();
     final description = (split['description'] ?? '').toString();
     final frequency = (split['frequency'] ?? '').toString();
-    final difficulty = (split['difficulty'] ?? '').toString();
-    final duration = (split['duration'] ?? '').toString();
     final bestFor = (split['bestFor'] ?? '').toString();
-
-    final categories = (split['category'] as List? ?? const [])
-        .map((e) => e.toString())
-        .where((e) => e.isNotEmpty)
-        .toList();
+    final metadata = [frequency, split['difficulty'], split['duration']]
+        .whereType<String>()
+        .where((value) => value.isNotEmpty)
+        .join(' · ');
     final benefits = (split['benefits'] as List? ?? const [])
-        .map((e) => e.toString())
-        .where((e) => e.isNotEmpty)
-        .toList();
+        .map((value) => value.toString());
     final musclesMap = split['muscles'] is Map
         ? Map<String, dynamic>.from(split['muscles'] as Map)
         : <String, dynamic>{};
@@ -1429,331 +1360,141 @@ class _ProSplitCard extends StatelessWidget {
         ? Map<String, dynamic>.from(split['sampleWorkouts'] as Map)
         : <String, dynamic>{};
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: isDark ? GrindColors.darkCard : GrindColors.lightCard,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      if (frequency.isNotEmpty)
-                        _TagPill(label: frequency, color: GrindColors.red),
-                      if (difficulty.isNotEmpty)
-                        _TagPill(label: difficulty, color: GrindColors.amber),
-                      if (duration.isNotEmpty)
-                        _TagPill(label: duration, color: GrindColors.blue),
-                      ...categories.map(
-                        (c) => _TagPill(
-                          label: _capitalize(c),
-                          color: GrindColors.emerald,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (onToggleFavorite != null)
-                  IconButton(
-                    tooltip: isFavorite ? 'Remove favorite' : 'Favorite split',
-                    onPressed: onToggleFavorite,
-                    icon: Icon(
-                      isFavorite
-                          ? Icons.favorite_rounded
-                          : Icons.favorite_border_rounded,
-                      color: isFavorite ? GrindColors.red : muted,
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Text(
-              name,
-              style: const TextStyle(
-                fontSize: 19,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-            if (description.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(
-                description,
-                style: TextStyle(fontSize: 13.5, color: muted, height: 1.35),
-              ),
-            ],
-            if (bestFor.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Container(
-                width: double.infinity,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                decoration: BoxDecoration(
-                  color: GrindColors.blue.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  'Best for: $bestFor',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-            if (sampleWorkoutsMap.isNotEmpty)
-              OutlinedButton.icon(
-                icon: const Icon(Icons.calendar_view_week_rounded),
-                label: const Text('View program weeks'),
-                onPressed: () {
-                  final templates = sampleWorkoutsMap.entries
-                      .where((entry) => entry.value is List)
-                      .toList();
-                  final count = (int.tryParse(
-                              RegExp(r'^\d+').stringMatch(frequency) ?? '') ??
-                          templates.length)
-                      .clamp(1, 7);
-                  Navigator.of(context).push(MaterialPageRoute<void>(
-                    builder: (_) => ProgramScheduleScreen(
-                      title: name,
-                      program: true,
-                      sessions: [
-                        for (var index = 0;
-                            templates.isNotEmpty && index < count;
-                            index++)
-                          (
-                            weekday: 1 + (index * 7 ~/ count),
-                            name: templates[index % templates.length].key,
-                            detail: musclesMap[
-                                        templates[index % templates.length].key]
-                                    ?.toString() ??
-                                '',
-                            exercises: (templates[index % templates.length]
-                                    .value as List)
-                                .map((line) => line.toString())
-                                .toList(),
-                            onOpen: () {
-                              final template =
-                                  templates[index % templates.length];
-                              onSaveDay(
-                                  template.key,
-                                  musclesMap[template.key]?.toString() ?? '',
-                                  (template.value as List)
-                                      .map((line) => line.toString())
-                                      .toList());
-                            },
-                            actionLabel: 'Save to routines',
-                          ),
-                      ],
-                    ),
-                  ));
-                },
-              ),
-            if (musclesMap.isNotEmpty) ...[
-              const SizedBox(height: 14),
-              Text(
-                'MUSCLE FOCUS',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 0.7,
-                  color: muted,
-                ),
-              ),
-              const SizedBox(height: 6),
-              ...musclesMap.entries.map(
-                (entry) => Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${entry.key}: ',
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      Expanded(
-                        child: Text(
-                          entry.value.toString(),
-                          style: TextStyle(fontSize: 12.5, color: muted),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-            if (benefits.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Text(
-                'BENEFITS',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 0.7,
-                  color: muted,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: benefits
-                    .map(
-                      (b) => Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: GrindColors.emerald.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.check_rounded,
-                              size: 14,
-                              color: GrindColors.emerald,
-                            ),
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(
-                                b,
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    )
+    void openProgram() {
+      final templates = sampleWorkoutsMap.entries
+          .where((entry) => entry.value is List)
+          .toList();
+      final count =
+          (int.tryParse(RegExp(r'^\d+').stringMatch(frequency) ?? '') ??
+                  templates.length)
+              .clamp(1, 7);
+      Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => ProgramScheduleScreen(
+          title: name,
+          program: true,
+          sessions: [
+            for (var index = 0; templates.isNotEmpty && index < count; index++)
+              (
+                weekday: 1 + (index * 7 ~/ count),
+                name: templates[index % templates.length].key,
+                detail: musclesMap[templates[index % templates.length].key]
+                        ?.toString() ??
+                    '',
+                exercises: (templates[index % templates.length].value as List)
+                    .map((line) => line.toString())
                     .toList(),
+                onOpen: () {
+                  final template = templates[index % templates.length];
+                  onSaveDay(
+                      template.key,
+                      musclesMap[template.key]?.toString() ?? '',
+                      (template.value as List)
+                          .map((line) => line.toString())
+                          .toList());
+                },
+                actionLabel: 'Save to routines',
               ),
-            ],
-            if (sampleWorkoutsMap.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Text(
-                'SAMPLE WORKOUT DAYS',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 0.7,
-                  color: muted,
-                ),
-              ),
-              const SizedBox(height: 8),
-              ...sampleWorkoutsMap.entries.map((entry) {
-                final dayName = entry.key;
-                final dayMuscles = (musclesMap[dayName] ?? '').toString();
-                final lines = (entry.value as List? ?? const [])
-                    .map((e) => e.toString())
-                    .where((e) => e.trim().isNotEmpty)
-                    .toList();
-
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: innerBg,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              dayName,
-                              style: const TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          ),
-                          if (dayMuscles.isNotEmpty)
-                            Flexible(
-                              child: Text(
-                                dayMuscles,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: muted,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      ...lines.map(
-                        (line) => Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                '• ',
-                                style: TextStyle(
-                                  color: GrindColors.red,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
-                              Expanded(
-                                child: Text(
-                                  line,
-                                  style: const TextStyle(fontSize: 13),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.tonalIcon(
-                          onPressed: () =>
-                              onSaveDay(dayName, dayMuscles, lines),
-                          icon:
-                              const Icon(Icons.bookmark_add_rounded, size: 18),
-                          label: const Text(
-                            'Save Day to My Plans',
-                            style: TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                          style: FilledButton.styleFrom(
-                            backgroundColor:
-                                GrindColors.red.withValues(alpha: 0.16),
-                            foregroundColor: GrindColors.red,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }),
-            ],
           ],
         ),
+      ));
+    }
+
+    final favorite = IconButton(
+      tooltip: isFavorite ? 'Remove favorite' : 'Favorite split',
+      onPressed: onToggleFavorite,
+      icon: Icon(isFavorite ? Icons.favorite : Icons.favorite_border,
+          color: isFavorite ? GrindColors.redTextOf(context) : null),
+    );
+
+    return GrindSurfaceCard(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: EdgeInsets.zero,
+      emberCorner: featured,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (featured)
+            GrindTrainingHero(
+              minimumHeight: 160,
+              asset: 'assets/images/strength-equipment.jpg',
+              child: Text(name,
+                  style: GrindText.pageTitle(context, color: Colors.white)),
+            ),
+          ListTile(
+            title: featured
+                ? Text(metadata, style: GrindText.caption(context))
+                : Text(name, style: GrindText.sectionTitle(context)),
+            subtitle: featured
+                ? Text(description, style: GrindText.body(context, size: 13))
+                : Text(metadata.isEmpty ? description : metadata,
+                    style: GrindText.caption(context)),
+            trailing: favorite,
+            onTap: sampleWorkoutsMap.isEmpty ? null : openProgram,
+          ),
+          if (sampleWorkoutsMap.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+              child: OutlinedButton.icon(
+                onPressed: openProgram,
+                icon: const Icon(Icons.calendar_view_week_outlined, size: 18),
+                label: const Text('View program weeks'),
+              ),
+            ),
+          ExpansionTile(
+            title: const Text('Program details'),
+            shape: const Border(),
+            collapsedShape: const Border(),
+            expandedCrossAxisAlignment: CrossAxisAlignment.start,
+            childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            children: [
+              if (!featured && description.isNotEmpty) Text(description),
+              if (bestFor.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(bestFor, style: GrindText.caption(context)),
+                ),
+              for (final benefit in benefits)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text(benefit, style: GrindText.body(context)),
+                ),
+              for (final entry in sampleWorkoutsMap.entries)
+                if (entry.value is List)
+                  _programDay(
+                      context,
+                      entry.key,
+                      musclesMap[entry.key]?.toString() ?? '',
+                      (entry.value as List)
+                          .map((line) => line.toString())
+                          .toList()),
+            ],
+          ),
+        ],
       ),
+    );
+  }
+
+  Widget _programDay(
+      BuildContext context, String name, String muscles, List<String> lines) {
+    return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      shape: const Border(),
+      collapsedShape: const Border(),
+      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+      title: Text(name),
+      subtitle: muscles.isEmpty ? null : Text(muscles),
+      children: [
+        for (final line in lines)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(line, style: GrindText.body(context)),
+          ),
+        TextButton.icon(
+          onPressed: () => onSaveDay(name, muscles, lines),
+          icon: const Icon(Icons.bookmark_add_outlined),
+          label: const Text('Save Day to My Plans'),
+        ),
+      ],
     );
   }
 }
@@ -1766,7 +1507,7 @@ class _CustomSplitsTab extends StatelessWidget {
     CustomSplitRecord? existingSplit,
   }) async {
     final appState = context.read<AppState>();
-    final saved = await showModalBottomSheet<CustomSplitRecord>(
+    final saved = await showGlassSheet<CustomSplitRecord>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -1781,7 +1522,7 @@ class _CustomSplitsTab extends StatelessWidget {
     await appState.saveCustomSplit(saved);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        GrindMessage(
           content: Text(
             existingSplit != null
                 ? 'Updated custom split "${saved.name}"'
@@ -1798,7 +1539,7 @@ class _CustomSplitsTab extends StatelessWidget {
   ) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
+      builder: (dialogCtx) => GlassAlert(
         title: const Text('Delete Custom Split?'),
         content: Text('Remove "${split.name}" from your custom weekly splits?'),
         actions: [
@@ -1821,7 +1562,7 @@ class _CustomSplitsTab extends StatelessWidget {
     await context.read<AppState>().deleteCustomSplit(split);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Deleted "${split.name}"')),
+        GrindMessage(content: Text('Deleted "${split.name}"')),
       );
     }
   }
@@ -1874,21 +1615,18 @@ class _CustomSplitsTab extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Monday–Sunday schedule • Launch any training day',
+                      'Launch workouts from your weekly schedule',
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 12, color: muted),
                     ),
                   ],
                 ),
               ),
-              FilledButton.icon(
+              IconButton.filled(
                 onPressed: () => _openSplitBuilder(context),
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('New Split'),
-                style: FilledButton.styleFrom(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
+                icon: const Icon(Icons.add_rounded),
+                tooltip: 'New Split',
               ),
             ],
           ),
@@ -1994,11 +1732,11 @@ class _CustomSplitCard extends StatelessWidget {
                               label: split.category, color: GrindColors.red),
                           _TagPill(
                             label: '${split.trainingDaysCount} Training Days',
-                            color: GrindColors.emerald,
+                            color: GrindColors.neutralMark,
                           ),
                           _TagPill(
                             label: '${7 - split.trainingDaysCount} Rest',
-                            color: GrindColors.blue,
+                            color: GrindColors.neutralMark,
                           ),
                         ],
                       ),
@@ -2086,7 +1824,7 @@ class _CustomSplitCard extends StatelessWidget {
                         const SizedBox(width: 8),
                         if (day.isRestDay)
                           const _TagPill(
-                              label: 'Rest Day', color: GrindColors.amber)
+                              label: 'Rest Day', color: GrindColors.neutralMark)
                         else if (day.focusLabel.trim().isNotEmpty)
                           Flexible(
                             child: Text(
@@ -2282,7 +2020,7 @@ class _CustomSplitBuilderSheetState extends State<_CustomSplitBuilderSheet> {
   Future<void> _pickExercisesForDay(int dayIndex) async {
     final day = _days[dayIndex];
     final already = day.exercises.map((e) => e.name).toSet();
-    final picked = await showModalBottomSheet<List<ExerciseItem>>(
+    final picked = await showGlassSheet<List<ExerciseItem>>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -2376,17 +2114,13 @@ class _CustomSplitBuilderSheetState extends State<_CustomSplitBuilderSheet> {
     final isEditing = widget.existingSplit != null;
 
     return DraggableScrollableSheet(
+      expand: false,
       initialChildSize: 0.92,
       minChildSize: 0.55,
       maxChildSize: 0.97,
       builder: (_, scrollController) {
         return Container(
           padding: EdgeInsets.only(bottom: bottomInset),
-          decoration: BoxDecoration(
-            color: surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            border: Border(top: BorderSide(color: border)),
-          ),
           child: Column(
             children: [
               const SizedBox(height: 10),
@@ -2476,9 +2210,9 @@ class _CustomSplitBuilderSheetState extends State<_CustomSplitBuilderSheet> {
                           final d = _days[i];
                           final selected = i == _selectedDayIndex;
                           final statusColor = d.isRestDay
-                              ? GrindColors.amber
+                              ? GrindColors.neutralMark
                               : (d.exercises.isNotEmpty
-                                  ? GrindColors.emerald
+                                  ? GrindColors.neutralMark
                                   : muted);
                           return InkWell(
                             borderRadius: BorderRadius.circular(12),
@@ -2557,7 +2291,7 @@ class _CustomSplitBuilderSheetState extends State<_CustomSplitBuilderSheet> {
                               const SizedBox(width: 6),
                               Switch(
                                 value: activeDay.isRestDay,
-                                activeTrackColor: GrindColors.amber,
+                                activeTrackColor: GrindColors.neutralMark,
                                 onChanged: (val) =>
                                     setState(() => activeDay.isRestDay = val),
                               ),
@@ -2569,8 +2303,8 @@ class _CustomSplitBuilderSheetState extends State<_CustomSplitBuilderSheet> {
                               width: double.infinity,
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
-                                color:
-                                    GrindColors.amber.withValues(alpha: 0.12),
+                                color: GrindColors.neutralMark
+                                    .withValues(alpha: 0.12),
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: const Text(
@@ -2849,11 +2583,6 @@ String _inferMuscleFromName(String name, String fallback) {
     return 'Arms';
   }
   return fallback.isNotEmpty ? fallback : 'Strength';
-}
-
-String _capitalize(String raw) {
-  if (raw.isEmpty) return raw;
-  return '${raw[0].toUpperCase()}${raw.substring(1)}';
 }
 
 String _formatWeight(double value) {

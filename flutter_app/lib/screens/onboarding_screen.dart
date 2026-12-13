@@ -1,3 +1,4 @@
+import '../widgets/glass.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -68,7 +69,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       subtitle: 'Hypertrophy and lean mass',
       delta: '+300 kcal/day • Growth Surplus',
       icon: Icons.fitness_center_rounded,
-      color: GrindColors.emerald,
+      color: GrindColors.neutralMark,
     ),
     (
       id: 'maintenance',
@@ -76,7 +77,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       subtitle: 'Keep strength and body weight',
       delta: 'Maintenance TDEE • Balanced',
       icon: Icons.verified_user_outlined,
-      color: GrindColors.blue,
+      color: GrindColors.neutralMark,
     ),
     (
       id: 'strength',
@@ -84,7 +85,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       subtitle: 'Heavy compounds and longer rest',
       delta: '+300 kcal/day • Power Focus',
       icon: Icons.track_changes_rounded,
-      color: GrindColors.amber,
+      color: GrindColors.neutralMark,
     ),
     (
       id: 'recomposition',
@@ -92,7 +93,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       subtitle: 'Build muscle while leaning out',
       delta: '-150 kcal/day • Precision Cut',
       icon: Icons.autorenew_rounded,
-      color: GrindColors.violet,
+      color: GrindColors.neutralMark,
     ),
   ];
 
@@ -562,7 +563,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
         ..showSnackBar(
-          SnackBar(
+          GrindMessage(
             content: Text(
               state.isCloudUser && state.isOnline
                   ? 'Fitness profile, targets & split saved!'
@@ -591,7 +592,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Future<void> _confirmResetSetup(AppState state) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => GlassAlert(
         title: const Text('Reset fitness setup?',
             style: TextStyle(fontWeight: FontWeight.w900)),
         content: const Text(
@@ -626,7 +627,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Future<void> _openSplitBrowserSheet() async {
     String filter = 'all';
-    await showModalBottomSheet<void>(
+    await showGlassSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -749,7 +750,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                     ),
                                     _SmallPill(
                                       label: split.difficulty,
-                                      color: GrindColors.blue,
+                                      color: GrindColors.neutralMark,
                                     ),
                                   ],
                                 ),
@@ -779,7 +780,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                     },
                                     style: FilledButton.styleFrom(
                                       backgroundColor: isSelected
-                                          ? GrindColors.emerald
+                                          ? GrindColors.neutralMark
                                           : GrindColors.red,
                                       foregroundColor: Colors.white,
                                       shape: RoundedRectangleBorder(
@@ -819,13 +820,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final meters = heightCm / 100.0;
     final bmi = meters <= 0 ? 0.0 : weightKg / (meters * meters);
     if (bmi < 18.5) {
-      return (bmi: bmi, label: 'Underweight', color: GrindColors.blue);
+      return (bmi: bmi, label: 'Underweight', color: GrindColors.neutralMark);
     }
     if (bmi < 25.0) {
-      return (bmi: bmi, label: 'Healthy', color: GrindColors.emerald);
+      return (bmi: bmi, label: 'Healthy', color: GrindColors.neutralMark);
     }
     if (bmi < 30.0) {
-      return (bmi: bmi, label: 'Overweight', color: GrindColors.amber);
+      return (bmi: bmi, label: 'Overweight', color: GrindColors.neutralMark);
     }
     return (bmi: bmi, label: 'Obese', color: GrindColors.red);
   }
@@ -898,7 +899,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: GrindColors.emerald.withValues(alpha: 0.14),
+                  color: GrindColors.neutralMark.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: const Text(
@@ -1852,7 +1853,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                       fontSize: 15,
                                       fontWeight: FontWeight.w800)),
                               _SmallPill(
-                                  label: opt.mult, color: GrindColors.blue),
+                                  label: opt.mult,
+                                  color: GrindColors.neutralMark),
                             ],
                           ),
                           const SizedBox(height: 3),
@@ -1943,7 +1945,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             Icons.auto_awesome_rounded,
             size: 38,
             color: _selectedSplitOverride != null
-                ? GrindColors.emerald
+                ? GrindColors.neutralMark
                 : GrindColors.red,
           ),
         ),
@@ -1958,7 +1960,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               fontWeight: FontWeight.w900,
               letterSpacing: 1.5,
               color: _selectedSplitOverride != null
-                  ? GrindColors.emerald
+                  ? GrindColors.neutralMark
                   : GrindColors.red,
             ),
           ),

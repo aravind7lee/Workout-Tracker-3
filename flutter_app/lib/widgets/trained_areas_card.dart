@@ -100,6 +100,7 @@ class _TrainedAreasCardState extends State<TrainedAreasCard> {
     final dates = MaterialLocalizations.of(context);
     final muted = GrindColors.mutedOf(context);
     return GrindSurfaceCard(
+      glass: true,
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -146,7 +147,9 @@ class _TrainedAreasCardState extends State<TrainedAreasCard> {
           Center(
               child: SizedBox(
                   width: 240,
-                  child: MuscleFocusDiagram(regions: regions.keys.toSet()))),
+                  child: _period == _Period.thisWeek
+                      ? LiquidMuscleDiagram(counts: regions)
+                      : MuscleFocusDiagram(regions: regions.keys.toSet()))),
           const SizedBox(height: 12),
           Text(
             sessions == 0
@@ -155,6 +158,8 @@ class _TrainedAreasCardState extends State<TrainedAreasCard> {
             style: const TextStyle(fontWeight: FontWeight.w700),
           ),
           if (sorted.isNotEmpty) ...[
+            if (_period == _Period.thisWeek)
+              const Text('10 working sets fill a muscle.'),
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,

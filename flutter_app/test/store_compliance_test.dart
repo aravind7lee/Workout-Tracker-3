@@ -87,6 +87,19 @@ void main() {
         );
         await tester.pump();
         await tester.scrollUntilVisible(
+          find.text('Privacy & legal'),
+          150,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.tap(find.text('Privacy & legal'));
+        await tester.pumpAndSettle();
+        expect(find.byType(PrivacyLegalScreen), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Sync and account data'));
+        await tester.tap(find.text('Sync and account data'));
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
           find.text('Privacy Policy, Safety & Health Notice'),
           300,
           scrollable: find.byType(Scrollable).first,

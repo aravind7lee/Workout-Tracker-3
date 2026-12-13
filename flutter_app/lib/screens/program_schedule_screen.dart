@@ -32,6 +32,7 @@ class ProgramScheduleScreen extends StatefulWidget {
 }
 
 class _ProgramScheduleScreenState extends State<ProgramScheduleScreen> {
+  static const _programWeeks = 12;
   int _week = 0;
   int _day = DateTime.now().weekday;
 
@@ -60,6 +61,7 @@ class _ProgramScheduleScreenState extends State<ProgramScheduleScreen> {
                   style: GrindText.caption(context)),
             const SizedBox(height: 8),
             GrindSurfaceCard(
+              emberCorner: widget.program,
               padding: const EdgeInsets.all(8),
               child: Column(
                 children: [
@@ -83,11 +85,44 @@ class _ProgramScheduleScreenState extends State<ProgramScheduleScreen> {
                       ),
                       IconButton(
                         tooltip: 'Next week',
-                        onPressed: () => setState(() => _week++),
+                        onPressed: widget.program && _week == _programWeeks - 1
+                            ? null
+                            : () => setState(() => _week++),
                         icon: const Icon(Icons.chevron_right),
                       ),
                     ],
                   ),
+                  if (widget.program)
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (var week = 0; week < _programWeeks; week++)
+                            SizedBox(
+                              width: 48,
+                              child: TextButton(
+                                style: TextButton.styleFrom(
+                                  padding: EdgeInsets.zero,
+                                  backgroundColor: _week == week
+                                      ? GrindColors.accentTintOf(context)
+                                      : null,
+                                  foregroundColor: _week == week
+                                      ? GrindColors.redTextOf(context)
+                                      : GrindColors.mutedOf(context),
+                                ),
+                                onPressed: () => setState(() => _week = week),
+                                child: Semantics(
+                                  selected: _week == week,
+                                  child: Text('${week + 1}',
+                                      semanticsLabel: 'Week ${week + 1}',
+                                      style: const TextStyle(
+                                          fontFeatures: GrindText.tabular)),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                   Wrap(
                     alignment: WrapAlignment.center,
                     children: [

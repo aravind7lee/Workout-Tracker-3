@@ -1,3 +1,4 @@
+import '../widgets/glass.dart';
 import 'activity_history_screen.dart';
 import 'chats_community_screen.dart' show ChatsCommunityScreen, openChatRoom;
 import 'search_destinations.dart';
@@ -9,6 +10,7 @@ import '../services/api_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
+import '../widgets/muscle_focus_diagram.dart';
 
 // ============================================================================
 // 1. LEGENDS & INFLUENCERS SCREEN
@@ -77,7 +79,7 @@ class _LegendsScreenState extends State<LegendsScreen> {
       final plan = await state.cloneLegendWorkoutToPlan(legend);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        GrindMessage(
           content: Text('Cloned "${plan.name}" to My Plans!'),
           duration: const Duration(seconds: 2),
         ),
@@ -147,7 +149,9 @@ class _LegendsScreenState extends State<LegendsScreen> {
                           selectedColor: GrindColors.red,
                           backgroundColor: Theme.of(context).cardTheme.color,
                           side: BorderSide(
-                            color: selected ? GrindColors.red : _borderColor(context),
+                            color: selected
+                                ? GrindColors.red
+                                : _borderColor(context),
                           ),
                           labelStyle: TextStyle(
                             fontSize: 12,
@@ -156,7 +160,8 @@ class _LegendsScreenState extends State<LegendsScreen> {
                                 ? Colors.white
                                 : Theme.of(context).colorScheme.onSurface,
                           ),
-                          onSelected: (_) => setState(() => _selectedFilter = f),
+                          onSelected: (_) =>
+                              setState(() => _selectedFilter = f),
                         ),
                       );
                     }),
@@ -200,13 +205,15 @@ class _LegendsScreenState extends State<LegendsScreen> {
                         const SizedBox(height: 10),
                         const Text(
                           'No legends matched your search',
-                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                          style: TextStyle(
+                              fontWeight: FontWeight.w800, fontSize: 15),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           'Try clearing the filter or searching another era or lift.',
                           textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 13, color: _mutedColor(context)),
+                          style: TextStyle(
+                              fontSize: 13, color: _mutedColor(context)),
                         ),
                       ],
                     ),
@@ -255,7 +262,7 @@ class _LegendsScreenState extends State<LegendsScreen> {
     LegendProfile legend,
   ) {
     final isClassic = legend.category == 'Classic Legend';
-    final catColor = isClassic ? GrindColors.amber : GrindColors.blue;
+    final catColor = GrindColors.mutedOf(context);
     final cloning = _cloningIds.contains(legend.id);
     final parts = legend.name.trim().split(RegExp(r'\s+'));
     final initials = parts.length >= 2
@@ -389,7 +396,8 @@ class _LegendsScreenState extends State<LegendsScreen> {
               runSpacing: 6,
               children: legend.signatureMoves.map((move) {
                 return Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(
                     color: GrindColors.red.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(999),
@@ -551,14 +559,15 @@ class _LegendsScreenState extends State<LegendsScreen> {
             Icon(icon, size: 12, color: color),
             const SizedBox(width: 4),
           ],
-          Text(
+          Flexible(
+              child: Text(
             label,
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w800,
               color: color,
             ),
-          ),
+          )),
         ],
       ),
     );
@@ -640,7 +649,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   void _showSnack(String msg) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
+      GrindMessage(content: Text(msg), duration: const Duration(seconds: 2)),
     );
   }
 
@@ -650,36 +659,77 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     final hasParentScaffold = Scaffold.maybeOf(context) != null;
     final q = _query.trim().toLowerCase();
 
-    final terms = q.split(RegExp(r'[\s/–-]+')).where((term) => term.isNotEmpty).toList();
+    final terms =
+        q.split(RegExp(r'[\s/–-]+')).where((term) => term.isNotEmpty).toList();
     bool matches(String value) {
       final text = value.toLowerCase();
       return terms.every(text.contains);
     }
-    final pages = searchDestinations.where((destination) =>
-        (q.isNotEmpty || _selectedScope == 'Pages') &&
-        matches('${destination.title} ${destination.keywords}')).toList();
-    final allActivity = <({String title, String detail, DateTime date, HistoryArea area})>[
+
+    final pages = searchDestinations
+        .where((destination) =>
+            (q.isNotEmpty || _selectedScope == 'Pages') &&
+            matches('${destination.title} ${destination.keywords}'))
+        .toList();
+    final allActivity =
+        <({String title, String detail, DateTime date, HistoryArea area})>[
       for (final m in state.meals)
-        (title: m.name, detail: '${m.mealType} · ${m.calories.round()} kcal', date: m.consumedAt, area: HistoryArea.meals),
+        (
+          title: m.name,
+          detail: '${m.mealType} · ${m.calories.round()} kcal',
+          date: m.consumedAt,
+          area: HistoryArea.meals
+        ),
       for (final c in state.cardioSessions)
-        (title: c.title.isEmpty ? c.activityType : c.title, detail: '${c.activityType} · ${c.durationMinutes} min ${c.notes}', date: c.completedAt, area: HistoryArea.cardio),
+        (
+          title: c.title.isEmpty ? c.activityType : c.title,
+          detail: '${c.activityType} · ${c.durationMinutes} min ${c.notes}',
+          date: c.completedAt,
+          area: HistoryArea.cardio
+        ),
       for (final p in state.personalRecords.values)
-        (title: p.exerciseName, detail: 'Personal record · ${p.maxWeight} kg · ${p.maxReps} reps', date: p.achievedAt, area: HistoryArea.records),
+        (
+          title: p.exerciseName,
+          detail: 'Personal record · ${p.maxWeight} kg · ${p.maxReps} reps',
+          date: p.achievedAt,
+          area: HistoryArea.records
+        ),
       for (final steps in state.dailySteps)
         if (DateTime.tryParse(steps.dateKey) case final DateTime date)
-          (title: 'Daily steps', detail: '${steps.totalSteps} steps', date: date, area: HistoryArea.steps),
+          (
+            title: 'Daily steps',
+            detail: '${steps.totalSteps} steps',
+            date: date,
+            area: HistoryArea.steps
+          ),
       for (final metric in state.bodyMetrics)
-        (title: 'Body weight', detail: '${metric.weight} kg ${metric.notes}', date: metric.date, area: HistoryArea.body),
+        (
+          title: 'Body weight',
+          detail: '${metric.weight} kg ${metric.notes}',
+          date: metric.date,
+          area: HistoryArea.body
+        ),
       for (final dateKey in state.streakCheckInDates)
         if (DateTime.tryParse(dateKey) case final DateTime date)
-          (title: 'Training streak check-in', detail: 'Streak', date: date, area: HistoryArea.streak),
+          (
+            title: 'Training streak check-in',
+            detail: 'Streak',
+            date: date,
+            area: HistoryArea.streak
+          ),
     ];
-    final activity = allActivity.where((entry) =>
-        (q.isNotEmpty || _selectedScope == 'Activity') &&
-        matches('${entry.title} ${entry.detail} ${entry.date.toLocal().toIso8601String()} ${MaterialLocalizations.of(context).formatFullDate(entry.date.toLocal())}')).toList()
+    final activity = allActivity
+        .where((entry) =>
+            (q.isNotEmpty || _selectedScope == 'Activity') &&
+            matches(
+                '${entry.title} ${entry.detail} ${entry.date.toLocal().toIso8601String()} ${MaterialLocalizations.of(context).formatFullDate(entry.date.toLocal())}'))
+        .toList()
       ..sort((a, b) => b.date.compareTo(a.date));
-    final showPages = (_selectedScope == 'All' || _selectedScope == 'Pages') && pages.isNotEmpty;
-    final showActivity = (_selectedScope == 'All' || _selectedScope == 'Activity') && activity.isNotEmpty;
+    final showPages = (_selectedScope == 'All' || _selectedScope == 'Pages') &&
+        pages.isNotEmpty;
+    final showActivity =
+        (_selectedScope == 'All' || _selectedScope == 'Activity') &&
+            activity.isNotEmpty;
 
     // Every term must appear somewhere in the record ("bench chest" works).
     bool hit(String scope, Iterable<Object?> fields) =>
@@ -770,18 +820,16 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     final showExercises =
         (_selectedScope == 'All' || _selectedScope == 'Exercises') &&
             exMatches.isNotEmpty;
-    final showPlans =
-        (_selectedScope == 'All' || _selectedScope == 'Plans') &&
-            planMatches.isNotEmpty;
+    final showPlans = (_selectedScope == 'All' || _selectedScope == 'Plans') &&
+        planMatches.isNotEmpty;
     final showSplits =
         (_selectedScope == 'All' || _selectedScope == 'Splits') &&
             (proSplitMatches.isNotEmpty || customSplitMatches.isNotEmpty);
     final showWorkouts =
         (_selectedScope == 'All' || _selectedScope == 'Workouts') &&
             workoutMatches.isNotEmpty;
-    final showFoods =
-        (_selectedScope == 'All' || _selectedScope == 'Foods') &&
-            foodMatches.isNotEmpty;
+    final showFoods = (_selectedScope == 'All' || _selectedScope == 'Foods') &&
+        foodMatches.isNotEmpty;
     final showLegends =
         (_selectedScope == 'All' || _selectedScope == 'Legends') &&
             legendMatches.isNotEmpty;
@@ -844,7 +892,9 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                         selectedColor: GrindColors.red,
                         backgroundColor: Theme.of(context).cardTheme.color,
                         side: BorderSide(
-                          color: selected ? GrindColors.red : _borderColor(context),
+                          color: selected
+                              ? GrindColors.red
+                              : _borderColor(context),
                         ),
                         labelStyle: TextStyle(
                           fontSize: 12,
@@ -853,7 +903,8 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                               ? Colors.white
                               : Theme.of(context).colorScheme.onSurface,
                         ),
-                        onSelected: (_) => setState(() => _selectedScope = scope),
+                        onSelected: (_) =>
+                            setState(() => _selectedScope = scope),
                       ),
                     );
                   }).toList(),
@@ -921,32 +972,47 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                             color: GrindColors.red,
                             children: [
                               for (final destination in pages)
-                                _resultTile(context, icon: Icons.arrow_outward_rounded,
-                                  accent: GrindColors.red, title: destination.title,
-                                  subtitle: 'Go to page', trailing: '',
-                                  onTap: () {
-                                    final tab = destination.tab;
-                                    if (tab != null && widget.onNavigateTab != null) {
-                                      Navigator.of(context).pop();
-                                      widget.onNavigateTab!(tab);
-                                    } else {
-                                      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => destination.page));
-                                    }
-                                  }),
+                                _resultTile(context,
+                                    icon: Icons.arrow_outward_rounded,
+                                    accent: GrindColors.red,
+                                    title: destination.title,
+                                    subtitle: 'Go to page',
+                                    trailing: '', onTap: () {
+                                  final tab = destination.tab;
+                                  if (tab != null &&
+                                      widget.onNavigateTab != null) {
+                                    Navigator.of(context).pop();
+                                    widget.onNavigateTab!(tab);
+                                  } else {
+                                    Navigator.of(context).push(
+                                        MaterialPageRoute<void>(
+                                            builder: (_) => destination.page));
+                                  }
+                                }),
                             ],
                           ),
                         if (showActivity)
                           _buildGroupSection(
-                            context, title: 'ACTIVITY', count: activity.length,
-                            color: GrindColors.blue,
+                            context,
+                            title: 'ACTIVITY',
+                            count: activity.length,
+                            color: GrindColors.neutralMark,
                             children: [
                               for (final entry in activity)
-                                _resultTile(context, icon: entry.area.icon, accent: GrindColors.blue,
-                                  title: entry.title, subtitle: entry.detail,
-                                  trailing: MaterialLocalizations.of(context).formatShortMonthDay(entry.date.toLocal()),
-                                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                                    builder: (_) => ActivityHistoryScreen(initialArea: entry.area, initialDate: entry.date),
-                                  ))),
+                                _resultTile(context,
+                                    icon: entry.area.icon,
+                                    accent: GrindColors.neutralMark,
+                                    title: entry.title,
+                                    subtitle: entry.detail,
+                                    trailing: MaterialLocalizations.of(context)
+                                        .formatShortMonthDay(
+                                            entry.date.toLocal()),
+                                    onTap: () => Navigator.of(context)
+                                            .push(MaterialPageRoute<void>(
+                                          builder: (_) => ActivityHistoryScreen(
+                                              initialArea: entry.area,
+                                              initialDate: entry.date),
+                                        ))),
                             ],
                           ),
                         if (showExercises)
@@ -963,6 +1029,8 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                                 context,
                                 icon: Icons.fitness_center_rounded,
                                 accent: GrindColors.red,
+                                thumbnail:
+                                    ExerciseMuscleThumbnail(exercise: ex),
                                 title: ex.name,
                                 subtitle:
                                     '${ex.muscleGroup} • ${ex.equipment} • ${ex.difficulty}',
@@ -983,12 +1051,12 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                             context,
                             title: 'SAVED PLANS',
                             count: planMatches.length,
-                            color: GrindColors.blue,
+                            color: GrindColors.neutralMark,
                             children: planMatches.map((plan) {
                               return _resultTile(
                                 context,
                                 icon: Icons.assignment_rounded,
-                                accent: GrindColors.blue,
+                                accent: GrindColors.neutralMark,
                                 title: plan.name,
                                 subtitle:
                                     '${plan.category} • ${plan.exercises.length} exercises',
@@ -1005,13 +1073,13 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                             title: 'PRO & CUSTOM SPLITS',
                             count: proSplitMatches.length +
                                 customSplitMatches.length,
-                            color: GrindColors.emerald,
+                            color: GrindColors.neutralMark,
                             children: [
                               ...customSplitMatches.map((cs) {
                                 return _resultTile(
                                   context,
                                   icon: Icons.calendar_view_week_rounded,
-                                  accent: GrindColors.emerald,
+                                  accent: GrindColors.neutralMark,
                                   title: cs.name,
                                   subtitle:
                                       'Custom Split • ${cs.category} • ${cs.trainingDaysCount} days/wk',
@@ -1022,13 +1090,15 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                                 );
                               }),
                               ...proSplitMatches.map((sp) {
-                                final sName = (sp['name'] ?? 'Split').toString();
+                                final sName =
+                                    (sp['name'] ?? 'Split').toString();
                                 final freq = (sp['frequency'] ?? '').toString();
-                                final diff = (sp['difficulty'] ?? '').toString();
+                                final diff =
+                                    (sp['difficulty'] ?? '').toString();
                                 return _resultTile(
                                   context,
                                   icon: Icons.auto_awesome_rounded,
-                                  accent: GrindColors.emerald,
+                                  accent: GrindColors.neutralMark,
                                   title: sName,
                                   subtitle: '$freq • $diff',
                                   trailing: 'PRO',
@@ -1044,7 +1114,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                             context,
                             title: 'LOGGED WORKOUTS',
                             count: workoutMatches.length,
-                            color: GrindColors.amber,
+                            color: GrindColors.neutralMark,
                             children: (_selectedScope == 'Workouts'
                                     ? workoutMatches
                                     : workoutMatches)
@@ -1053,7 +1123,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                               return _resultTile(
                                 context,
                                 icon: Icons.history_rounded,
-                                accent: GrindColors.amber,
+                                accent: GrindColors.neutralMark,
                                 title: w.title,
                                 subtitle:
                                     '${w.durationMinutes} min • ${_formatNumber(w.totalVolume)} kg • ${d.day}/${d.month}/${d.year}',
@@ -1074,7 +1144,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                             context,
                             title: 'FOOD CATALOG',
                             count: foodMatches.length,
-                            color: GrindColors.emerald,
+                            color: GrindColors.neutralMark,
                             children: (_selectedScope == 'Foods'
                                     ? foodMatches
                                     : foodMatches)
@@ -1082,7 +1152,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                               return _resultTile(
                                 context,
                                 icon: Icons.restaurant_rounded,
-                                accent: GrindColors.emerald,
+                                accent: GrindColors.neutralMark,
                                 title: f.name,
                                 subtitle:
                                     '${f.serving} • P ${_formatNumber(f.protein)}g • C ${_formatNumber(f.carbs)}g • F ${_formatNumber(f.fat)}g',
@@ -1098,12 +1168,12 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                             context,
                             title: 'LEGENDS & CHAMPS',
                             count: legendMatches.length,
-                            color: GrindColors.amber,
+                            color: GrindColors.neutralMark,
                             children: legendMatches.map((l) {
                               return _resultTile(
                                 context,
                                 icon: Icons.emoji_events_rounded,
-                                accent: GrindColors.amber,
+                                accent: GrindColors.neutralMark,
                                 title: l.name,
                                 subtitle: '${l.titleTag} • ${l.achievement}',
                                 trailing: l.era,
@@ -1123,7 +1193,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                             context,
                             title: 'CHATS & COMMUNITY',
                             count: postMatches.length + roomMatches.length,
-                            color: GrindColors.violet,
+                            color: GrindColors.neutralMark,
                             children: [
                               for (final room in roomMatches)
                                 _resultTile(
@@ -1131,7 +1201,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                                   icon: room.id.startsWith('dm:')
                                       ? Icons.person_outline_rounded
                                       : Icons.forum_outlined,
-                                  accent: GrindColors.violet,
+                                  accent: GrindColors.neutralMark,
                                   title: room.name,
                                   subtitle: room.description,
                                   trailing: '',
@@ -1141,7 +1211,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                                 _resultTile(
                                   context,
                                   icon: Icons.article_outlined,
-                                  accent: GrindColors.violet,
+                                  accent: GrindColors.neutralMark,
                                   title: post.authorName,
                                   subtitle: post.content,
                                   trailing: MaterialLocalizations.of(context)
@@ -1209,35 +1279,35 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
         label: 'Saved Plans',
         count: state.plans.length,
         icon: Icons.assignment_rounded,
-        color: GrindColors.blue,
+        color: GrindColors.neutralMark,
       ),
       (
         scope: 'Splits',
         label: 'Pro & Custom Splits',
         count: state.splitsCatalog.length + state.customSplits.length,
         icon: Icons.calendar_view_week_rounded,
-        color: GrindColors.emerald,
+        color: GrindColors.neutralMark,
       ),
       (
         scope: 'Workouts',
         label: 'Logged Workouts',
         count: state.workouts.length,
         icon: Icons.history_rounded,
-        color: GrindColors.amber,
+        color: GrindColors.neutralMark,
       ),
       (
         scope: 'Foods',
         label: 'Food Database',
         count: state.foodCatalog.length,
         icon: Icons.restaurant_rounded,
-        color: GrindColors.emerald,
+        color: GrindColors.neutralMark,
       ),
       (
         scope: 'Legends',
         label: 'Legends & Pros',
         count: kLegendsCatalog.length,
         icon: Icons.emoji_events_rounded,
-        color: GrindColors.amber,
+        color: GrindColors.neutralMark,
       ),
     ];
 
@@ -1258,7 +1328,8 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
           runSpacing: 8,
           children: _quickQueries.map((term) {
             return ActionChip(
-              avatar: const Icon(Icons.bolt_rounded, size: 15, color: GrindColors.red),
+              avatar: const Icon(Icons.bolt_rounded,
+                  size: 15, color: GrindColors.red),
               label: Text(term),
               backgroundColor: Theme.of(context).cardTheme.color,
               side: BorderSide(color: _borderColor(context)),
@@ -1404,17 +1475,20 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     required String subtitle,
     required String trailing,
     required VoidCallback onTap,
+    Widget? thumbnail,
   }) {
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         onTap: onTap,
-        leading: CircleAvatar(
-          radius: 19,
-          backgroundColor: accent.withValues(alpha: 0.15),
-          child: Icon(icon, size: 19, color: accent),
-        ),
+        minVerticalPadding: thumbnail == null ? null : 8,
+        leading: thumbnail ??
+            CircleAvatar(
+              radius: 19,
+              backgroundColor: accent.withValues(alpha: 0.15),
+              child: Icon(icon, size: 19, color: accent),
+            ),
         title: Text(
           title,
           style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
@@ -1451,7 +1525,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     final repsCtrl = TextEditingController(text: '10');
     bool logging = false;
 
-    showModalBottomSheet<void>(
+    showGlassSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Theme.of(context).colorScheme.surface,
@@ -1481,9 +1555,10 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                               width: 42,
                               height: 4.5,
                               decoration: BoxDecoration(
-                                color: Theme.of(ctx).brightness == Brightness.dark
-                                    ? GrindColors.darkBorderBright
-                                    : GrindColors.lightBorder,
+                                color:
+                                    Theme.of(ctx).brightness == Brightness.dark
+                                        ? GrindColors.darkBorderBright
+                                        : GrindColors.lightBorder,
                                 borderRadius: BorderRadius.circular(999),
                               ),
                             ),
@@ -1501,7 +1576,8 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                                 ),
                               ),
                               IconButton(
-                                onPressed: () => liveState.toggleFavorite(ex.name),
+                                onPressed: () =>
+                                    liveState.toggleFavorite(ex.name),
                                 icon: Icon(
                                   isFav
                                       ? Icons.favorite_rounded
@@ -1549,7 +1625,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w900,
                                 letterSpacing: 0.7,
-                                ),
+                              ),
                             ),
                             const SizedBox(height: 6),
                             ...ex.commonMistakes.map(
@@ -1645,7 +1721,8 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                                         'Logged ${ex.name} (${_formatNumber(w)}kg x $r)!',
                                       );
                                     },
-                              icon: const Icon(Icons.add_task_rounded, size: 18),
+                              icon:
+                                  const Icon(Icons.add_task_rounded, size: 18),
                               label: const Text(
                                 'Quick Log Exercise',
                                 style: TextStyle(fontWeight: FontWeight.w800),
@@ -1669,7 +1746,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   }
 
   void _openPlanPreviewSheet(AppState state, WorkoutPlanRecord plan) {
-    showModalBottomSheet<void>(
+    showGlassSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Theme.of(context).colorScheme.surface,
@@ -1689,7 +1766,8 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
               children: [
                 Text(
                   plan.name,
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                  style: const TextStyle(
+                      fontSize: 18, fontWeight: FontWeight.w900),
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -1719,7 +1797,8 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                             Expanded(
                               child: Text(
                                 ex.name,
-                                style: const TextStyle(fontWeight: FontWeight.w700),
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w700),
                               ),
                             ),
                             Text(
@@ -1776,7 +1855,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
         ? Map<String, dynamic>.from(split['sampleWorkouts'] as Map)
         : <String, dynamic>{};
 
-    showModalBottomSheet<void>(
+    showGlassSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Theme.of(context).colorScheme.surface,
@@ -1786,7 +1865,8 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       builder: (ctx) {
         return Consumer<AppState>(
           builder: (ctx, liveState, _) {
-            final isFav = splitId > 0 && liveState.favoriteSplitIds.contains(splitId);
+            final isFav =
+                splitId > 0 && liveState.favoriteSplitIds.contains(splitId);
             return Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
               child: ConstrainedBox(
@@ -1811,13 +1891,14 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                           ),
                           if (splitId > 0)
                             IconButton(
-                              onPressed: () => liveState.toggleFavoriteSplit(splitId),
+                              onPressed: () =>
+                                  liveState.toggleFavoriteSplit(splitId),
                               icon: Icon(
                                 isFav
                                     ? Icons.star_rounded
                                     : Icons.star_border_rounded,
                                 color: isFav
-                                    ? GrindColors.amber
+                                    ? GrindColors.neutralMark
                                     : _mutedColor(ctx),
                               ),
                             ),
@@ -1825,7 +1906,8 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                       ),
                       Text(
                         '$freq • $diff',
-                        style: TextStyle(fontSize: 12.5, color: _mutedColor(ctx)),
+                        style:
+                            TextStyle(fontSize: 12.5, color: _mutedColor(ctx)),
                       ),
                       if (desc.isNotEmpty) ...[
                         const SizedBox(height: 8),
@@ -1873,7 +1955,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   }
 
   void _openCustomSplitSheet(CustomSplitRecord split) {
-    showModalBottomSheet<void>(
+    showGlassSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Theme.of(context).colorScheme.surface,
@@ -1945,7 +2027,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
 
   void _openWorkoutDetailSheet(WorkoutSessionRecord w) {
     final d = w.completedAt.toLocal();
-    showModalBottomSheet<void>(
+    showGlassSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Theme.of(context).colorScheme.surface,
@@ -2031,7 +2113,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     bool logging = false;
     const mealTypes = ['breakfast', 'lunch', 'dinner', 'snack'];
 
-    showModalBottomSheet<void>(
+    showGlassSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Theme.of(context).colorScheme.surface,
@@ -2063,10 +2145,14 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      _macroStat('Calories', '${food.calories.round()} kcal', GrindColors.red),
-                      _macroStat('Protein', '${_formatNumber(food.protein)}g', GrindColors.emerald),
-                      _macroStat('Carbs', '${_formatNumber(food.carbs)}g', GrindColors.blue),
-                      _macroStat('Fat', '${_formatNumber(food.fat)}g', GrindColors.amber),
+                      _macroStat('Calories', '${food.calories.round()} kcal',
+                          GrindColors.red),
+                      _macroStat('Protein', '${_formatNumber(food.protein)}g',
+                          GrindColors.neutralMark),
+                      _macroStat('Carbs', '${_formatNumber(food.carbs)}g',
+                          GrindColors.neutralMark),
+                      _macroStat('Fat', '${_formatNumber(food.fat)}g',
+                          GrindColors.neutralMark),
                     ],
                   ),
                   const SizedBox(height: 14),
@@ -2120,7 +2206,8 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                               Navigator.of(ctx).pop();
                               _showSnack('Logged "${food.name}" ($mealType)!');
                             },
-                      icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
+                      icon: const Icon(Icons.add_circle_outline_rounded,
+                          size: 18),
                       label: const Text(
                         'Log Food to Today',
                         style: TextStyle(fontWeight: FontWeight.w800),
@@ -2154,7 +2241,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
 
   void _openLegendSheet(AppState state, LegendProfile legend) {
     bool cloning = false;
-    showModalBottomSheet<void>(
+    showGlassSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Theme.of(context).colorScheme.surface,
@@ -2185,7 +2272,8 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                       const SizedBox(height: 2),
                       Text(
                         '${legend.titleTag} • ${legend.achievement} (${legend.era})',
-                        style: TextStyle(fontSize: 12.5, color: _mutedColor(ctx)),
+                        style:
+                            TextStyle(fontSize: 12.5, color: _mutedColor(ctx)),
                       ),
                       const SizedBox(height: 10),
                       Text(
@@ -2201,14 +2289,15 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                               Expanded(
                                 child: Text(
                                   e.name,
-                                  style: const TextStyle(fontWeight: FontWeight.w700),
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w700),
                                 ),
                               ),
                               Text(
                                 '${e.sets} × ${e.reps}',
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w800,
-                                  ),
+                                ),
                               ),
                             ],
                           ),
@@ -2228,14 +2317,17 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                               ? null
                               : () async {
                                   setSheetState(() => cloning = true);
-                                  final plan = await state.cloneLegendWorkoutToPlan(
+                                  final plan =
+                                      await state.cloneLegendWorkoutToPlan(
                                     legend,
                                   );
                                   if (!ctx.mounted) return;
                                   Navigator.of(ctx).pop();
-                                  _showSnack('Cloned "${plan.name}" to My Plans!');
+                                  _showSnack(
+                                      'Cloned "${plan.name}" to My Plans!');
                                 },
-                          icon: const Icon(Icons.content_copy_rounded, size: 18),
+                          icon:
+                              const Icon(Icons.content_copy_rounded, size: 18),
                           label: const Text(
                             'Clone Routine to My Plans',
                             style: TextStyle(fontWeight: FontWeight.w800),
@@ -2351,7 +2443,8 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
       }
     } catch (e) {
       if (!mounted) return;
-      _showSnack('Could not send message: ${e.toString().replaceFirst('Exception: ', '')}');
+      _showSnack(
+          'Could not send message: ${e.toString().replaceFirst('Exception: ', '')}');
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -2360,7 +2453,7 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
   void _showSnack(String msg) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
+      GrindMessage(content: Text(msg), duration: const Duration(seconds: 2)),
     );
   }
 
@@ -2426,14 +2519,10 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
 
   Widget _buildHealthStatusCard(BuildContext context, AppState state) {
     final bool isOnline = _backendOnline == true;
-    final Color statusColor = _checkingHealth
-        ? GrindColors.blue
-        : (isOnline ? GrindColors.emerald : GrindColors.amber);
+    final statusColor = GrindColors.mutedOf(context);
     final String statusTitle = _checkingHealth
         ? 'Checking connection...'
-        : (isOnline
-            ? 'Connected'
-            : 'Offline');
+        : (isOnline ? 'Connected' : 'Offline');
     final checkedAt = _lastCheckedAt;
     final checkedText = checkedAt != null
         ? '${checkedAt.hour.toString().padLeft(2, '0')}:${checkedAt.minute.toString().padLeft(2, '0')}:${checkedAt.second.toString().padLeft(2, '0')}'
@@ -2567,7 +2656,7 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: GrindColors.amber.withValues(alpha: 0.14),
+                    color: GrindColors.neutralMark.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: const Row(
@@ -2575,7 +2664,7 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
                       Icon(
                         Icons.wifi_off_rounded,
                         size: 16,
-                        color: GrindColors.amber,
+                        color: GrindColors.neutralMark,
                       ),
                       SizedBox(width: 8),
                       Expanded(
@@ -2584,7 +2673,7 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -2611,7 +2700,9 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
                 ),
                 validator: (v) {
                   final text = (v ?? '').trim();
-                  if (text.isEmpty || !text.contains('@') || !text.contains('.')) {
+                  if (text.isEmpty ||
+                      !text.contains('@') ||
+                      !text.contains('.')) {
                     return 'Enter a valid email address';
                   }
                   return null;
@@ -2652,8 +2743,7 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  onPressed:
-                      _submitting ? null : () => _submitSupport(state),
+                  onPressed: _submitting ? null : () => _submitSupport(state),
                   icon: _submitting
                       ? const SizedBox(
                           width: 17,

@@ -1,3 +1,4 @@
+import '../widgets/glass.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -18,7 +19,7 @@ Future<void> _launchOptionalUrl(BuildContext context, String rawUrl) async {
   final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
   if (!launched && context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Could not open $rawUrl')),
+      GrindMessage(content: Text('Could not open $rawUrl')),
     );
   }
 }
@@ -68,7 +69,7 @@ Future<bool> showDeleteAccountDialog(
           }
         }
 
-        return AlertDialog(
+        return GlassAlert(
           title: Text(
             isCloud
                 ? 'Delete Account Permanently?'
@@ -83,7 +84,7 @@ Future<bool> showDeleteAccountDialog(
                 Text(
                   isCloud
                       ? 'This permanently deletes your GRIND-X account, workouts, training plans, nutrition logs, body metrics, cardio & step history, community posts, chat messages, and push notification tokens from our servers and this device. This action cannot be undone.'
-                      : 'This erases your local guest profile and all offline workouts, meals, metrics, cardio logs, and community caches stored on this device. This action cannot be undone.',
+                      : 'This erases your local guest profile and all offline workouts, meals, metrics, cardio logs, voice notes, and community caches stored on this device. This action cannot be undone.',
                   style: TextStyle(
                     fontSize: 13.5,
                     height: 1.4,
@@ -203,7 +204,7 @@ Future<void> showReportContentDialog(
             if (!ctx.mounted) return;
             Navigator.of(ctx).pop();
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
+              GrindMessage(
                 content: Text(
                   alsoBlock
                       ? 'Report submitted and $targetAuthorName blocked.'
@@ -215,14 +216,14 @@ Future<void> showReportContentDialog(
             setDialogState(() => submitting = false);
             if (!ctx.mounted) return;
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
+              GrindMessage(
                 content: Text(e.toString().replaceFirst('Exception: ', '')),
               ),
             );
           }
         }
 
-        return AlertDialog(
+        return GlassAlert(
           insetPadding:
               const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
           title: const Text(
@@ -359,7 +360,7 @@ Future<void> confirmBlockUserDialog(
   if (userId.trim().isEmpty) return;
   final confirmed = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
+    builder: (ctx) => GlassAlert(
       title: Text(
         'Block $userName?',
         style: const TextStyle(fontWeight: FontWeight.w900),
@@ -388,7 +389,7 @@ Future<void> confirmBlockUserDialog(
     await state.blockUser(userId);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$userName has been blocked.')),
+        GrindMessage(content: Text('$userName has been blocked.')),
       );
     }
   }
@@ -413,7 +414,7 @@ class PrivacyLegalScreen extends StatelessWidget {
           children: [
             GrindSurfaceCard(
               padding: const EdgeInsets.all(16),
-              accentBorderColor: GrindColors.amber.withValues(alpha: 0.4),
+              accentBorderColor: GrindColors.neutralMark.withValues(alpha: 0.4),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -421,14 +422,15 @@ class PrivacyLegalScreen extends StatelessWidget {
                     children: [
                       const Icon(
                         Icons.health_and_safety_outlined,
-                        color: GrindColors.amber,
+                        color: GrindColors.neutralMark,
                         size: 20,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           'HEALTH & FITNESS DISCLAIMER',
-                          style: GrindText.eyebrow(GrindColors.mutedOf(context)),
+                          style:
+                              GrindText.eyebrow(GrindColors.mutedOf(context)),
                         ),
                       ),
                     ],
@@ -470,6 +472,21 @@ class PrivacyLegalScreen extends StatelessWidget {
                     title: 'Motion & Location Permissions',
                     body:
                         'Motion access counts steps during a recording you start. Outdoor GPS records your route during an active activity, including while the screen is locked where supported. Pausing or finishing stops location collection. The map loads tiles for the visible area from OpenStreetMap.',
+                  ),
+                  const _PolicyRow(
+                    title: 'Camera and barcode lookup',
+                    body:
+                        'The camera reads packaged food barcodes. The lookup sends the barcode and a generic GrindX app identifier to Open Food Facts. Camera images and account details stay on your device during the lookup.',
+                  ),
+                  const _PolicyRow(
+                    title: 'PR Time Capsule',
+                    body:
+                        'Microphone access is used when you record a voice note. The audio stays in the app on this device and is excluded from sync and export. Delete individual capsules or erase them with your app data.',
+                  ),
+                  const _PolicyRow(
+                    title: 'Workout display',
+                    body:
+                        'An active workout’s exercise, set and rest timer can appear on your lock screen. The optional Home screen widget shows the scheduled routine. Phone tilt animates trained muscle diagrams without storing motion samples.',
                   ),
                   const _PolicyRow(
                     title: 'Push Notifications & Zero Ad Tracking',

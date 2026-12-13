@@ -1,12 +1,16 @@
+import 'glass.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart'
+    show MatrixUtils, OverflowBoxFit, RenderAbstractViewport;
 import 'package:provider/provider.dart';
 
 import '../models/app_models.dart';
 import '../state/app_state.dart';
+import '../screens/body_fat_guide_screen.dart';
 import '../theme/app_theme.dart';
 
 const grindLogoImage =
@@ -17,7 +21,30 @@ const grindStrengthImage = ResizeImage(
     AssetImage('assets/images/strength-equipment.jpg'),
     width: 1000);
 
-/// Keeps the tab's title and audio navigation distinct at compact widths.
+const grindMonochrome = ColorFilter.matrix(<double>[
+  .2126,
+  .7152,
+  .0722,
+  0,
+  0,
+  .2126,
+  .7152,
+  .0722,
+  0,
+  0,
+  .2126,
+  .7152,
+  .0722,
+  0,
+  0,
+  0,
+  0,
+  0,
+  1,
+  0,
+]);
+
+/// Keeps the tab's title and wordmark distinct at compact widths.
 class GrindBrandedTitle extends StatelessWidget {
   const GrindBrandedTitle(this.label, {super.key});
 
@@ -83,7 +110,8 @@ class GrindBrandLogo extends StatelessWidget {
                 TextSpan(
                     text: 'GRIND', style: TextStyle(color: GrindColors.red)),
                 TextSpan(
-                    text: 'X', style: TextStyle(color: GrindColors.brandTeal)),
+                    text: 'X',
+                    style: TextStyle(color: GrindColors.neutralMark)),
               ],
             ),
           ),
@@ -149,7 +177,7 @@ class GrindUserAvatar extends StatelessWidget {
     final isHttp =
         rawImg.startsWith('http://') || rawImg.startsWith('https://');
     final initials = initialsFor(user?.name);
-    final ring = borderColor ?? GrindColors.red.withValues(alpha: 0.6);
+    final ring = borderColor ?? GrindColors.borderOf(context);
     final decodeSize = (size * MediaQuery.devicePixelRatioOf(context)).ceil();
     final placeholder =
         _InitialsAvatar(size: size, initials: initials, radius: radius);
@@ -190,7 +218,10 @@ class GrindUserAvatar extends StatelessWidget {
         shape: BoxShape.circle,
         border: Border.all(color: ring, width: borderWidth),
       ),
-      child: ClipOval(child: avatarContent),
+      child: ClipOval(
+        child:
+            ColorFiltered(colorFilter: grindMonochrome, child: avatarContent),
+      ),
     );
 
     if (!showOnlineDot) return circle;
@@ -207,7 +238,9 @@ class GrindUserAvatar extends StatelessWidget {
             width: dotSize,
             height: dotSize,
             decoration: BoxDecoration(
-              color: isOnlineDot ? GrindColors.emerald : GrindColors.amber,
+              color: isOnlineDot
+                  ? GrindColors.textOf(context)
+                  : GrindColors.neutralMark,
               shape: BoxShape.circle,
               border: Border.all(
                 color: Theme.of(context).scaffoldBackgroundColor,
@@ -339,56 +372,61 @@ class GrindTrainingHero extends StatelessWidget {
     // reused while the page scrolls.
     return RepaintBoundary(
       child: ClipRRect(
-      borderRadius: BorderRadius.circular(GrindRadii.hero),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: minimumHeight),
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: Image(
-                image: switch (asset) {
-                  'assets/images/training-floor.jpg' => grindTrainingFloorImage,
-                  'assets/images/strength-equipment.jpg' => grindStrengthImage,
-                  _ => AssetImage(asset),
-                },
-                fit: BoxFit.cover,
-                alignment: imageAlignment,
-                gaplessPlayback: true,
-                filterQuality: FilterQuality.medium,
-                excludeFromSemantics: true,
-              ),
-            ),
-            const Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color(0x33000000),
-                      Color(0x8C000000),
-                      Color(0xF5000000)
-                    ],
-                    stops: [0, 0.5, 1],
+        borderRadius: BorderRadius.circular(GrindRadii.hero),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: minimumHeight),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: ColorFiltered(
+                  colorFilter: grindMonochrome,
+                  child: Image(
+                    image: switch (asset) {
+                      'assets/images/training-floor.jpg' =>
+                        grindTrainingFloorImage,
+                      'assets/images/strength-equipment.jpg' =>
+                        grindStrengthImage,
+                      _ => AssetImage(asset),
+                    },
+                    fit: BoxFit.cover,
+                    alignment: imageAlignment,
+                    gaplessPlayback: true,
+                    filterQuality: FilterQuality.medium,
+                    excludeFromSemantics: true,
                   ),
                 ),
               ),
-            ),
-            Container(
-              constraints: BoxConstraints(minHeight: minimumHeight),
-              alignment: Alignment.bottomLeft,
-              padding: const EdgeInsets.all(20),
-              child: child,
-            ),
-          ],
+              const Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Color(0x33000000),
+                        Color(0x8C000000),
+                        Color(0xF5000000)
+                      ],
+                      stops: [0, 0.5, 1],
+                    ),
+                  ),
+                ),
+              ),
+              Container(
+                constraints: BoxConstraints(minHeight: minimumHeight),
+                alignment: Alignment.bottomLeft,
+                padding: const EdgeInsets.all(20),
+                child: child,
+              ),
+            ],
+          ),
         ),
-      ),
       ),
     );
   }
 }
 
-/// Unified bento surface card matching GRIND-X True Black obsidian / studio tokens.
+/// Shared warm surface for cards in both themes.
 class GrindSurfaceCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -396,10 +434,10 @@ class GrindSurfaceCard extends StatelessWidget {
   final VoidCallback? onTap;
   final Color? accentBorderColor;
   final Color? backgroundColor;
-  final List<Color>? gradientColors;
   final double radius;
   final bool elevated;
-  final Color? glowColor;
+  final bool emberCorner;
+  final bool glass;
 
   const GrindSurfaceCard({
     super.key,
@@ -409,34 +447,53 @@ class GrindSurfaceCard extends StatelessWidget {
     this.onTap,
     this.accentBorderColor,
     this.backgroundColor,
-    this.gradientColors,
     this.radius = GrindRadii.card,
     this.elevated = false,
-    this.glowColor,
+    this.emberCorner = false,
+    this.glass = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    if (glass) {
+      return Padding(
+        padding: margin ?? EdgeInsets.zero,
+        child: GlassSurface(
+          radius: radius,
+          ambient: true,
+          floating: true,
+          child: onTap == null
+              ? Padding(padding: padding, child: child)
+              : InkWell(
+                  onTap: onTap,
+                  borderRadius: BorderRadius.circular(radius),
+                  child: Padding(padding: padding, child: child),
+                ),
+        ),
+      );
+    }
     final bg = backgroundColor ??
         (elevated
             ? GrindColors.cardElevatedOf(context)
             : GrindColors.cardOf(context));
-    // Flat ROOK surfaces: tinted gradients/glows collapse to the base fill and
-    // only strong (selection/state) accent borders are drawn.
-    final resolvedGradient = gradientColors;
-    final showBorder = accentBorderColor != null && accentBorderColor!.a >= 0.6;
-    final flatTint = resolvedGradient != null && resolvedGradient.isNotEmpty
-        ? Color.alphaBlend(
-            resolvedGradient.first.withValues(
-                alpha: (resolvedGradient.first.a * 0.6).clamp(0.0, 1.0)),
-            bg)
-        : bg;
-
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final showBorder = accentBorderColor != null && accentBorderColor!.a >= .6;
     final decoration = BoxDecoration(
-      color: flatTint,
+      color: bg,
+      gradient: dark && emberCorner
+          ? LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [bg, GrindColors.darkEmberCorner],
+              stops: const [.35, 1],
+            )
+          : null,
       borderRadius: BorderRadius.circular(radius),
-      border:
-          showBorder ? Border.all(color: accentBorderColor!, width: 1.4) : null,
+      border: showBorder
+          ? Border.all(color: accentBorderColor!)
+          : dark
+              ? Border.all(color: GrindColors.darkBorder)
+              : null,
     );
 
     if (onTap == null) {
@@ -465,6 +522,24 @@ class GrindSurfaceCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Gives image-led and chart surfaces a consistent dark backdrop in either theme.
+class GrindDarkPanel extends StatelessWidget {
+  const GrindDarkPanel({super.key, required this.builder});
+
+  final WidgetBuilder builder;
+
+  @override
+  Widget build(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+          ? Builder(builder: builder)
+          : Theme(
+              data: AppTheme.darkTheme.copyWith(
+                extensions: Theme.of(context).extensions.values,
+              ),
+              child: Builder(builder: builder),
+            );
 }
 
 /// Theme-aware modal bottom sheet drag handle replacing ad-hoc grey bars.
@@ -579,19 +654,25 @@ class GrindStatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isNeutral = color == GrindColors.neutralMark ||
+        color == GrindColors.lightMuted ||
+        color == GrindColors.darkMuted;
+    final ink = isNeutral ? GrindColors.mutedOf(context) : color;
     final pill = Container(
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 7 : 9,
         vertical: compact ? 3 : 5,
       ),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(6),
+        color: isNeutral
+            ? GrindColors.cardElevatedOf(context)
+            : GrindColors.accentTintOf(context),
+        borderRadius: BorderRadius.circular(GrindRadii.pill),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: compact ? 11 : 12.5, color: color),
+          Icon(icon, size: compact ? 11 : 12.5, color: ink),
           const SizedBox(width: 5),
           Flexible(
             child: Text(
@@ -601,7 +682,7 @@ class GrindStatusBadge extends StatelessWidget {
               style: GrindText.mono(
                 context,
                 size: compact ? 9.5 : 10.5,
-                color: color,
+                color: ink,
                 weight: FontWeight.w700,
               ),
             ),
@@ -669,6 +750,7 @@ class GrindMetricTile extends StatelessWidget {
       child: ExcludeSemantics(
         child: GrindSurfaceCard(
           onTap: onTap,
+          emberCorner: true,
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -683,10 +765,10 @@ class GrindMetricTile extends StatelessWidget {
                       style: GrindText.caption(context),
                     ),
                   ),
-                  Icon(icon, size: 15, color: accent),
+                  Icon(icon, size: 15, color: GrindColors.mutedOf(context)),
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 8),
               FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
@@ -729,7 +811,7 @@ class GrindRadialGauge extends StatelessWidget {
     required this.center,
     this.size = 132,
     this.strokeWidth = 11,
-    this.accent = GrindColors.cyan,
+    this.accent = GrindColors.neutralMark,
     this.semanticsLabel,
     this.semanticsValue,
   });
@@ -979,30 +1061,161 @@ class GrindErrorState extends StatelessWidget {
   }
 }
 
-/// Consistent loading placeholder panel.
-class GrindLoadingState extends StatelessWidget {
-  final String message;
+enum GrindSkeletonLayout {
+  routine,
+  reminders,
+  readiness,
+  history,
+  conversations,
+  messages,
+  community,
+  records,
+  notifications,
+  calendar,
+  timeline,
+  volume,
+  photo,
+  report,
+}
 
-  const GrindLoadingState({super.key, this.message = 'Loading...'});
+class GrindSkeletonState extends StatefulWidget {
+  const GrindSkeletonState({
+    super.key,
+    required this.label,
+    required this.layout,
+  });
+
+  final String label;
+  final GrindSkeletonLayout layout;
+
+  @override
+  State<GrindSkeletonState> createState() => _GrindSkeletonState();
+}
+
+class _GrindSkeletonState extends State<GrindSkeletonState>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  late final _shimmer = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1450));
+  ScrollPosition? _position;
+  bool _allowed = false;
+  bool _visibilityCheckScheduled = false;
+  bool _foreground = true;
+
+  @override
+  void initState() {
+    super.initState();
+    final binding = WidgetsBinding.instance;
+    binding.addObserver(this);
+    _foreground = binding.lifecycleState == null ||
+        binding.lifecycleState == AppLifecycleState.resumed;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.isCurrentOf(context) ?? true;
+    final ticking = TickerMode.of(context);
+    _allowed = route &&
+        ticking &&
+        !(MediaQuery.maybeDisableAnimationsOf(context) ?? false);
+    final position = Scrollable.maybeOf(context)?.position;
+    if (_position != position) {
+      _position?.removeListener(_checkAfterLayout);
+      _position = position?..addListener(_checkAfterLayout);
+    }
+    if (!_allowed) {
+      _shimmer.stop();
+    } else {
+      _checkAfterLayout();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (_foreground) {
+      _checkAfterLayout();
+    } else {
+      _shimmer.stop();
+    }
+  }
+
+  void _checkAfterLayout() {
+    if (_visibilityCheckScheduled) return;
+    _visibilityCheckScheduled = true;
+    WidgetsBinding.instance.ensureVisualUpdate();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _visibilityCheckScheduled = false;
+      if (!mounted) return;
+      final render = context.findRenderObject();
+      final viewport = RenderAbstractViewport.maybeOf(render);
+      final visible = render == null ||
+          viewport == null ||
+          MatrixUtils.transformRect(
+                  render.getTransformTo(viewport), render.paintBounds)
+              .overlaps(viewport.paintBounds);
+      if (_allowed && _foreground && visible) {
+        if (!_shimmer.isAnimating) _shimmer.repeat();
+      } else {
+        _shimmer.stop();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _position?.removeListener(_checkAfterLayout);
+    _shimmer.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 20),
+    final base = GrindColors.cardElevatedOf(context);
+    final shine = Color.lerp(base, GrindColors.textOf(context), .15)!;
+    final bones = _SkeletonContent(layout: widget.layout);
+    return Semantics(
+      liveRegion: true,
+      label: widget.label,
+      child: ExcludeSemantics(
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SizedBox(
-              width: 30,
-              height: 30,
-              child: CircularProgressIndicator(
-                  strokeWidth: 2.8, color: GrindColors.red),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(widget.label, style: GrindText.caption(context)),
             ),
-            const SizedBox(height: 12),
-            Text(
-              message,
-              style: GrindText.caption(context),
+            Flexible(
+              child: ClipRect(
+                child: OverflowBox(
+                  alignment: Alignment.topCenter,
+                  fit: OverflowBoxFit.deferToChild,
+                  minHeight: 0,
+                  maxHeight: double.infinity,
+                  child: RepaintBoundary(
+                    child: AnimatedBuilder(
+                      animation: _shimmer,
+                      child: bones,
+                      builder: (context, child) => ShaderMask(
+                        blendMode: BlendMode.srcIn,
+                        shaderCallback: (bounds) {
+                          final x = -2.4 + _shimmer.value * 4.8;
+                          return LinearGradient(
+                            begin: Alignment(x - .7, -.25),
+                            end: Alignment(x + .7, .25),
+                            colors: _allowed
+                                ? [base, shine, base]
+                                : [base, base, base],
+                          ).createShader(bounds);
+                        },
+                        child: child,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ],
         ),
@@ -1011,29 +1224,207 @@ class GrindLoadingState extends StatelessWidget {
   }
 }
 
-class GrindSkeletonState extends StatelessWidget {
-  const GrindSkeletonState({super.key, required this.label});
+class _SkeletonContent extends StatelessWidget {
+  const _SkeletonContent({required this.layout});
+  final GrindSkeletonLayout layout;
 
-  final String label;
+  static Widget _block(double height, {double? width, double radius = 5}) =>
+      Container(
+        width: width,
+        height: height,
+        decoration: BoxDecoration(
+            color: Colors.white, borderRadius: BorderRadius.circular(radius)),
+      );
+
+  static Widget _line(double fraction, [double height = 9]) =>
+      FractionallySizedBox(
+        widthFactor: fraction,
+        alignment: AlignmentDirectional.centerStart,
+        child: _block(height),
+      );
+
+  static Widget _stack(List<Widget> children) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 9,
+        children: children,
+      );
+
+  static Widget _row(List<Widget> children) =>
+      Row(spacing: 8, children: children);
+
+  static Widget _card(List<Widget> children) => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        child: _stack(children),
+      );
+
+  static Widget _entry({double icon = 0, double title = .55}) => _card([
+        _row([
+          if (icon > 0) _block(icon, width: icon, radius: icon / 2),
+          Expanded(child: _stack([_line(title, 12), _line(.83)])),
+          _block(16, width: 16),
+        ]),
+      ]);
+
+  static Widget _tiles(int number, double height, {double radius = 12}) =>
+      _row(List.generate(
+          number, (_) => Expanded(child: _block(height, radius: radius))));
 
   @override
-  Widget build(BuildContext context) => Semantics(
-        liveRegion: true,
-        label: label,
-        child: ExcludeSemantics(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(label, style: GrindText.caption(context)),
-              const SizedBox(height: 12),
-              for (final height in [72.0, 56.0, 56.0])
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: GrindSurfaceCard(child: SizedBox(height: height - 32)),
-                ),
-            ],
-          ),
-        ),
+  Widget build(BuildContext context) => _stack(switch (layout) {
+        GrindSkeletonLayout.routine => [
+            _block(46, radius: 12),
+            _card([
+              _line(.53, 16),
+              _line(.29),
+              for (var i = 0; i < 4; i++) _tiles(4, 36)
+            ]),
+            _block(44, radius: 22),
+          ],
+        GrindSkeletonLayout.reminders => [
+            _entry(title: .72),
+            _card([_line(.36, 13), _line(.22, 30), _tiles(7, 34)]),
+            _block(44, radius: 22),
+          ],
+        GrindSkeletonLayout.readiness => [
+            Center(child: _block(172, width: 172, radius: 86)),
+            _card([_line(.55, 14), _line(.94), _line(.62)]),
+            _card([_line(.37, 14), _line(.69), _line(.54)]),
+          ],
+        GrindSkeletonLayout.history => [
+            _line(.26, 13),
+            for (final width in [.63, .46, .72])
+              _card([
+                _row([
+                  _block(52, width: 48, radius: 10),
+                  Expanded(child: _stack([_line(width, 14), _line(.82)])),
+                  _block(16, width: 12),
+                ]),
+              ]),
+          ],
+        GrindSkeletonLayout.conversations => [
+            for (final width in [.48, .67, .39, .58])
+              _entry(icon: 44, title: width),
+          ],
+        GrindSkeletonLayout.messages => [
+            for (final (alignment, width) in [
+              (AlignmentDirectional.centerStart, .67),
+              (AlignmentDirectional.centerEnd, .41),
+              (AlignmentDirectional.centerStart, .54),
+              (AlignmentDirectional.centerEnd, .76),
+            ])
+              FractionallySizedBox(
+                alignment: alignment,
+                widthFactor: width,
+                child: _block(38, radius: 16),
+              ),
+          ],
+        GrindSkeletonLayout.community => [
+            for (var i = 0; i < 2; i++)
+              _card([
+                _row([
+                  _block(36, width: 36, radius: 18),
+                  Expanded(child: _stack([_line(.44, 13), _line(.28)]))
+                ]),
+                _line(.95),
+                _line(.73),
+                _line(.56),
+                _line(.31, 18),
+              ]),
+          ],
+        GrindSkeletonLayout.records => [
+            LayoutBuilder(builder: (context, constraints) {
+              final columns = (constraints.maxWidth / 220).ceil().clamp(1, 6);
+              return _stack([
+                for (var row = 0; row < 2; row++)
+                  _row([
+                    for (var col = 0; col < columns; col++)
+                      Expanded(
+                        child: SizedBox(
+                          height: 150,
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _line(.24),
+                                const SizedBox(height: 8),
+                                _line(.83, 14),
+                                const Spacer(),
+                                _line(.42, 26),
+                                const SizedBox(height: 6),
+                                _line(.65),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ]),
+              ]);
+            }),
+          ],
+        GrindSkeletonLayout.notifications => [
+            for (final width in [.64, .45, .71])
+              _card([_line(.25), _line(width, 13), _line(.86)]),
+          ],
+        GrindSkeletonLayout.calendar => [
+            _card([
+              _line(.51, 15),
+              Wrap(
+                alignment: WrapAlignment.center,
+                children: [
+                  for (var i = 0; i < 7; i++)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      child: _block(45, width: 42, radius: 23),
+                    ),
+                ],
+              ),
+            ]),
+            _line(.49, 14),
+            _line(.42, 44),
+            _card([_line(.58, 17), _line(.79), _line(.43), _line(.56)]),
+          ],
+        GrindSkeletonLayout.timeline => [
+            _line(.28, 14),
+            for (final width in [.63, .48, .55]) _entry(icon: 34, title: width),
+          ],
+        GrindSkeletonLayout.volume => [
+            _card([_line(.28), _line(.40, 25)]),
+            _line(.56, 16),
+            for (final width in [.8, .54, .68])
+              _card([
+                _row([
+                  Expanded(child: _line(.7, 13)),
+                  _block(10, width: 46),
+                ]),
+                _line(width, 5),
+              ]),
+          ],
+        GrindSkeletonLayout.photo => [
+            _line(.64),
+            Center(child: _block(220, width: 220, radius: 110)),
+            _block(6, radius: 3),
+          ],
+        GrindSkeletonLayout.report => [
+            _card([_line(.62, 14), _tiles(3, 56)]),
+            _card([_line(.72, 14), _tiles(2, 73), _tiles(2, 73)]),
+          ],
+      });
+}
+
+class GrindEntrance extends StatelessWidget {
+  const GrindEntrance({super.key, required this.builder});
+  final Widget Function(BuildContext, double) builder;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
+            ? Duration.zero
+            : const Duration(milliseconds: 320),
+        curve: Curves.easeOutCubic,
+        builder: (context, value, _) => builder(context, value),
       );
 }
 
@@ -1075,6 +1466,7 @@ class GrindSideMenuDrawer extends StatelessWidget {
   final int currentTabIndex;
   final void Function(int tabIndex) onNavigateTab;
   final VoidCallback? onOpenCardioSteps;
+  final VoidCallback onOpenBodyFatGuide;
   final VoidCallback onOpenMyPlans;
   final VoidCallback onOpenPlanBuilder;
   final VoidCallback onOpenSplits;
@@ -1096,6 +1488,7 @@ class GrindSideMenuDrawer extends StatelessWidget {
     required this.currentTabIndex,
     required this.onNavigateTab,
     this.onOpenCardioSteps,
+    required this.onOpenBodyFatGuide,
     required this.onOpenMyPlans,
     required this.onOpenPlanBuilder,
     required this.onOpenSplits,
@@ -1118,14 +1511,13 @@ class GrindSideMenuDrawer extends StatelessWidget {
     final state = context.watch<AppState>();
     final isDark = state.isDark;
     final user = state.currentUser;
-    final bg = isDark ? GrindColors.darkDrawerBg : GrindColors.lightSurface;
-    final cardBg = isDark ? GrindColors.darkDrawerCard : GrindColors.lightCard;
-    final border =
-        isDark ? GrindColors.darkDrawerBorder : GrindColors.lightBorder;
+    final bg = isDark ? GrindColors.darkBg : GrindColors.lightSurface;
+    final cardBg = isDark ? GrindColors.darkCard : GrindColors.lightCard;
+    final border = isDark ? GrindColors.darkBorder : GrindColors.lightBorder;
     final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
     final textColor = isDark ? Colors.white : GrindColors.lightText;
     final isOnline = state.isCloudUser && state.isOnline;
-    final statusColor = isOnline ? GrindColors.emerald : GrindColors.amber;
+    final statusColor = muted;
     final unread = state.totalUnreadChatCount;
     final pending = state.pendingSyncCount;
 
@@ -1148,6 +1540,8 @@ class GrindSideMenuDrawer extends StatelessWidget {
       (
         'Train',
         [
+          item(BodyFatGuideScreen.title, BodyFatGuideScreen.icon,
+              onOpenBodyFatGuide),
           item('Home', Icons.home_outlined, () => onNavigateTab(0),
               active: currentTabIndex == 0),
           item('Workout session', Icons.timer_outlined, () => onNavigateTab(2),
@@ -1393,7 +1787,7 @@ class GrindSideMenuDrawer extends StatelessWidget {
                                       '${state.currentStreakDays}d',
                                       'Streak',
                                       Icons.local_fire_department_rounded,
-                                      GrindColors.orange),
+                                      GrindColors.neutralMark),
                                   stat(
                                       '${state.totalWorkouts}',
                                       'Workouts',
@@ -1403,7 +1797,7 @@ class GrindSideMenuDrawer extends StatelessWidget {
                                       '${state.longestStreakDays}d',
                                       'Best',
                                       Icons.emoji_events_outlined,
-                                      GrindColors.amber),
+                                      GrindColors.neutralMark),
                                 ],
                               ),
                             ),
@@ -1418,20 +1812,19 @@ class GrindSideMenuDrawer extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 12, vertical: 10),
                       decoration: BoxDecoration(
-                        color: GrindColors.amber.withValues(alpha: 0.12),
+                        color: GrindColors.neutralMark.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(GrindRadii.md),
                       ),
                       child: Row(
                         children: [
                           Icon(Icons.sync_rounded,
-                              size: 16,
-                              color: GrindColors.amberTextOf(context)),
+                              size: 16, color: GrindColors.mutedOf(context)),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               '$pending change${pending == 1 ? '' : 's'} waiting to sync',
                               style: TextStyle(
-                                color: GrindColors.amberTextOf(context),
+                                color: GrindColors.mutedOf(context),
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -1459,7 +1852,7 @@ class GrindSideMenuDrawer extends StatelessWidget {
                         textColor: textColor,
                         muted: muted,
                         activeBg: isDark
-                            ? GrindColors.darkDrawerActive
+                            ? GrindColors.darkAccentTint
                             : GrindColors.red.withValues(alpha: 0.08),
                       ),
                   ],
@@ -1539,8 +1932,6 @@ class _DrawerRow extends StatelessWidget {
                     Expanded(
                       child: Text(
                         item.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: textColor,
                           fontSize: 14,

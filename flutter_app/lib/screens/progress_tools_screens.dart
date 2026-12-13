@@ -72,14 +72,15 @@ class _OneRepMaxScreenState extends State<OneRepMaxScreen> {
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: GrindColors.cardOf(context),
+                color: GrindColors.darkCard,
                 borderRadius: BorderRadius.circular(GrindRadii.panel),
               ),
               child: Semantics(
                 label: 'Estimated one rep max ${_fmt(oneRm)} $unit',
                 child: Column(children: [
                   Text('ESTIMATED 1RM',
-                      style: GrindText.mono(context, size: 11, color: muted)),
+                      style: GrindText.mono(context,
+                          size: 11, color: GrindColors.darkMuted)),
                   const SizedBox(height: 6),
                   FittedBox(
                     fit: BoxFit.scaleDown,
@@ -89,10 +90,12 @@ class _OneRepMaxScreenState extends State<OneRepMaxScreen> {
                       textBaseline: TextBaseline.alphabetic,
                       children: [
                         Text(oneRm > 0 ? _fmt(oneRm) : '—',
-                            style: GrindText.heroDisplay(context)),
+                            style: GrindText.heroDisplay(context,
+                                color: GrindColors.darkText)),
                         const SizedBox(width: 6),
                         Text(unit,
-                            style: GrindText.mono(context, color: muted)),
+                            style: GrindText.mono(context,
+                                color: GrindColors.darkMuted)),
                       ],
                     ),
                   ),
@@ -149,7 +152,9 @@ class RecordsScreen extends StatelessWidget {
       ..sort((a, b) => b.achievedAt.compareTo(a.achievedAt));
     return Scaffold(
       backgroundColor: GrindColors.bgOf(context),
-      appBar: AppBar(title: const Text('Records'), actions: const [HistoryCalendarButton(area: HistoryArea.records)]),
+      appBar: AppBar(
+          title: const Text('Records'),
+          actions: const [HistoryCalendarButton(area: HistoryArea.records)]),
       body: GrindPageContainer(
         child: Column(
           children: [
@@ -163,7 +168,9 @@ class RecordsScreen extends StatelessWidget {
                       padding: const EdgeInsets.all(16),
                       children: [
                         if (state.isOnline && state.isSyncing)
-                          const GrindSkeletonState(label: 'Loading records')
+                          const GrindSkeletonState(
+                              label: 'Loading records',
+                              layout: GrindSkeletonLayout.records)
                         else
                           const GrindEmptyState(
                             icon: Icons.emoji_events_outlined,
@@ -176,10 +183,11 @@ class RecordsScreen extends StatelessWidget {
                   : GridView.builder(
                       padding: EdgeInsets.fromLTRB(GrindLayout.gutter(context),
                           8, GrindLayout.gutter(context), 28),
-                      gridDelegate:
-                          const SliverGridDelegateWithMaxCrossAxisExtent(
-                        maxCrossAxisExtent: 220,
-                        mainAxisExtent: 150,
+                      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent:
+                            MediaQuery.textScalerOf(context).scale(220),
+                        mainAxisExtent:
+                            MediaQuery.textScalerOf(context).scale(150),
                         mainAxisSpacing: 10,
                         crossAxisSpacing: 10,
                       ),
@@ -237,16 +245,15 @@ class _RecordTile extends StatelessWidget {
                 style: GrindText.body(context)
                     .copyWith(fontWeight: FontWeight.w800)),
             const Spacer(),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
+            Text.rich(TextSpan(
+              text: _fmt(w),
+              style: GrindText.metric(context, size: 26),
               children: [
-                Text(_fmt(w), style: GrindText.metric(context, size: 26)),
-                const SizedBox(width: 4),
-                Text(unit,
+                TextSpan(
+                    text: ' $unit',
                     style: GrindText.mono(context, size: 10, color: muted)),
               ],
-            ),
+            )),
             Text('× ${record.maxReps}  |  ${d.day}/${d.month}/${d.year % 100}',
                 style: GrindText.mono(context, size: 10, color: muted)),
           ],

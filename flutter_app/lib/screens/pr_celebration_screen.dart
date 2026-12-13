@@ -1,9 +1,10 @@
+import 'iron_forge_screen.dart';
+import '../widgets/share_card.dart';
 import 'chats_community_screen.dart';
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
+import '../widgets/glass.dart';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../models/app_models.dart';
@@ -48,19 +49,34 @@ class _PrCelebrationScreenState extends State<PrCelebrationScreen>
   );
   bool _sharing = false;
   bool _shared = false;
+  final _forgeAnchor = GlobalKey();
+  int _forgeReplay = 0;
+
+  Future<void> _replayForge() async {
+    final target = _forgeAnchor.currentContext;
+    if (target == null) return;
+    setState(() => _forgeReplay++);
+    await Scrollable.ensureVisible(
+      target,
+      alignment: .12,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+    );
+  }
 
   @override
-  void initState() {
-    super.initState();
-    HapticFeedback.heavyImpact();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (MediaQuery.disableAnimationsOf(context)) {
-        _burst.value = 1;
-      } else {
-        _burst.forward();
-      }
-    });
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _burst.value = 1;
+    } else if (TickerMode.of(context) &&
+        (ModalRoute.isCurrentOf(context) ?? true)) {
+      if (!_burst.isCompleted && !_burst.isAnimating) _burst.forward();
+    } else {
+      _burst.stop();
+    }
   }
 
   @override
@@ -81,7 +97,7 @@ class _PrCelebrationScreenState extends State<PrCelebrationScreen>
         _shared = true;
       });
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(
+        GrindMessage(
           content: Text(state.isCloudUser && state.isOnline
               ? 'PR shared to Community'
               : 'PR saved offline and queued for Community'),
@@ -91,7 +107,7 @@ class _PrCelebrationScreenState extends State<PrCelebrationScreen>
       if (!mounted) return;
       setState(() => _sharing = false);
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text('Could not share PR: $e')),
+        GrindMessage(content: Text('Could not share PR: $e')),
       );
     }
   }
@@ -164,21 +180,20 @@ class _PrCelebrationScreenState extends State<PrCelebrationScreen>
                           ),
                         ),
                         const SizedBox(height: 18),
-                        Center(
-                          child: ScaleTransition(
-                            scale: CurvedAnimation(
-                              parent: _burst,
-                              curve: const Interval(0, 0.45,
-                                  curve: Curves.easeOutBack),
-                            ),
-                            child: _PrPlate(value: _fmt(weight)),
-                          ),
-                        ),
-                        const SizedBox(height: 18),
                         Text('NEW PERSONAL RECORD',
                             textAlign: TextAlign.center,
-                            style: GrindText.mono(context,
-                                size: 11, color: dim)),
+                            style:
+                                GrindText.mono(context, size: 11, color: dim)),
+                        const SizedBox(height: 12),
+                        KeyedSubtree(
+                          key: _forgeAnchor,
+                          child: ForgeSequence(
+                            key: ValueKey(_forgeReplay),
+                            record: r,
+                            imperial: imperial,
+                            foreground: Colors.white,
+                          ),
+                        ),
                         const SizedBox(height: 8),
                         Text(r.exerciseName,
                             textAlign: TextAlign.center,
@@ -211,8 +226,8 @@ class _PrCelebrationScreenState extends State<PrCelebrationScreen>
                         ),
                         Text('× ${r.maxReps} reps',
                             textAlign: TextAlign.center,
-                            style: GrindText.mono(context,
-                                size: 12, color: dim)),
+                            style:
+                                GrindText.mono(context, size: 12, color: dim)),
                         const SizedBox(height: 10),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -232,67 +247,52 @@ class _PrCelebrationScreenState extends State<PrCelebrationScreen>
                           ],
                         ),
                         const SizedBox(height: 22),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(GrindRadii.panel),
-                          child: BackdropFilter(
-                            filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                            child: Container(
-                              padding:
-                                  const EdgeInsets.fromLTRB(14, 12, 14, 14),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.14),
-                                borderRadius:
-                                    BorderRadius.circular(GrindRadii.panel),
-                                border: Border.all(
-                                    color:
-                                        Colors.white.withValues(alpha: 0.22)),
-                              ),
-                              child: Column(
+                        GlassSurface(
+                          dark: true,
+                          padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                          child: Column(
+                            children: [
+                              Row(
                                 children: [
-                                  Row(
-                                    children: [
-                                      Text(_fmt(weight),
-                                          style: GrindText.metric(context,
-                                              size: 20, color: Colors.white)),
-                                      const SizedBox(width: 4),
-                                      Text(unit.toUpperCase(),
-                                          style: GrindText.mono(context,
-                                              size: 9.5, color: dim)),
-                                      const Spacer(),
-                                      Flexible(
-                                        child: Text(
-                                          plates.isEmpty
-                                              ? 'EMPTY BAR'
-                                              : '${plates.map(_plate).join(' + ')} PER SIDE',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: GrindText.mono(context,
-                                              size: 10,
-                                              color: const Color(0xFFFFB3A6)),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 8),
-                                  GrindBarbell(
-                                    weight: weight,
-                                    isImperial: imperial,
-                                    height: 44,
-                                    barColor:
-                                        Colors.white.withValues(alpha: 0.7),
+                                  Text(_fmt(weight),
+                                      style: GrindText.metric(context,
+                                          size: 20, color: Colors.white)),
+                                  const SizedBox(width: 4),
+                                  Text(unit.toUpperCase(),
+                                      style: GrindText.mono(context,
+                                          size: 9.5, color: dim)),
+                                  const Spacer(),
+                                  Flexible(
+                                    child: Text(
+                                      plates.isEmpty
+                                          ? 'EMPTY BAR'
+                                          : '${plates.map(_plate).join(' + ')} PER SIDE',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GrindText.mono(context,
+                                          size: 10,
+                                          color: const Color(0xFFFFB3A6)),
+                                    ),
                                   ),
                                 ],
                               ),
-                            ),
+                              const SizedBox(height: 8),
+                              GrindBarbell(
+                                weight: weight,
+                                isImperial: imperial,
+                                height: 44,
+                                barColor: Colors.white.withValues(alpha: 0.7),
+                              ),
+                            ],
                           ),
                         ),
                         if (widget.extraRecords > 0) ...[
                           const SizedBox(height: 10),
                           Text(
-                            '+${widget.extraRecords} more PR${widget.extraRecords == 1 ? '' : 's'} this session',
+                            '+${widget.extraRecords} more PR${widget.extraRecords == 1 ? '' : 's'} on the Iron Forge rack',
                             textAlign: TextAlign.center,
-                            style: GrindText.mono(context,
-                                size: 10.5, color: dim),
+                            style:
+                                GrindText.mono(context, size: 10.5, color: dim),
                           ),
                         ],
                         const SizedBox(height: 28),
@@ -323,11 +323,35 @@ class _PrCelebrationScreenState extends State<PrCelebrationScreen>
                                   size: 18),
                           label: Text(_shared ? 'PR shared' : 'Share PR'),
                         ),
+                        Builder(builder: (buttonContext) {
+                          final card = GrindShareCard(
+                            heading: 'Personal record',
+                            value: r.exerciseName,
+                            caption:
+                                '${_fmt(weight)} $unit × ${r.maxReps} reps',
+                          );
+                          return TextButton.icon(
+                            onPressed: () => card.showPreview(buttonContext),
+                            style: TextButton.styleFrom(
+                                foregroundColor: Colors.white),
+                            icon: const Icon(Icons.image_outlined),
+                            label: const Text('Share PR image'),
+                          );
+                        }),
                         TextButton.icon(
-                          style: TextButton.styleFrom(foregroundColor: Colors.white),
-                          onPressed: () => openShareToUsers(context, 'New PR on GrindX: ${r.exerciseName} ${_fmt(weight)} $unit × ${r.maxReps}'),
+                          style: TextButton.styleFrom(
+                              foregroundColor: Colors.white),
+                          onPressed: () => openShareToUsers(context,
+                              'New PR on GrindX: ${r.exerciseName} ${_fmt(weight)} $unit × ${r.maxReps}'),
                           icon: const Icon(Icons.send_outlined),
                           label: const Text('Send to users'),
+                        ),
+                        TextButton.icon(
+                          onPressed: _replayForge,
+                          style: TextButton.styleFrom(
+                              foregroundColor: Colors.white),
+                          icon: const Icon(Icons.hardware_rounded),
+                          label: const Text('Forge this plate'),
                         ),
                         const SizedBox(height: 4),
                         TextButton(
@@ -349,75 +373,6 @@ class _PrCelebrationScreenState extends State<PrCelebrationScreen>
       ),
     );
   }
-}
-
-class _PrPlate extends StatelessWidget {
-  const _PrPlate({required this.value});
-
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 136,
-      height: 136,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: const RadialGradient(
-          colors: [Color(0xFFE5482F), Color(0xFFB3261C)],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: GrindColors.red.withValues(alpha: 0.6),
-            blurRadius: 40,
-            spreadRadius: 4,
-          ),
-        ],
-      ),
-      child: CustomPaint(
-        painter: _PlateRingsPainter(),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text('PR',
-                style: GrindText.mono(context,
-                    size: 11, color: Colors.white, weight: FontWeight.w800)),
-            const SizedBox(height: 6),
-            Container(
-              width: 20,
-              height: 20,
-              decoration: BoxDecoration(
-                color: Colors.black,
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white, width: 2),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(value,
-                style: GrindText.mono(context,
-                    size: 12, color: Colors.white, weight: FontWeight.w800)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _PlateRingsPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final c = size.center(Offset.zero);
-    final p = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2
-      ..color = Colors.white.withValues(alpha: 0.28);
-    for (final f in [0.84, 0.62, 0.42]) {
-      canvas.drawCircle(c, size.width / 2 * f, p);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _ConfettiPainter extends CustomPainter {

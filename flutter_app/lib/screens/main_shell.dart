@@ -1,14 +1,20 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/app_models.dart';
 import '../services/fcm_service.dart';
+import '../services/workout_platform.dart';
 import '../state/app_state.dart';
+import '../state/live_workout.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
+import '../widgets/glass.dart';
 import 'activity_history_screen.dart';
 import 'analytics_profile_screen.dart';
 import 'auth_screen.dart';
+import 'body_fat_guide_screen.dart';
 import 'cardio_steps_screen.dart';
 import 'chats_community_screen.dart';
 import 'explore_extras_screens.dart';
@@ -32,7 +38,7 @@ class MainShell extends StatefulWidget {
   State<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<MainShell> {
+class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   late int _currentIndex;
   String? _checkedOnboardingForUserId;
@@ -42,10 +48,61 @@ class _MainShellState extends State<MainShell> {
   // The workout tab restores an interrupted session, so build it up front.
   final Set<int> _visitedTabs = {2};
 
+  int _workoutLaunch = 0;
+  WorkoutPlanRecord? _launchPlan;
+  bool _takingLaunch = false;
+
+  Future<void> _takeWorkoutLaunch() async {
+    if (!mounted || _takingLaunch || !WorkoutPlatform.supported) return;
+    final state = context.read<AppState>();
+    if (!state.isLoggedIn || !state.initialized) return;
+    final owner = state.currentUser?.id;
+    _takingLaunch = true;
+    try {
+      final action = await WorkoutPlatform.invoke<String>('takeWorkoutLaunch');
+      if (!mounted || action == null || !state.isLoggedIn) return;
+      final draft = await state.loadStrengthDraft();
+      final plan =
+          action == 'start' && draft == null && state.liveWorkout.value == null
+              ? await state.workoutPlanForDay(DateTime.now().weekday)
+              : null;
+      if (!mounted || !state.isLoggedIn || state.currentUser?.id != owner) {
+        return;
+      }
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      setState(() {
+        _launchPlan = plan;
+        _workoutLaunch++;
+        _currentIndex = 2;
+      });
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(GrindMessage(
+          content: const Text('Could not open the scheduled workout.'),
+        ));
+      }
+    } finally {
+      _takingLaunch = false;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex.clamp(0, 7);
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _takeWorkoutLaunch());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_takeWorkoutLaunch());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 
   void _maybeAutoLaunchOnboarding(AppState state) {
@@ -282,7 +339,6 @@ class _MainShellState extends State<MainShell> {
     _maybeHandlePendingNotificationRoute(state);
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final borderColor = GrindColors.borderOf(context);
     final isTabletRail = GrindLayout.isWideTablet(context);
     void openMenu() => _scaffoldKey.currentState?.openEndDrawer();
 
@@ -295,7 +351,12 @@ class _MainShellState extends State<MainShell> {
               onOpenCardioSteps: _openCardioSteps,
             ),
           1 => const LibraryScreen(),
-          2 => const WorkoutSessionScreen(recoverDraft: true),
+          2 => WorkoutSessionScreen(
+              recoverDraft: true,
+              active: _currentIndex == 2,
+              launchRequest: _workoutLaunch,
+              launchPlan: _launchPlan,
+            ),
           3 => const NutritionScreen(),
           4 => const ChatsCommunityScreen(),
           5 => const AnalyticsProfileScreen(),
@@ -357,10 +418,14 @@ class _MainShellState extends State<MainShell> {
         // Scaffold exposes the measured overlay height as bottom MediaQuery
         // padding so scroll views can bring their last item above the bar.
         extendBody: true,
+        extendBodyBehindAppBar: _currentIndex == 0 || _currentIndex == 3,
         endDrawer: GrindSideMenuDrawer(
           currentTabIndex: _currentIndex,
           onNavigateTab: _navigateToTab,
           onOpenCardioSteps: _openCardioSteps,
+          onOpenBodyFatGuide: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const BodyFatGuideScreen()),
+          ),
           onOpenMyPlans: () => _openPlans(initialTab: 0),
           onOpenPlanBuilder: () =>
               _openPlans(initialTab: 0, openCreateOnStart: true),
@@ -385,6 +450,9 @@ class _MainShellState extends State<MainShell> {
             ? null
             : AppBar(
                 automaticallyImplyLeading: false,
+                backgroundColor: Colors.transparent,
+                forceMaterialTransparency: true,
+                flexibleSpace: const GlassHeader(),
                 title: const GrindBrandLogo(height: 24, maxWidth: 106),
                 toolbarHeight: _currentIndex == 0 ? 56 : 48,
                 actions: [
@@ -418,37 +486,131 @@ class _MainShellState extends State<MainShell> {
         body: isTabletRail
             ? Row(
                 children: [
-                  NavigationRail(
-                    selectedIndex: tab,
-                    onDestinationSelected: (index) =>
-                        _navigateToTab(tabs[index]),
-                    backgroundColor: GrindColors.surfaceOf(context),
-                    indicatorColor: GrindColors.cardElevatedOf(context),
-                    labelType: NavigationRailLabelType.all,
-                    destinations: [
-                      for (var index = 0; index < labels.length; index++)
-                        NavigationRailDestination(
-                          icon: Icon(icons[index]),
-                          selectedIcon: Icon(selectedIcons[index]),
-                          label: Text(labels[index]),
-                        ),
-                    ],
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: GlassBar(
+                        rail: true,
+                        child: NavigationRail(
+                          selectedIndex: tab,
+                          onDestinationSelected: (index) =>
+                              _navigateToTab(tabs[index]),
+                          backgroundColor: Colors.transparent,
+                          indicatorColor: GrindColors.cardElevatedOf(context),
+                          labelType: NavigationRailLabelType.all,
+                          destinations: [
+                            for (var index = 0; index < labels.length; index++)
+                              NavigationRailDestination(
+                                icon: Icon(icons[index]),
+                                selectedIcon: Icon(selectedIcons[index]),
+                                label: Text(labels[index]),
+                              ),
+                          ],
+                        )),
                   ),
-                  VerticalDivider(width: 1, thickness: 1, color: borderColor),
                   Expanded(child: bodyStack),
                 ],
               )
             : bodyStack,
-        bottomNavigationBar:
-            isTabletRail || MediaQuery.viewInsetsOf(context).bottom > 0
-                ? null
-                : _FloatingNavBar(
-                    labels: labels,
-                    icons: icons,
-                    selectedIcons: selectedIcons,
-                    selected: tab,
-                    onSelect: (index) => _navigateToTab(tabs[index]),
-                  ),
+        bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
+            ? null
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_currentIndex != 2)
+                    ValueListenableBuilder<LiveWorkoutSnapshot?>(
+                      valueListenable: state.liveWorkout,
+                      builder: (context, workout, _) => workout == null
+                          ? const SizedBox.shrink()
+                          : _LiveWorkoutBar(
+                              workout: workout,
+                              onTap: () => _navigateToTab(2),
+                            ),
+                    ),
+                  if (!isTabletRail)
+                    _FloatingNavBar(
+                      labels: labels,
+                      icons: icons,
+                      selectedIcons: selectedIcons,
+                      selected: tab,
+                      onSelect: (index) => _navigateToTab(tabs[index]),
+                    ),
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+class _LiveWorkoutBar extends StatefulWidget {
+  const _LiveWorkoutBar({required this.workout, required this.onTap});
+
+  final LiveWorkoutSnapshot workout;
+  final VoidCallback onTap;
+
+  @override
+  State<_LiveWorkoutBar> createState() => _LiveWorkoutBarState();
+}
+
+class _LiveWorkoutBarState extends State<_LiveWorkoutBar> {
+  Timer? _ticker;
+
+  void _updateTicker() {
+    _ticker?.cancel();
+    if (widget.workout.remainingAt(DateTime.now()) == 0) return;
+    _ticker = Timer.periodic(const Duration(milliseconds: 250), (timer) {
+      setState(() {});
+      if (widget.workout.remainingAt(DateTime.now()) == 0) timer.cancel();
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _updateTicker();
+  }
+
+  @override
+  void didUpdateWidget(covariant _LiveWorkoutBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.workout.restDeadline != widget.workout.restDeadline) {
+      _updateTicker();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final workout = widget.workout;
+    final remaining = workout.remainingAt(DateTime.now());
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: GlassSurface(
+          radius: 20,
+          floating: true,
+          child: ListTile(
+            onTap: widget.onTap,
+            leading: const Icon(Icons.fitness_center_rounded),
+            title: Text(workout.exercise ?? 'Workout in progress',
+                maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: Text([
+              if (workout.setNumber != null) 'Set ${workout.setNumber}',
+              if (remaining > 0)
+                'Rest ${remaining ~/ 60}:${(remaining % 60).toString().padLeft(2, '0')}'
+              else if (workout.paused)
+                'Paused'
+              else
+                'Return to workout',
+            ].join(' · ')),
+            trailing: const Icon(Icons.chevron_right_rounded),
+          ),
+        ),
       ),
     );
   }
@@ -517,9 +679,16 @@ class _TabGateState extends State<_TabGate> {
         _gate.addListener(element.markNeedsNotifyDependents);
         return () => _gate.removeListener(element.markNeedsNotifyDependents);
       },
-      child: TickerMode(
-        enabled: visible,
-        child: RepaintBoundary(child: widget.child),
+      child: TweenAnimationBuilder<double>(
+        duration: (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
+            ? Duration.zero
+            : const Duration(milliseconds: 190),
+        tween: Tween(begin: .78, end: widget.active ? 1 : .78),
+        builder: (_, opacity, child) => Opacity(opacity: opacity, child: child),
+        child: TickerMode(
+          enabled: visible,
+          child: RepaintBoundary(child: widget.child),
+        ),
       ),
     );
   }
@@ -543,230 +712,209 @@ class _FloatingNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final center = labels.length ~/ 2;
+    const rise = 16.0;
     final barHeight = 62.0 +
-        (MediaQuery.textScalerOf(context).scale(11) - 11).clamp(0.0, 24.0);
-    const lift = 12.0;
+        (MediaQuery.textScalerOf(context).scale(11) - 11).clamp(0.0, 20.0);
     return SafeArea(
       top: false,
-      minimum: const EdgeInsets.only(bottom: 12),
+      minimum: const EdgeInsets.fromLTRB(12, 0, 12, 10),
       child: Center(
         heightFactor: 1,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: SizedBox(
-              height: barHeight + lift,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned.fill(
-                    top: lift,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(GrindRadii.pill),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black
-                                .withValues(alpha: isDark ? .45 : .14),
-                            blurRadius: 28,
-                            offset: const Offset(0, 10),
-                          ),
-                        ],
-                      ),
-                      // A near-opaque glass tint instead of a live blur:
-                      // blurring the list behind the bar on every scroll frame
-                      // is the most expensive thing on low-end GPUs.
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(GrindRadii.pill),
-                          border: Border.all(
-                            color: isDark
-                                ? Colors.white.withValues(alpha: .10)
-                                : GrindColors.lightBorder.withValues(alpha: .85),
-                          ),
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: isDark
-                                ? const [Color(0xF7232121), Color(0xFA141312)]
-                                : const [Color(0xFAFFFFFF), Color(0xF7F3F0EC)],
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: SizedBox(
+            height: barHeight + rise,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: barHeight,
+                  child: const GlassBar(child: SizedBox.expand()),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Row(children: [
+                    for (var index = 0; index < labels.length; index++)
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.bottomCenter,
+                          child: SizedBox(
+                            width: double.infinity,
+                            height: index == 2 ? barHeight + rise : barHeight,
+                            child: _PillNavItem(
+                              label: labels[index],
+                              icon: selected == index
+                                  ? selectedIcons[index]
+                                  : icons[index],
+                              selected: selected == index,
+                              centerpiece: index == 2,
+                              onTap: () => onSelect(index),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
-                  Positioned.fill(
-                    child: Row(
-                      children: [
-                        for (var index = 0; index < labels.length; index++)
-                          Expanded(
-                            child: index == center
-                                ? Align(
-                                    alignment: Alignment.topCenter,
-                                    child: _CenterNavButton(
-                                      label: labels[index],
-                                      icon: selectedIcons[index],
-                                      selected: selected == index,
-                                      onTap: () => onSelect(index),
-                                    ),
-                                  )
-                                : Padding(
-                                    padding: const EdgeInsets.only(top: lift),
-                                    child: _PillNavItem(
-                                      label: labels[index],
-                                      icon: selected == index
-                                          ? selectedIcons[index]
-                                          : icons[index],
-                                      selected: selected == index,
-                                      onTap: () => onSelect(index),
-                                    ),
-                                  ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CenterNavButton extends StatelessWidget {
-  const _CenterNavButton({
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final duration =
-        GrindLayout.motionDuration(context, const Duration(milliseconds: 200));
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      onTap: onTap,
-      child: ExcludeSemantics(
-        child: AnimatedContainer(
-          duration: duration,
-          curve: Curves.easeOutCubic,
-          width: 56,
-          height: 56,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: GrindColors.bgOf(context), width: 3),
-            boxShadow: [
-              BoxShadow(
-                color: GrindColors.red.withValues(alpha: selected ? .38 : .24),
-                blurRadius: selected ? 16 : 12,
-                offset: const Offset(0, 5),
-              ),
-            ],
-          ),
-          child: Material(
-            color: Colors.transparent,
-            shape: const CircleBorder(),
-            clipBehavior: Clip.antiAlias,
-            child: Ink(
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: GrindColors.ember,
-              ),
-              child: InkWell(
-                onTap: onTap,
-                customBorder: const CircleBorder(),
-                child:
-                    Icon(icon, color: Colors.white, size: selected ? 26 : 24),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PillNavItem extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _PillNavItem({
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final muted = GrindColors.mutedOf(context);
-    final active = GrindColors.redTextOf(context);
-    final duration =
-        GrindLayout.motionDuration(context, const Duration(milliseconds: 200));
-    return Semantics(
-      selected: selected,
-      button: true,
-      label: label,
-      onTap: onTap,
-      child: ExcludeSemantics(
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkResponse(
-            onTap: onTap,
-            radius: 30,
-            highlightShape: BoxShape.circle,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                AnimatedScale(
-                  duration: duration,
-                  curve: Curves.easeOutCubic,
-                  scale: selected ? 1.12 : 1,
-                  child: Icon(icon, size: 21, color: selected ? active : muted),
-                ),
-                const SizedBox(height: 3),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                      color: selected ? GrindColors.textOf(context) : muted,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                AnimatedContainer(
-                  duration: duration,
-                  width: selected ? 4 : 0,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: active,
-                    shape: BoxShape.circle,
-                  ),
+                  ]),
                 ),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _PillNavItem extends StatefulWidget {
+  const _PillNavItem({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+    this.centerpiece = false,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+  final bool centerpiece;
+
+  @override
+  State<_PillNavItem> createState() => _PillNavItemState();
+}
+
+class _PillNavItemState extends State<_PillNavItem> {
+  bool _showFocus = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = widget.selected
+        ? GrindColors.textOf(context)
+        : GrindColors.mutedOf(context);
+    final accent = GrindColors.redTextOf(context);
+    final dot = SizedBox.square(
+      dimension: 4,
+      child: widget.selected
+          ? DecoratedBox(
+              decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
+            )
+          : null,
+    );
+    return Semantics(
+      selected: widget.selected,
+      button: true,
+      label: widget.label,
+      onTap: widget.onTap,
+      child: ExcludeSemantics(
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: widget.onTap,
+            onFocusChange: (focused) => setState(() {
+              _showFocus = focused &&
+                  FocusManager.instance.highlightMode ==
+                      FocusHighlightMode.traditional;
+            }),
+            customBorder: const StadiumBorder(),
+            splashFactory: NoSplash.splashFactory,
+            overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+            child: LayoutBuilder(builder: (context, constraints) {
+              final diameter = constraints.maxWidth.clamp(44.0, 64.0);
+              return Column(
+                mainAxisAlignment: widget.centerpiece
+                    ? MainAxisAlignment.start
+                    : MainAxisAlignment.center,
+                children: [
+                  if (widget.centerpiece) ...[
+                    Tooltip(
+                      message: widget.label,
+                      excludeFromSemantics: true,
+                      child: _ProgressMedallion(
+                          diameter: diameter, focused: _showFocus),
+                    ),
+                    const SizedBox(height: 3),
+                  ] else ...[
+                    SizedBox(
+                      height: 27,
+                      child: Icon(widget.icon,
+                          size: 21, color: widget.selected ? accent : color),
+                    ),
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          widget.label,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: color,
+                            decoration:
+                                _showFocus ? TextDecoration.underline : null,
+                            fontWeight: widget.selected
+                                ? FontWeight.w800
+                                : FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                  ],
+                  dot,
+                ],
+              );
+            }),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProgressMedallion extends StatelessWidget {
+  const _ProgressMedallion({required this.diameter, required this.focused});
+
+  final double diameter;
+  final bool focused;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final solid = GlassSurface.opaqueOf(context);
+    return SizedBox.square(
+      dimension: diameter,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: GrindColors.red,
+          gradient: solid
+              ? null
+              : const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [GrindColors.red, GrindColors.redDark],
+                ),
+          border: Border.all(
+            width: 3.5,
+            color: focused
+                ? GrindColors.textOf(context)
+                : dark
+                    ? GrindColors.darkBg
+                    : Colors.white,
+          ),
+          boxShadow: solid
+              ? null
+              : [
+                  BoxShadow(
+                    color: GrindColors.red.withValues(alpha: dark ? .24 : .20),
+                    blurRadius: 16,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+        ),
+        child:
+            const Icon(Icons.bar_chart_rounded, size: 29, color: Colors.white),
       ),
     );
   }

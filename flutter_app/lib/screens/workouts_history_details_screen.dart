@@ -1,3 +1,5 @@
+import '../widgets/share_card.dart';
+import '../widgets/glass.dart';
 import 'activity_history_screen.dart';
 import 'dart:math' as math;
 
@@ -391,7 +393,7 @@ class _WorkoutsHistoryScreenState extends State<WorkoutsHistoryScreen> {
                           child: _MiniOverviewStat(
                             label: 'VOLUME',
                             value: '${_fmtWeight(displayVol)} $unit',
-                            color: GrindColors.blue,
+                            color: GrindColors.neutralMark,
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -399,7 +401,7 @@ class _WorkoutsHistoryScreenState extends State<WorkoutsHistoryScreen> {
                           child: _MiniOverviewStat(
                             label: 'TIME',
                             value: _fmtDuration(totalMins),
-                            color: GrindColors.emeraldTextOf(context),
+                            color: GrindColors.mutedOf(context),
                           ),
                         ),
                       ],
@@ -419,7 +421,8 @@ class _WorkoutsHistoryScreenState extends State<WorkoutsHistoryScreen> {
                                 state.isOnline &&
                                 state.isSyncing)
                               const GrindSkeletonState(
-                                  label: 'Loading workouts')
+                                  label: 'Loading workouts',
+                                  layout: GrindSkeletonLayout.history)
                             else
                               GrindEmptyState(
                                 icon: Icons.history_rounded,
@@ -464,7 +467,10 @@ class _WorkoutsHistoryScreenState extends State<WorkoutsHistoryScreen> {
                                   Padding(
                                     padding: EdgeInsets.only(
                                         top: index == 0 ? 4 : 14, bottom: 8),
-                                    child: Row(
+                                    child: Wrap(
+                                      alignment: WrapAlignment.spaceBetween,
+                                      spacing: 8,
+                                      runSpacing: 4,
                                       children: [
                                         Text(
                                           _monthName(w.completedAt.toLocal()),
@@ -472,7 +478,6 @@ class _WorkoutsHistoryScreenState extends State<WorkoutsHistoryScreen> {
                                               .copyWith(
                                                   fontWeight: FontWeight.w800),
                                         ),
-                                        const Spacer(),
                                         Text(
                                           '${_monthCount(filtered, w.completedAt.toLocal())} workouts',
                                           style: GrindText.caption(context,
@@ -546,13 +551,16 @@ class _TimelineWorkoutCard extends StatelessWidget {
               child: Row(
                 children: [
                   Container(
-                    width: 48,
-                    height: 52,
+                    constraints:
+                        const BoxConstraints(minWidth: 48, minHeight: 52),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                     decoration: BoxDecoration(
                       color: GrindColors.bgOf(context),
                       borderRadius: BorderRadius.circular(GrindRadii.md),
                     ),
                     child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text('${localDt.day}',
@@ -668,7 +676,7 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
     final saved = await showDialog<bool>(
       context: context,
       builder: (dialogCtx) => StatefulBuilder(
-        builder: (dialogCtx, setDialogState) => AlertDialog(
+        builder: (dialogCtx, setDialogState) => GlassAlert(
           title: const Text('Edit Workout',
               style: TextStyle(fontWeight: FontWeight.w900)),
           content: SingleChildScrollView(
@@ -734,7 +742,7 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
       await context.read<AppState>().updateWorkoutSession(updated);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Workout updated.')),
+          GrindMessage(content: Text('Workout updated.')),
         );
       }
     }
@@ -745,7 +753,7 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
   Future<void> _confirmDelete(WorkoutSessionRecord workout) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
+      builder: (dialogCtx) => GlassAlert(
         title: const Text('Delete Workout?'),
         content:
             Text('Permanently delete "${workout.title}" from your history?'),
@@ -771,7 +779,7 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
-      ..showSnackBar(SnackBar(content: Text('Deleted "${workout.title}"')));
+      ..showSnackBar(GrindMessage(content: Text('Deleted "${workout.title}"')));
     Navigator.of(context).pop();
   }
 
@@ -779,17 +787,26 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
     await Clipboard.setData(ClipboardData(text: _formatSummary(workout)));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Workout summary copied to clipboard!')),
+      GrindMessage(content: Text('Workout summary copied to clipboard!')),
     );
   }
 
   Future<void> _openShareSheet(WorkoutSessionRecord workout) async {
-    final summary = _formatSummary(workout);
     final state = context.read<AppState>();
+    final imperial = state.settings.units == 'imperial';
+    final volume = workout.totalVolume * (imperial ? 2.20462 : 1);
+    final image = GrindShareCard(
+      heading: 'Workout complete',
+      value: workout.title,
+      caption:
+          '${workout.exercises.length} exercises · ${workout.durationMinutes} min'
+          '\n${_fmtWeight(volume)} ${imperial ? 'lb' : 'kg'} lifted',
+    );
+    final summary = _formatSummary(workout);
     String feedCategory = 'Progress';
     String chatRoom = 'general';
 
-    await showModalBottomSheet<void>(
+    await showGlassSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -853,6 +870,11 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
+                  TextButton.icon(
+                    onPressed: () => image.showPreview(sheetCtx),
+                    icon: const Icon(Icons.image_outlined),
+                    label: const Text('Share workout image'),
+                  ),
                   const SizedBox(height: 14),
                   Text(
                     'COMMUNITY FEED CATEGORY',
@@ -887,7 +909,7 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
                       Navigator.of(sheetCtx).pop();
                       if (mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
+                          GrindMessage(
                               content: Text(
                                   'Shared to Community Feed ($feedCategory)!')),
                         );
@@ -919,7 +941,7 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
                       return ChoiceChip(
                         label: Text('#$r'),
                         selected: active,
-                        selectedColor: GrindColors.blue,
+                        selectedColor: GrindColors.neutralMark,
                         labelStyle:
                             TextStyle(color: active ? Colors.white : null),
                         showCheckmark: false,
@@ -936,7 +958,7 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
                       Navigator.of(sheetCtx).pop();
                       if (mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
+                          GrindMessage(
                               content: Text('Shared to #$chatRoom Live Chat!')),
                         );
                       }
@@ -1045,11 +1067,13 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
                         ),
                         _StatusPill(
                           label: workout.muscle,
-                          color: GrindColors.blue,
+                          color: GrindColors.neutralMark,
                         ),
                         _StatusPill(
                           label: workout.isPublic ? 'Public' : 'Private',
-                          color: workout.isPublic ? GrindColors.emerald : muted,
+                          color: workout.isPublic
+                              ? GrindColors.neutralMark
+                              : muted,
                           icon: workout.isPublic
                               ? Icons.public_rounded
                               : Icons.lock_outline_rounded,
@@ -1058,11 +1082,7 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
                           label: !state.isCloudUser
                               ? 'Local'
                               : (workout.synced ? 'Saved' : 'Pending'),
-                          color: !state.isCloudUser
-                              ? muted
-                              : (workout.synced
-                                  ? GrindColors.emerald
-                                  : GrindColors.amber),
+                          color: muted,
                         ),
                       ],
                     ),
@@ -1110,7 +1130,7 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
                           child: _DetailStatTile(
                             label: 'DURATION',
                             value: '${workout.durationMinutes}m',
-                            color: GrindColors.emerald,
+                            color: GrindColors.neutralMark,
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -1118,7 +1138,7 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
                           child: _DetailStatTile(
                             label: 'VOLUME',
                             value: '${_fmtWeight(workout.totalVolume)} kg',
-                            color: GrindColors.blue,
+                            color: GrindColors.neutralMark,
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -1126,7 +1146,7 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
                           child: _DetailStatTile(
                             label: 'CALORIES',
                             value: '${workout.calories}',
-                            color: GrindColors.amber,
+                            color: GrindColors.neutralMark,
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -1148,7 +1168,7 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
                               await state.toggleWorkoutVisibility(workout);
                               if (mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
+                                  GrindMessage(
                                     content: Text(
                                       !workout.isPublic
                                           ? 'Workout set to Public'
@@ -1284,7 +1304,7 @@ class _ExerciseBreakdownCard extends StatelessWidget {
                   _StatusPill(
                     label:
                         'PR ${_fmtWeight(personalRecord!.maxWeight)}kg×${personalRecord!.maxReps}',
-                    color: GrindColors.emerald,
+                    color: GrindColors.neutralMark,
                     icon: Icons.emoji_events_rounded,
                   ),
               ],
@@ -1353,9 +1373,9 @@ class _ExerciseBreakdownCard extends StatelessWidget {
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w800,
                                 color: s.setType == 'failure'
-                                    ? GrindColors.purple
+                                    ? GrindColors.neutralMark
                                     : (s.setType == 'warmup'
-                                        ? GrindColors.amber
+                                        ? GrindColors.neutralMark
                                         : GrindColors.red),
                               ),
                             ),
@@ -1397,13 +1417,13 @@ class _ExerciseBreakdownCard extends StatelessWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                 decoration: BoxDecoration(
-                  color: GrindColors.blue.withValues(alpha: 0.08),
+                  color: GrindColors.neutralMark.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Row(
                   children: [
                     const Icon(Icons.trending_up_rounded,
-                        size: 16, color: GrindColors.blue),
+                        size: 16, color: GrindColors.neutralMark),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Wrap(
@@ -1431,9 +1451,9 @@ class _ExerciseBreakdownCard extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w800,
-                                color: weightDelta >= 0
-                                    ? GrindColors.emerald
-                                    : GrindColors.amber,
+                                color: weightDelta > 0
+                                    ? GrindColors.deltaOf(context)
+                                    : muted,
                               ),
                             ),
                         ],
