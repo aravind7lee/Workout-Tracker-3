@@ -8,6 +8,7 @@ import http from 'http';
 import jwt from 'jsonwebtoken';
 import { Server as SocketIOServer } from 'socket.io';
 import { initializeRealtimeGateway, emitPublic, getOnlineUsersCount } from './services/realtimeGateway.js';
+import { isFirebaseAdminConfigured } from './services/firebaseAdmin.js';
 import ChatMessage from './models/ChatMessage.js';
 import { authorizeChatRoom, isDirectRoom, normalizeRoomName, saveAndBroadcastChatMessage, toSocketRoomName } from './services/chatService.js';
 
@@ -157,6 +158,10 @@ app.get('/api/health', (req, res) => {
     status: 'OK', 
     message: 'Workout Tracker API is running',
     timestamp: new Date().toISOString(),
+    revision: process.env.RENDER_GIT_COMMIT || null,
+    fcm: {
+      configured: isFirebaseAdminConfigured()
+    },
     cors: {
       origin: req.headers.origin,
       allowed: true
