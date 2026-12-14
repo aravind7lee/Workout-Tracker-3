@@ -1,3 +1,4 @@
+import '../services/grind_haptics.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
@@ -62,8 +63,8 @@ class _WorkoutFeedbackScreenState extends State<WorkoutFeedbackScreen> {
                     label: Text(ratings[i]),
                     selected: _rating == i + 1,
                     materialTapTargetSize: MaterialTapTargetSize.padded,
-                    onSelected: (selected) =>
-                        setState(() => _rating = selected ? i + 1 : null),
+                    onSelected: GrindHaptics.control((selected) =>
+                        setState(() => _rating = selected ? i + 1 : null)),
                   ),
               ],
             ),
@@ -231,8 +232,9 @@ class _WorkoutRestSettingsScreenState extends State<WorkoutRestSettingsScreen> {
                   subtitle:
                       const Text('Start the timer when you complete a set.'),
                   value: _settings.autoStart,
-                  onChanged: (enabled) => setState(() => _settings =
-                      (seconds: _settings.seconds, autoStart: enabled)),
+                  onChanged: GrindHaptics.control((enabled) => setState(() =>
+                      _settings =
+                          (seconds: _settings.seconds, autoStart: enabled))),
                 ),
               ),
               const SizedBox(height: 16),
@@ -245,8 +247,11 @@ class _WorkoutRestSettingsScreenState extends State<WorkoutRestSettingsScreen> {
                       label: Text('$seconds s'),
                       selected: _settings.seconds == seconds,
                       materialTapTargetSize: MaterialTapTargetSize.padded,
-                      onSelected: (_) => setState(() => _settings =
-                          (seconds: seconds, autoStart: _settings.autoStart)),
+                      onSelected: GrindHaptics.choice(() => setState(() =>
+                          _settings = (
+                            seconds: seconds,
+                            autoStart: _settings.autoStart
+                          ))),
                     ),
                 ],
               ),

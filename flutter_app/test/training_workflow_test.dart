@@ -109,6 +109,13 @@ class _TrainingState extends AppState {
   }
 
   @override
+  Future<Map<String, Object?>> loadFeatureData() async => {
+        'homeLayout': {
+          'order': ['today', 'energy']
+        },
+      };
+
+  @override
   Future<({List<CardioSessionRecord> sessions, List<DailyStepRecord> steps})>
       loadCardioBackup() async => (
             sessions: [
@@ -834,6 +841,8 @@ void main() {
       await tester.pumpAndSettle();
       final backup = jsonDecode(clipboard!) as Map<String, dynamic>;
       expect(backup['workouts'], isEmpty);
+      expect(
+          backup['localFeatures']['homeLayout']['order'], ['today', 'energy']);
       final run = CardioSessionRecord.fromJson(
           (backup['cardioSessions'] as List).single as Map<String, dynamic>);
       final day = DailyStepRecord.fromJson(
@@ -849,6 +858,7 @@ void main() {
       expect(clipboard, startsWith('collection,index,json'));
       expect(clipboard, contains('"cardioSessions",0,'));
       expect(clipboard, contains('"dailySteps",0,'));
+      expect(clipboard, contains('"localFeatures",0,'));
       expect(tester.takeException(), isNull);
     });
   }

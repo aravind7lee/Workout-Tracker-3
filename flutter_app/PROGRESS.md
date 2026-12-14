@@ -119,3 +119,105 @@
 
 - Flutter analysis was clean and all 138 tests passed, including the layout sweep. Reviewed light and dark widget-test captures at 390 px in `/mnt/d/WTT/_shots/fix-n4-n6-f3/`. The light Home capture matches its baseline.
 - On-device checks remaining: haptics, voice-note playback, TalkBack and VoiceOver, and glass scroll performance. No APK was built, Gradle was not run, and no app was installed.
+
+## Premium UX (8)
+
+- [x] F1 Move sign-out and account deletion to the end of Settings, preserving confirmation and navigation.
+- [x] F1 Put progress and body metrics before account links, with one-tap Settings and wrapping names.
+- [x] F2 Audit every circular spinner; keep action indicators and match loading skeletons to their content.
+- [x] F2 Preserve loading, timeout, error and empty states and document each spinner decision.
+- [x] F3 Centralize selection, light, medium and heavy feedback; wire user actions and prevent duplicate/restore/sync feedback.
+- [x] F4 Resolve Today in order: draft/live, scheduled, last session, empty.
+- [x] F4 Show the resolved workout, start it prefilled without overwrites, morph in/out and refresh after save and rollover.
+- [x] F5 Morph Home plan/workout and History cards into details and preserve list position.
+- [x] F5 Make the live bar follow vertical drag with interruptible distance/velocity snapping and tap support.
+- [x] F6 Add one size-scaled plate per completed working set, cap at eight per side, and show overflow.
+- [x] F6 Animate additions with one medium pulse, update on uncheck/delete/undo, restore statically, and hide with keyboard.
+- [x] F7 Show a no-guilt return prompt once per break at ten days, excluding new users and live sessions.
+- [x] F7 Offer light/normal/dismiss without changing saved data. Light uses 80% rounded down in display units, one fewer set, minimum two, and preserves bodyweight loads.
+- [x] F8 Add opt-in local gym Settings with save, update, removal and while-in-use permission only.
+- [x] F8 Check foreground distance and accuracy, show once per local day before training, and start through Today.
+- [x] F8 Handle location errors, document privacy and clear private data on account deletion.
+- [x] Verify feature tests, full layout sweep, analyzer and inspected dual-theme screenshots.
+
+### Premium UX decisions
+
+- Today opens an editable session when there is no draft, routine or history. A scheduled or repeated session starts immediately. The active editor transfers its draft and clock when the session opens from another route.
+- The live bar opens after an 84 dp pull or a shorter upward fling above 550 dp/s. Cancel returns the bar to its starting position. The barbell shows the first eight completed working sets and scales them against the heaviest completed working set, including any hidden by the count.
+- The nutrition milestone uses the daily calorie target. Its once-per-day marker is account-scoped. A PR's forge stamp provides the workout finish pulse. With reduced motion, saving a workout with a PR supplies that pulse directly.
+- Comeback uses local calendar dates and the latest saved strength session as the break ID. It preserves logged warm-ups in repeated plans, trims working sets only, and rounds a light session down in the current weight unit.
+- Gym Arrival accepts fixes accurate to 50 m within 150 m of the gym. A completed strength or cardio session counts as training that day. The prompt runs on foreground open/resume only. Coordinates use Android’s no-backup directory and a backup-excluded iOS directory.
+
+### Circular spinner audit
+
+| File | Lines | Decision and reason |
+| --- | --- | --- |
+| `analytics_profile_screen.dart` | 1821 | Kept inside Update now. |
+| `auth_screen.dart` | 265 | Kept inside the sign-in/create-account button. |
+| `chats_community_screen.dart` | 438, 932, 1147, 2226 | Kept inside Send, Publish and Like controls. |
+| `chats_community_screen.dart` | 1832 before | Replaced older-message pagination with a bubble skeleton while the request is active and a load control while idle. |
+| `explore_extras_screens.dart` | 531, 2571, 2753 | Kept inside Clone, Refresh and Send support message. |
+| `fitness_hub_screens.dart` | 369, 2040 | Kept inside Check in and Share. |
+| `fitness_hub_screens.dart` | 882, 1387 before | Replaced Achievements and Progress report header indicators with content-shaped loading states. |
+| `library_screen.dart` | 871, 1801 | Kept inside Submit review and Save set. |
+| `my_profile_screen.dart` | 458, 723, 1352, 1457 | Kept inside Save measurement, Save profile, Crop and Refresh profile. |
+| `nutrition_screen.dart` | 957, 1645, 2004, 2213 | Kept inside Log meal, Recalculate, Save meal and online lookup. |
+| `nutrition_screen.dart` | 4604 before | Replaced barcode lookup with a nutrition form skeleton and retained the manual-entry fallback. |
+| `onboarding_screen.dart` | 1313 | Kept inside Accept & Start. |
+| `pr_celebration_screen.dart` | 316 | Kept inside Share. |
+| `privacy_legal_screen.dart` | 142, 335 | Kept inside Delete/Erase and Submit report. |
+| `profile_settings_screen.dart` | 653, 1100, 1450, 1537 | Kept inside Apply targets, Save profile, Save preferences and Update now. |
+| `workout_session_screen.dart` | 2291, 5155 | Kept inside Finish & save and Share. |
+
+### Premium UX verification
+
+- Flutter analyzer reported `No issues found!`. Flutter test reported `01:40 +161: All tests passed!`. The layout sweep covered 320, 360, 390 and 1024 dp. The new flow tests covered 1.3× text, reduced motion, draft handoff, History scroll restoration and account isolation.
+- Inspected 22 light/dark widget captures and two contact sheets in `/mnt/d/WTT/_shots/premium-ux/`. The Android gym storage handler compiled against Android API 36 and the Flutter embedding. The iOS AppDelegate passed a Swift syntax check.
+- NOT VERIFIED ON DEVICE — GPS arrival and permission flows, haptic feel, VoiceOver/TalkBack and gesture smoothness. Xcode and on-device iOS integration were not run. No APK, AAB or IPA was built. No commit, push, deployment or release was made.
+
+## Premium UX fixes
+
+- [x] Fix 1 Keep signed-in account actions at the bottom of main Settings only; keep guest Sign in entry points and verify navigation.
+- [x] Fix 2 Add change-only selection feedback to Activity History and audit selection controls across the app.
+- [x] Fix 3 Measure Comeback from the latest saved strength or cardio activity; verify the threshold, once-per-break and live-session rules.
+- [x] Fix 4 Put the Today card above the fold as the sole primary start action; reuse the start sheet through Other options.
+- [x] Fix 5 Draw a 56 dp live barbell with distinct load sizes, sleeves and collars; verify eight pairs, overflow and existing session behavior.
+- [x] Verify analyzer, tests and inspected light/dark renders at phone and tablet widths.
+
+### Decisions
+
+- Main Settings keeps the existing deletion dialog and hosts the optional web portal. Guest Sign in remains in Settings, Data, Progress and the drawer. Guest data erasure in Privacy & legal is still available.
+- Comeback uses the latest saved strength or cardio completion date in local time. Strength break IDs stay compatible with existing dismissals. Cardio-only history with no routine opens workout setup from the welcome sheet.
+- Today appears above the hero on phones and alongside it on tablets. Other options uses the existing start sheet and its routine, empty workout and saved-routine destinations.
+- The live barbell uses a 56 dp drawing area. Its sleeves stay proportional as plates accumulate. The overflow label moves below the drawing only when available width and text scale require it.
+- Date-picker feedback fires on a changed date or range after confirmation. The Material calendar preview is quiet, including when cancelled.
+
+### Selection feedback audit
+
+| Surface | Controls changed |
+| --- | --- |
+| Activity History | Day/Week, area chips and Show all activity, week-strip days, previous/next, Jump to today and confirmed date picker |
+| Shell, authentication and privacy | Drawer tab destinations, shell and sign-in theme toggles, sign-in/register mode, sign-in and account-confirmation password visibility, report dialog’s Also block checkbox |
+| Workouts and Community | Routines/Programs/Custom splits and Channels/Feed/Users tabs, split and exercise filters, plan exercise checkboxes, builder weekdays, program weeks/days and previous/next arrows, schedule assignments, favorite exercises and programs, community category chips |
+| Workout session and Library | Bar-weight and exercise muscle chips, set type and RPE, rest-duration choices, equipment/mechanic/muscle filters, review stars, custom exercise type |
+| Progress, History and streaks | Trained Areas periods and date range, muscle insight period/map selections, report segments, workout calendar days, history category and sharing chips, achievements filters, streak heatmap days |
+| Cardio, steps, reminders and Gym Arrival | Recorder sport and map/metrics toggle, manual sport/intensity, step history range and cardio history filters, device step-tracking switch, reminder weekdays, Gym Arrival opt-in |
+| Nutrition, search, athlete setup and export | Nutrition date picker/arrows/Today, food category, water reminders, search/browse scope and meal category, athlete gender/goal/activity/experience, units and split selection, training-frequency choices, Settings units/time/rest choices, JSON/CSV radios |
+
+### Verification
+
+- Flutter analyze reported `No issues found! (ran in 34.5s)`. The full suite reported `02:22 +180: All tests passed!`, including `premium_ux_test.dart` and the layout overflow sweep.
+- Rendered and inspected Light and Dark at 360, 390 and 1024 dp with 1.3× text. Screenshots and contact sheets are in `/mnt/d/WTT/_shots/premium-ux-fix/`.
+- NOT VERIFIED ON DEVICE — Android/iOS vibration feel, VoiceOver/TalkBack date-picker announcements and barbell animation frame pacing. No APK, AAB or IPA was built. No commit, push, deployment or release was made.
+
+## Visual features
+
+- [x] Turnable Muscle Body. The single rotating figure, period and history details, muscle chips and weekly liquid fill use the existing anatomy paths.
+- [x] Paint Your Workout. The canvas and chips select the same muscles. Suggestions cover the most selected muscles within eight unique exercises. Undo restores the previous selection and edits. Draft recovery protects unfinished sessions.
+- [x] Workout Preview. Scheduled and repeated workouts play the exercise sequence and use Today’s existing start action.
+- [x] Route Replay. Recorded segments play over 10 seconds with an 80 m pace window and bands outside ±10% of the session average. Replay excludes pause gaps, and older recordings without timing use a single line color.
+- [x] Analyze, test and inspect light and dark captures at 320 and 390 dp.
+
+Painted workouts retain the lower rep bound from the catalog and the session’s add-exercise weight defaults. Changing the selected muscles refreshes the suggestions. The layout tests load the app’s fonts independently of screenshot capture.
+
+Flutter reported `No issues found! (ran in 5.3s)` and `01:41 +211: All tests passed!`. The suite includes 31 visual-feature tests and the existing overflow sweep. Captures are in `/mnt/d/WTT/_shots/visual-features/`. Touch feel, haptics, sensors, frame pacing and screen readers were not verified on a physical device.

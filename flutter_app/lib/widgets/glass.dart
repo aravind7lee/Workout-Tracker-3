@@ -1,3 +1,4 @@
+import '../theme/grind_motion.dart';
 
 import 'package:flutter/material.dart';
 
@@ -352,7 +353,10 @@ Future<T?> showGlassSheet<T>({
       sheetAnimationStyle:
           (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
               ? AnimationStyle.noAnimation
-              : null,
+              : const AnimationStyle(
+                  duration: GrindMotion.open,
+                  reverseDuration: GrindMotion.close,
+                ),
       builder: (context) => GlassSheet(
         child: Stack(
           children: [

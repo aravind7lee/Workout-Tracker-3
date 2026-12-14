@@ -1,3 +1,4 @@
+import '../services/grind_haptics.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -135,8 +136,8 @@ class _CustomExerciseScreenState extends State<CustomExerciseScreen> {
                         label: Text(caption),
                         selected: _type == key,
                         materialTapTargetSize: MaterialTapTargetSize.padded,
-                        onSelected:
-                            _saving ? null : (_) => setState(() => _type = key),
+                        onSelected: GrindHaptics.choice(
+                            _saving ? null : () => setState(() => _type = key)),
                       ),
                   ],
                 ),

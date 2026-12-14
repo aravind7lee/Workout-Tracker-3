@@ -91,13 +91,22 @@ void main() {
           150,
           scrollable: find.byType(Scrollable).first,
         );
+        final privacyLink = find.text('Privacy & legal');
+        await tester.ensureVisible(privacyLink);
+        await tester.pumpAndSettle();
+        expect(privacyLink.hitTestable(), findsOneWidget);
         await tester.tap(find.text('Privacy & legal'));
         await tester.pumpAndSettle();
         expect(find.byType(PrivacyLegalScreen), findsOneWidget);
         await tester.pageBack();
         await tester.pumpAndSettle();
-        await tester.ensureVisible(find.text('Sync and account data'));
-        await tester.tap(find.text('Sync and account data'));
+        final settingsScroll =
+            tester.state<ScrollableState>(find.byType(Scrollable).first);
+        settingsScroll.position.jumpTo(settingsScroll.position.minScrollExtent);
+        await tester.pumpAndSettle();
+        final accountData = find.text('Sync and account data').hitTestable();
+        expect(accountData, findsOneWidget);
+        await tester.tap(accountData);
         await tester.pumpAndSettle();
         await tester.scrollUntilVisible(
           find.text('Privacy Policy, Safety & Health Notice'),
@@ -108,12 +117,19 @@ void main() {
           find.text('Privacy Policy, Safety & Health Notice'),
           findsOneWidget,
         );
+        expect(find.text('Delete account'), findsNothing);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
         await tester.scrollUntilVisible(
-          find.text('Erase Guest Profile & Local Data'),
+          find.text('Delete account'),
           300,
           scrollable: find.byType(Scrollable).first,
         );
-        expect(find.text('Erase Guest Profile & Local Data'), findsOneWidget);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete account'));
+        await tester.pumpAndSettle();
+        expect(find.text('Erase All Data'), findsOneWidget);
+        expect(find.text('Cancel'), findsOneWidget);
         expect(tester.takeException(), isNull);
 
         await tester.pumpWidget(const SizedBox.shrink());

@@ -42,7 +42,7 @@ void main() {
       await migrated.close();
       await folder.delete(recursive: true);
     });
-    expect(await migrated.getVersion(), 9);
+    expect(await migrated.getVersion(), 11);
     expect((await migrated.query('workouts')).single['title'], 'Saved on v8');
 
     final bytes = Uint8List.fromList([1, 2, 3]);

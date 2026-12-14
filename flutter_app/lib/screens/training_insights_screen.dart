@@ -1,3 +1,4 @@
+import '../services/grind_haptics.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -136,10 +137,10 @@ class _TrainingVolumeScreenState extends State<TrainingVolumeScreen> {
                     materialTapTargetSize: MaterialTapTargetSize.padded,
                     label: Text('$days days'),
                     selected: _days == days,
-                    onSelected: (_) => setState(() {
-                      _days = days;
-                      _focus = null;
-                    }),
+                    onSelected: GrindHaptics.choice(() => setState(() {
+                          _days = days;
+                          _focus = null;
+                        })),
                   ),
               ],
             ),
@@ -223,8 +224,10 @@ class _TrainingVolumeScreenState extends State<TrainingVolumeScreen> {
                                     GrindColors.red.withValues(alpha: .10),
                                     GrindColors.cardOf(context))
                                 : null,
-                            onTap: () => setState(
-                                () => _focus = _focus == group ? null : group),
+                            onTap: () => GrindHaptics.select(
+                                _focus,
+                                _focus == group ? null : group,
+                                (next) => setState(() => _focus = next)),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -300,8 +303,10 @@ class _TrainingVolumeScreenState extends State<TrainingVolumeScreen> {
                   padding: const EdgeInsets.only(top: 10),
                   child: GrindSurfaceCard(
                     onTap: widget.showMap
-                        ? () => setState(
-                            () => _focus = _focus == row.key ? null : row.key)
+                        ? () => GrindHaptics.select(
+                            _focus,
+                            _focus == row.key ? null : row.key,
+                            (next) => setState(() => _focus = next))
                         : null,
                     child: Semantics(
                       selected: widget.showMap ? _focus == row.key : null,

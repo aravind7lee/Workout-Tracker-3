@@ -44,6 +44,7 @@ import 'package:grindx_app/state/live_workout.dart';
 import 'package:grindx_app/screens/iron_forge_screen.dart';
 import 'package:grindx_app/services/workout_platform.dart';
 import 'package:grindx_app/theme/app_theme.dart';
+import 'package:grindx_app/widgets/grind_photo.dart';
 import 'package:grindx_app/widgets/grindx_widgets.dart';
 import 'package:grindx_app/widgets/glass.dart';
 import 'package:provider/provider.dart';
@@ -568,8 +569,10 @@ void main() {
                 if (!preloadedImages) {
                   final context = screenshotKey.currentContext!;
                   await Future.wait([
-                    precacheImage(grindTrainingFloorImage, context),
-                    precacheImage(grindStrengthImage, context),
+                    for (final photo in GrindPhoto.values) ...[
+                      precacheImage(photo.image(context), context),
+                      precacheImage(photo.thumb, context),
+                    ],
                     precacheImage(grindLogoImage, context),
                   ]);
                   preloadedImages = true;

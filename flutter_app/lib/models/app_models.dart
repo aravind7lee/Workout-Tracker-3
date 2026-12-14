@@ -478,6 +478,7 @@ class WorkoutExerciseLog {
 class WorkoutSessionRecord {
   final String localId;
   final String? remoteId;
+  final String? ownerId;
   final String title;
   final String category;
   final String muscle;
@@ -494,6 +495,7 @@ class WorkoutSessionRecord {
   const WorkoutSessionRecord({
     required this.localId,
     this.remoteId,
+    this.ownerId,
     required this.title,
     this.category = 'Strength',
     this.muscle = 'Full Body',
@@ -511,6 +513,7 @@ class WorkoutSessionRecord {
   WorkoutSessionRecord copyWith({
     String? localId,
     String? remoteId,
+    String? ownerId,
     String? title,
     String? category,
     String? muscle,
@@ -527,6 +530,7 @@ class WorkoutSessionRecord {
     return WorkoutSessionRecord(
       localId: localId ?? this.localId,
       remoteId: remoteId ?? this.remoteId,
+      ownerId: ownerId ?? this.ownerId,
       title: title ?? this.title,
       category: category ?? this.category,
       muscle: muscle ?? this.muscle,

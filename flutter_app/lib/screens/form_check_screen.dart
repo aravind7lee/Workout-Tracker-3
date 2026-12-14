@@ -1,3 +1,4 @@
+import '../widgets/grind_photo.dart';
 import '../widgets/glass.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -65,16 +66,10 @@ class FormCheckScreen extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  Image.asset(
-                    'assets/images/strength-equipment.jpg',
-                    cacheWidth: 1000,
-                    gaplessPlayback: true,
-                    fit: BoxFit.cover,
-                    color: Colors.black.withValues(alpha: 0.45),
-                    colorBlendMode: BlendMode.darken,
-                    errorBuilder: (_, __, ___) =>
-                        const ColoredBox(color: Colors.black),
-                  ),
+                  GrindPhotoView(
+                      GrindPhoto.forMuscles([ex.muscleGroup],
+                          gender: state.currentUser?.gender),
+                      parallax: true),
                   const DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -135,8 +130,7 @@ class FormCheckScreen extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: GrindText.mono(context,
-                                    size: 10.5,
-                                    color: const Color(0xD9FFFFFF)),
+                                    size: 10.5, color: const Color(0xD9FFFFFF)),
                               ),
                             ),
                           ],
@@ -308,8 +302,7 @@ class _LoadTrendCard extends StatelessWidget {
                         if (i > 0) const SizedBox(width: 8),
                         Expanded(
                           child: Semantics(
-                            label:
-                                'Session ${i + 1}: ${fmt(weights[i])} $unit',
+                            label: 'Session ${i + 1}: ${fmt(weights[i])} $unit',
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.end,
                               children: [

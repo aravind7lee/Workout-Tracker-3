@@ -14,12 +14,24 @@ class CardioRouteMap extends StatefulWidget {
     required this.height,
     this.follow = false,
     this.referencePoints = const [],
+    this.replayOverlay,
+    this.recorded = false,
+    this.ghost,
+    this.ghostSegment = 0,
+    this.animateGhost = false,
+    this.dimmed = false,
   });
 
   final List<CardioRoutePoint> points;
   final double height;
   final bool follow;
   final List<CardioRoutePoint> referencePoints;
+  final Widget? replayOverlay;
+  final bool recorded;
+  final CardioRoutePoint? ghost;
+  final int ghostSegment;
+  final bool animateGhost;
+  final bool dimmed;
 
   @override
   State<CardioRouteMap> createState() => _CardioRouteMapState();
@@ -58,6 +70,24 @@ class _CardioRouteMapState extends State<CardioRouteMap> {
     _map.dispose();
     super.dispose();
   }
+
+  void _openAttribution() =>
+      launchUrl(Uri.https('www.openstreetmap.org', '/copyright'));
+
+  Widget get _attribution => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: .85),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: const Text(
+          '© OpenStreetMap',
+          style: TextStyle(
+              fontSize: 10,
+              color: Color(0xFF333333),
+              fontWeight: FontWeight.w600),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -117,80 +147,110 @@ class _CardioRouteMapState extends State<CardioRouteMap> {
               children: [
                 ColorFiltered(
                   colorFilter: grindMonochrome,
-                  child: TileLayer(
-                    urlTemplate: const String.fromEnvironment(
-                      'CARDIO_TILE_URL',
-                      defaultValue:
-                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                  child: Opacity(
+                    opacity: widget.dimmed ? .34 : 1,
+                    child: TileLayer(
+                      urlTemplate: const String.fromEnvironment(
+                        'CARDIO_TILE_URL',
+                        defaultValue:
+                            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      ),
+                      userAgentPackageName: 'www.arav.grindx',
+                      panBuffer: 0,
+                      maxNativeZoom: 19,
                     ),
-                    userAgentPackageName: 'www.arav.grindx',
-                    panBuffer: 0,
-                    maxNativeZoom: 19,
                   ),
                 ),
-                PolylineLayer(
-                  polylines: [
-                    for (final segment in guide)
-                      if (segment.length > 1)
-                        Polyline(
-                          points: segment,
-                          color: GrindColors.neutralMark,
-                          strokeWidth: 5,
-                          borderColor: Colors.white,
-                          borderStrokeWidth: 2,
-                        ),
-                    for (final segment in route)
-                      if (segment.length > 1)
-                        Polyline(
-                          points: segment,
-                          color: color,
-                          strokeWidth: 4,
-                          borderColor: Colors.white,
-                          borderStrokeWidth: 2,
-                        ),
-                  ],
-                ),
-                MarkerLayer(
-                  markers: [
-                    if (last != null)
-                      Marker(
-                        point: end,
-                        width: 20,
-                        height: 20,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
+                if (widget.replayOverlay == null)
+                  PolylineLayer(
+                    polylines: [
+                      for (final segment in guide)
+                        if (segment.length > 1)
+                          Polyline(
+                            points: segment,
+                            color: GrindColors.neutralMark,
+                            strokeWidth: 5,
+                            borderColor: Colors.white,
+                            borderStrokeWidth: 2,
+                          ),
+                      for (final segment in route)
+                        if (segment.length > 1)
+                          Polyline(
+                            points: segment,
                             color: color,
-                            border: Border.all(color: Colors.white, width: 3),
+                            strokeWidth: 4,
+                            borderColor: Colors.white,
+                            borderStrokeWidth: 2,
+                          ),
+                    ],
+                  ),
+                if (widget.replayOverlay == null)
+                  MarkerLayer(
+                    markers: [
+                      if (last != null && !widget.dimmed)
+                        Marker(
+                          point: end,
+                          width: 20,
+                          height: 20,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: color,
+                              border: Border.all(color: Colors.white, width: 3),
+                            ),
                           ),
                         ),
+                    ],
+                  ),
+                if (widget.ghost case final ghost?)
+                  TweenAnimationBuilder<LatLng>(
+                    key: ValueKey((widget.ghostSegment, widget.animateGhost)),
+                    tween: _RoutePositionTween(_coordinate(ghost)),
+                    duration: widget.animateGhost && TickerMode.of(context)
+                        ? GrindLayout.motionDuration(
+                            context, const Duration(milliseconds: 300))
+                        : Duration.zero,
+                    child: const DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: GrindColors.redBright,
+                        boxShadow: [
+                          BoxShadow(
+                              color: GrindColors.red,
+                              blurRadius: 12,
+                              spreadRadius: 3)
+                        ],
                       ),
-                  ],
-                ),
+                    ),
+                    builder: (context, position, child) =>
+                        MarkerLayer(markers: [
+                      Marker(
+                          point: position,
+                          width: 16,
+                          height: 16,
+                          child: child!),
+                    ]),
+                  ),
+                if (widget.replayOverlay case final overlay?) overlay,
               ],
             ),
             Positioned(
               left: 6,
               bottom: 6,
-              child: GestureDetector(
-                onTap: () =>
-                    launchUrl(Uri.https('www.openstreetmap.org', '/copyright')),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: .85),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: const Text(
-                    '© OpenStreetMap',
-                    style: TextStyle(
-                        fontSize: 10,
-                        color: Color(0xFF333333),
-                        fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ),
+              child: widget.recorded
+                  ? Semantics(
+                      link: true,
+                      child: TextButton(
+                        onPressed: _openAttribution,
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                          padding: EdgeInsets.zero,
+                        ),
+                        child: _attribution,
+                      ),
+                    )
+                  : GestureDetector(
+                      onTap: _openAttribution, child: _attribution),
             ),
             Positioned(
               right: 8,
@@ -229,6 +289,21 @@ class _CardioRouteMapState extends State<CardioRouteMap> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _RoutePositionTween extends Tween<LatLng> {
+  _RoutePositionTween(LatLng position) : super(end: position);
+
+  @override
+  LatLng lerp(double t) {
+    final start = begin!;
+    final finish = end!;
+    final delta = (finish.longitude - start.longitude + 540) % 360 - 180;
+    return LatLng(
+      start.latitude + (finish.latitude - start.latitude) * t,
+      (start.longitude + delta * t + 540) % 360 - 180,
     );
   }
 }

@@ -17,7 +17,7 @@ class LocalDb {
     final path = p.join(dir, 'grindx_offline_v1.db');
     _db = await openDatabase(
       path,
-      version: 9,
+      version: 11,
       onCreate: (db, version) async {
         await _createV1Tables(db);
         await _createV2Tables(db);
@@ -27,6 +27,8 @@ class LocalDb {
         await _addStepHours(db);
         await _addCardioStartedAt(db);
         await _createPrCapsules(db);
+        await _createFeatureData(db);
+        await _createWorkoutOwners(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -48,9 +50,70 @@ class LocalDb {
         if (oldVersion < 7) await _addStepHours(db);
         if (oldVersion < 8) await _addCardioStartedAt(db);
         if (oldVersion < 9) await _createPrCapsules(db);
+        if (oldVersion < 10) await _createFeatureData(db);
+        if (oldVersion < 11) await _createWorkoutOwners(db);
       },
     );
     return _db!;
+  }
+
+  Future<void> _createFeatureData(Database db) => db.execute("""
+    CREATE TABLE feature_data (
+      owner TEXT NOT NULL,
+      feature TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      PRIMARY KEY (owner, feature)
+    )
+  """);
+
+  Future<void> _createWorkoutOwners(Database db) => db.execute("""
+    CREATE TABLE workout_owners (
+      local_id TEXT PRIMARY KEY,
+      owner TEXT NOT NULL
+    )
+  """);
+
+  Future<Map<String, Object?>> featureData(String owner) async {
+    final database = await db;
+    final rows = await database.query('feature_data',
+        where: 'owner = ?', whereArgs: [owner], orderBy: 'feature');
+    return {
+      for (final row in rows)
+        row['feature'] as String: jsonDecode(row['payload'] as String),
+    };
+  }
+
+  Future<Object?> updateFeatureData(
+    String owner,
+    String feature,
+    Object? Function(Object? current) update,
+  ) async {
+    final database = await db;
+    return database.transaction((transaction) async {
+      final rows = await transaction.query('feature_data',
+          columns: ['payload'],
+          where: 'owner = ? AND feature = ?',
+          whereArgs: [owner, feature]);
+      final value = update(
+          rows.isEmpty ? null : jsonDecode(rows.single['payload'] as String));
+      if (value == null) {
+        await transaction.delete('feature_data',
+            where: 'owner = ? AND feature = ?', whereArgs: [owner, feature]);
+      } else {
+        await transaction.insert(
+          'feature_data',
+          {'owner': owner, 'feature': feature, 'payload': jsonEncode(value)},
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      return value;
+    });
+  }
+
+  Future<void> deleteFeatureData(String owner) async {
+    final database = await db;
+    await database
+        .delete('feature_data', where: 'owner = ?', whereArgs: [owner]);
   }
 
   Future<void> _createPrCapsules(Database db) => db.execute('''
@@ -93,7 +156,7 @@ class LocalDb {
       String owner, WorkoutSessionRecord session) async {
     final database = await db;
     return database.transaction((transaction) async {
-      await _writeWorkout(transaction, session);
+      await _writeWorkout(transaction, session.copyWith(ownerId: owner));
       final unlocked = <PrCapsule>[];
       for (final log in session.exercises) {
         var bestWeight = 0.0;
@@ -393,12 +456,17 @@ class LocalDb {
   // ---- WORKOUTS ----
   Future<List<WorkoutSessionRecord>> getWorkouts() async {
     final d = await db;
-    final rows = await d.query('workouts', orderBy: 'completed_at DESC');
+    final rows = await d.rawQuery('''
+      SELECT workouts.*, workout_owners.owner AS owner_id
+      FROM workouts LEFT JOIN workout_owners USING (local_id)
+      ORDER BY completed_at DESC
+    ''');
     return rows.map((r) {
       final exRaw = jsonDecode(r['exercises_json'] as String) as List;
       return WorkoutSessionRecord(
         localId: r['local_id'] as String,
         remoteId: r['remote_id'] as String?,
+        ownerId: r['owner_id'] as String?,
         title: r['title'] as String,
         category: r['category'] as String,
         muscle: r['muscle'] as String,
@@ -420,10 +488,17 @@ class LocalDb {
   }
 
   Future<void> upsertWorkout(WorkoutSessionRecord w) async =>
-      _writeWorkout(await db, w);
+      (await db).transaction((transaction) => _writeWorkout(transaction, w));
 
   Future<void> _writeWorkout(
       DatabaseExecutor executor, WorkoutSessionRecord w) async {
+    if (w.ownerId case final owner?) {
+      await executor.insert(
+        'workout_owners',
+        {'local_id': w.localId, 'owner': owner},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
     await executor.insert(
       'workouts',
       {
@@ -449,7 +524,12 @@ class LocalDb {
 
   Future<void> deleteWorkout(String localId) async {
     final d = await db;
-    await d.delete('workouts', where: 'local_id = ?', whereArgs: [localId]);
+    await d.transaction((transaction) async {
+      await transaction
+          .delete('workouts', where: 'local_id = ?', whereArgs: [localId]);
+      await transaction.delete('workout_owners',
+          where: 'local_id = ?', whereArgs: [localId]);
+    });
   }
 
   // ---- PLANS ----
@@ -1229,28 +1309,40 @@ class LocalDb {
 
   Future<void> enqueueSync(
       String entityType, String localId, Map<String, dynamic> payload) async {
-    final d = await db;
-    if (entityType == 'cardio_steps' ||
-        entityType == 'profile' ||
-        entityType == 'onboarding' ||
-        entityType == 'fcm_register') {
-      await d.delete(
-        'sync_queue',
-        where: 'entity_type = ? AND local_id = ?',
-        whereArgs: [entityType, localId],
-      );
-    }
-    await d.insert('sync_queue', {
-      'entity_type': entityType,
-      'local_id': localId,
-      'payload_json': jsonEncode(payload),
-      'created_at': DateTime.now().toIso8601String(),
+    final database = await db;
+    await database.transaction((transaction) async {
+      if (entityType == 'cardio_steps' ||
+          entityType == 'profile' ||
+          entityType == 'onboarding' ||
+          entityType == 'fcm_register') {
+        await transaction.delete(
+          'sync_queue',
+          where: 'entity_type = ? AND local_id = ?',
+          whereArgs: [entityType, localId],
+        );
+      }
+      await transaction.insert('sync_queue', {
+        'entity_type': entityType,
+        'local_id': localId,
+        'payload_json': jsonEncode(payload),
+        'created_at': DateTime.now().toIso8601String(),
+      });
     });
   }
 
   Future<List<Map<String, dynamic>>> getSyncQueue() async {
     final d = await db;
     return d.query('sync_queue', orderBy: 'id ASC');
+  }
+
+  Future<bool> hasPendingOnboarding(String owner) async {
+    final d = await db;
+    final rows = await d.query('sync_queue',
+        columns: ['id'],
+        where: 'entity_type = ? AND local_id = ?',
+        whereArgs: ['onboarding', 'onboarding-profile'],
+        limit: 1);
+    return rows.isNotEmpty;
   }
 
   Future<int> getSyncQueueCount() async {
@@ -1268,6 +1360,7 @@ class LocalDb {
     final d = await db;
     for (final table in [
       'workouts',
+      'workout_owners',
       'plans',
       'custom_splits',
       'meals',

@@ -1,9 +1,11 @@
-import 'package:animations/animations.dart';
+import '../widgets/grind_photo.dart';
+import '../services/grind_haptics.dart';
+import '../widgets/grind_card_transition.dart';
+import '../widgets/grind_scrub_chart.dart';
 import '../widgets/glass.dart';
 import '../widgets/muscle_focus_diagram.dart';
 import 'dart:math' as math;
 
-import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -18,7 +20,10 @@ import 'workout_session_screen.dart';
 import 'activity_history_screen.dart';
 
 class LibraryScreen extends StatefulWidget {
-  const LibraryScreen({super.key});
+  const LibraryScreen({super.key, this.initialMuscle});
+
+  /// Opens with this muscle already selected.
+  final String? initialMuscle;
 
   @override
   State<LibraryScreen> createState() => _LibraryScreenState();
@@ -52,7 +57,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
-  String _selectedMuscle = 'All';
+  late String _selectedMuscle = widget.initialMuscle ?? 'All';
   String _selectedEquipment = 'All';
   String _selectedMechanic = 'all';
   bool _favoritesOnly = false;
@@ -169,7 +174,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       ChoiceChip(
                         label: Text(option),
                         selected: equipment == option,
-                        onSelected: (_) => update(() => equipment = option),
+                        onSelected: GrindHaptics.choice(
+                            () => update(() => equipment = option)),
                       ),
                   ],
                 ),
@@ -184,20 +190,23 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       ChoiceChip(
                         label: Text(_capitalize(option)),
                         selected: mechanic == option,
-                        onSelected: (_) => update(() => mechanic = option),
+                        onSelected: GrindHaptics.choice(
+                            () => update(() => mechanic = option)),
                       ),
                   ],
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   value: favorites,
-                  onChanged: (value) => update(() => favorites = value),
+                  onChanged: GrindHaptics.control(
+                      (value) => update(() => favorites = value)),
                   title: const Text('Favorites only'),
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   value: tracked,
-                  onChanged: (value) => update(() => tracked = value),
+                  onChanged: GrindHaptics.control(
+                      (value) => update(() => tracked = value)),
                   title: const Text('Exercises with a personal record'),
                 ),
                 const SizedBox(height: 12),
@@ -236,30 +245,21 @@ class _LibraryScreenState extends State<LibraryScreen> {
       final pr = state.personalRecords[ex.name];
       return Padding(
         padding: const EdgeInsets.only(bottom: 7),
-        child: OpenContainer<void>(
-          closedElevation: 0,
-          openElevation: 0,
-          closedColor: GrindColors.cardOf(context),
-          openColor: GrindColors.bgOf(context),
-          closedShape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(GrindRadii.card)),
-          transitionDuration:
-              (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 280),
-          tappable: false,
-          openBuilder: (_, __) => ExerciseDetailScreen(exercise: ex),
-          closedBuilder: (_, open) => _ExerciseCard(
+        child: GrindCardTransition<void>(
+          destination: (_) => ExerciseDetailScreen(exercise: ex),
+          card: (_, open) => _ExerciseCard(
             exercise: ex,
             isFavorite: isFav,
             personalRecord: pr,
             isImperial: isImperial,
-            onToggleFavorite: () =>
-                context.read<AppState>().toggleFavorite(ex.name),
+            onToggleFavorite: () {
+              GrindHaptics.selection();
+              context.read<AppState>().toggleFavorite(ex.name);
+            },
             onOpenDetails: open,
             onAddToPlan: () => _openAddToPlanSheet(context, ex),
             onWatchVideo: () => _launchExerciseVideo(context, ex),
-            onQuickLog: () => _openQuickLogSetDialog(context, ex),
+            onQuickLog: () => openQuickLogSetDialog(context, ex),
           ),
         ),
       );
@@ -431,6 +431,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 }
 
+final _exerciseActionStyle = OutlinedButton.styleFrom(
+  minimumSize: const Size(48, 48),
+  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+);
+
 class ExerciseDetailScreen extends StatefulWidget {
   const ExerciseDetailScreen({super.key, required this.exercise});
 
@@ -514,7 +519,10 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
         actions: [
           IconButton(
             tooltip: isFav ? 'Remove from favorites' : 'Add to favorites',
-            onPressed: () => state.toggleFavorite(ex.name),
+            onPressed: () {
+              GrindHaptics.selection();
+              state.toggleFavorite(ex.name);
+            },
             icon: Icon(
               isFav ? Icons.star_rounded : Icons.star_outline_rounded,
               color: isFav ? GrindColors.neutralMark : null,
@@ -526,7 +534,8 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: [
           GrindTrainingHero(
-            asset: 'assets/images/strength-equipment.jpg',
+            photo: GrindPhoto.forMuscles([ex.muscleGroup],
+                gender: state.currentUser?.gender),
             minimumHeight: 190,
             child: Text(ex.name,
                 style: GrindText.heroDisplay(context, color: Colors.white)),
@@ -617,58 +626,33 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  Row(
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () => _openAddToPlanSheet(context, ex),
-                          icon:
-                              const Icon(Icons.playlist_add_rounded, size: 17),
-                          label: const Text('+ Plan',
-                              overflow: TextOverflow.ellipsis),
-                          style: OutlinedButton.styleFrom(
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                        ),
+                      OutlinedButton.icon(
+                        onPressed: () => _openAddToPlanSheet(context, ex),
+                        icon: const Icon(Icons.playlist_add_rounded),
+                        label: const Text('+ Plan'),
+                        style: _exerciseActionStyle,
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => FormCheckScreen(exercise: ex),
-                            ),
-                          ),
-                          icon: const Icon(
-                            Icons.play_circle_outline_rounded,
-                            size: 17,
-                            color: GrindColors.red,
-                          ),
-                          label: const Text('Form',
-                              overflow: TextOverflow.ellipsis),
-                          style: OutlinedButton.styleFrom(
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
+                      OutlinedButton.icon(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => FormCheckScreen(exercise: ex),
                           ),
                         ),
+                        icon: const Icon(Icons.play_circle_outline_rounded,
+                            color: GrindColors.red),
+                        label: const Text('Form'),
+                        style: _exerciseActionStyle,
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () => _openQuickLogSetDialog(context, ex),
-                          icon: const Icon(Icons.bolt_rounded,
-                              size: 17, color: GrindColors.neutralMark),
-                          label: const Text('Log Set',
-                              overflow: TextOverflow.ellipsis),
-                          style: OutlinedButton.styleFrom(
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                        ),
+                      OutlinedButton.icon(
+                        onPressed: () => openQuickLogSetDialog(context, ex),
+                        icon: const Icon(Icons.bolt_rounded,
+                            color: GrindColors.neutralMark),
+                        label: const Text('Log Set'),
+                        style: _exerciseActionStyle,
                       ),
                     ],
                   ),
@@ -680,7 +664,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
           _ProgressionChartCard(
             exercise: ex,
             history: history,
-            onQuickLog: () => _openQuickLogSetDialog(context, ex),
+            onQuickLog: () => openQuickLogSetDialog(context, ex),
           ),
           const SizedBox(height: 14),
           if (ex.formTips.isNotEmpty) ...[
@@ -836,7 +820,10 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                       final active = star <= _selectedRating;
                       return IconButton(
                         tooltip: 'Rate $star of 5',
-                        onPressed: () => setState(() => _selectedRating = star),
+                        onPressed: () => GrindHaptics.select(
+                            _selectedRating,
+                            star,
+                            (next) => setState(() => _selectedRating = next)),
                         icon: Icon(
                           active
                               ? Icons.star_rounded
@@ -988,7 +975,11 @@ class _ProgressionChartCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? GrindColors.darkMuted : GrindColors.lightMuted;
-    final border = isDark ? GrindColors.darkBorder : GrindColors.lightBorder;
+    final imperial = context.select<AppState, bool>(
+      (state) => state.settings.units == 'imperial',
+    );
+    final unit = imperial ? 'lb' : 'kg';
+    final factor = imperial ? 2.20462 : 1.0;
 
     double bestLift = 0;
     double peakVol = 0;
@@ -1066,151 +1057,31 @@ class _ProgressionChartCard extends StatelessWidget {
                 runSpacing: 6,
                 children: [
                   _BadgePill(
-                    label: 'Peak Weight: ${_formatWeight(bestLift)} kg',
+                    label:
+                        'Peak Weight: ${_formatWeight(bestLift * factor)} $unit',
                     color: GrindColors.red,
                   ),
                   _BadgePill(
-                    label: 'Peak Vol: ${_formatWeight(peakVol)} kg',
+                    label: 'Peak Vol: ${_formatWeight(peakVol * factor)} $unit',
                     color: GrindColors.neutralMark,
                   ),
                 ],
               ),
               const SizedBox(height: 14),
-              _buildChart(context, history, border, muted),
+              GrindScrubChart(
+                label: 'Strength progression',
+                unit: unit,
+                points: [
+                  for (final point in history)
+                    (
+                      date: point.date,
+                      value: point.bestWeight * factor,
+                      display:
+                          '${_formatWeight(point.bestWeight * factor)} $unit × ${point.reps}',
+                    ),
+                ],
+              ),
             ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildChart(
-    BuildContext context,
-    List<({DateTime date, double bestWeight, double volume, int reps})> pts,
-    Color border,
-    Color muted,
-  ) {
-    final weights = pts.map((p) => p.bestWeight).toList();
-    final minW = weights.reduce(math.min);
-    final maxW = weights.reduce(math.max);
-    final minY = math.max(0.0, (minW - 5).floorToDouble());
-    final rawMaxY = math.max(minY + 10.0, (maxW + 5).ceilToDouble());
-    final yInterval = math.max(2.0, ((rawMaxY - minY) / 4).ceilToDouble());
-    final maxY = minY + (yInterval * 4);
-
-    final spots = List<FlSpot>.generate(
-      pts.length,
-      (i) => FlSpot(i.toDouble(), pts[i].bestWeight),
-    );
-
-    final minX = pts.length == 1 ? -0.5 : 0.0;
-    final maxX = pts.length == 1 ? 0.5 : (pts.length - 1).toDouble();
-    final xInterval =
-        pts.length <= 5 ? 1.0 : ((pts.length - 1) / 4).ceilToDouble();
-
-    return SizedBox(
-      height: 185,
-      child: LineChart(
-        LineChartData(
-          minX: minX,
-          maxX: maxX,
-          minY: minY,
-          maxY: maxY,
-          gridData: FlGridData(
-            show: true,
-            drawVerticalLine: false,
-            horizontalInterval: yInterval,
-            getDrawingHorizontalLine: (_) =>
-                FlLine(color: border, strokeWidth: 1),
-          ),
-          borderData: FlBorderData(show: false),
-          lineTouchData: LineTouchData(
-            enabled: true,
-            touchTooltipData: LineTouchTooltipData(
-              getTooltipColor: (_) => GrindColors.darkSurface,
-              getTooltipItems: (touchedSpots) {
-                return touchedSpots.map((spot) {
-                  final idx = spot.x.round().clamp(0, pts.length - 1);
-                  final p = pts[idx];
-                  final d = p.date.toLocal();
-                  return LineTooltipItem(
-                    '${_formatWeight(p.bestWeight)} kg × ${p.reps}\n${d.day}/${d.month}',
-                    const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12,
-                    ),
-                  );
-                }).toList();
-              },
-            ),
-          ),
-          titlesData: FlTitlesData(
-            show: true,
-            topTitles:
-                const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-            rightTitles:
-                const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-            leftTitles: AxisTitles(
-              sideTitles: SideTitles(
-                showTitles: true,
-                reservedSize: 38,
-                interval: yInterval,
-                getTitlesWidget: (value, meta) => Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: Text(
-                    value.round().toString(),
-                    style: TextStyle(
-                        fontSize: 11,
-                        color: muted,
-                        fontWeight: FontWeight.w600),
-                    textAlign: TextAlign.right,
-                  ),
-                ),
-              ),
-            ),
-            bottomTitles: AxisTitles(
-              sideTitles: SideTitles(
-                showTitles: true,
-                reservedSize: 26,
-                interval: xInterval,
-                getTitlesWidget: (value, meta) {
-                  if ((value - value.roundToDouble()).abs() > 0.01) {
-                    return const SizedBox.shrink();
-                  }
-                  final idx = value.round();
-                  if (idx < 0 || idx >= pts.length) {
-                    return const SizedBox.shrink();
-                  }
-                  final d = pts[idx].date.toLocal();
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      '${d.day}/${d.month}',
-                      style: TextStyle(
-                          fontSize: 10.5,
-                          color: muted,
-                          fontWeight: FontWeight.w600),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
-          lineBarsData: [
-            LineChartBarData(
-              spots: spots,
-              isCurved: pts.length > 2,
-              preventCurveOverShooting: true,
-              color: GrindColors.red,
-              barWidth: 3,
-              isStrokeCapRound: true,
-              dotData: const FlDotData(show: true),
-              belowBarData: BarAreaData(
-                show: true,
-                color: GrindColors.red.withValues(alpha: 0.14),
-              ),
-            ),
           ],
         ),
       ),
@@ -1257,7 +1128,7 @@ Future<void> _launchExerciseVideo(BuildContext context, ExerciseItem ex) async {
   }
 }
 
-Future<void> _openQuickLogSetDialog(
+Future<void> openQuickLogSetDialog(
     BuildContext context, ExerciseItem ex) async {
   final appState = context.read<AppState>();
   final existingPr = appState.personalRecords[ex.name];
@@ -1503,6 +1374,10 @@ class _HorizontalFilterBar extends StatelessWidget {
                 final item = items[index];
                 final isSelected = item == selected;
                 return ChoiceChip(
+                  avatar: item == 'All'
+                      ? null
+                      : GrindPhotoThumb(GrindPhoto.forMuscles([item]),
+                          size: 26, radius: 13),
                   label: Text(
                     item,
                     style: TextStyle(
@@ -1521,7 +1396,7 @@ class _HorizontalFilterBar extends StatelessWidget {
                   side: BorderSide(
                     color: isSelected ? accentColor : borderColor,
                   ),
-                  onSelected: (_) => onSelected(item),
+                  onSelected: GrindHaptics.choice(() => onSelected(item)),
                 );
               },
             ),

@@ -9,19 +9,24 @@ class LiveWorkout extends ValueNotifier<LiveWorkoutSnapshot?> {
   LiveWorkout() : super(null);
 
   Object? _editor;
+  VoidCallback? _handoff;
   Completer<void>? _editorReleased;
   WorkoutSessionClock? _clock;
   WorkoutSessionClock? get clock => _clock;
   Map<String, dynamic>? draft;
   bool hasDraftCache = false;
 
-  bool claim(Object editor, {WorkoutSessionClock? clock}) {
+  bool claim(Object editor,
+      {WorkoutSessionClock? clock, VoidCallback? onHandoff}) {
     if (_editor != null && !identical(_editor, editor)) return false;
     if (_editor == null) _editorReleased = Completer<void>();
     _editor = editor;
+    _handoff = onHandoff;
     _clock ??= clock;
     return true;
   }
+
+  void handoff() => _handoff?.call();
 
   bool isEditing(Object editor) => identical(_editor, editor);
 
@@ -38,6 +43,7 @@ class LiveWorkout extends ValueNotifier<LiveWorkoutSnapshot?> {
 
   void _releaseEditor() {
     _editor = null;
+    _handoff = null;
     _editorReleased?.complete();
     _editorReleased = null;
   }

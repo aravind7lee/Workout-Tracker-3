@@ -1,10 +1,14 @@
+import '../services/grind_haptics.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../data/muscle_focus.dart';
+import '../data/trained_muscles.dart';
 import '../models/app_models.dart';
 import '../theme/app_theme.dart';
 import 'grindx_widgets.dart';
-import 'muscle_focus_diagram.dart';
+import 'glass.dart';
+import 'turnable_muscle_body.dart';
 
 enum _Period { thisWeek, lastWeek, custom }
 
@@ -45,53 +49,111 @@ class _TrainedAreasCardState extends State<TrainedAreasCard> {
           ? DateUtils.dateOnly(workout.completedAt.toLocal())
           : date,
     );
+    final rangeForPicker = DateTimeRange(
+      start: shown.start,
+      end: shown.end.isAfter(today) ? today : shown.end,
+    );
     final picked = await showDateRangePicker(
       context: context,
       firstDate: first,
       lastDate: today,
-      initialDateRange: DateTimeRange(
-        start: shown.start,
-        end: shown.end.isAfter(today) ? today : shown.end,
-      ),
+      initialDateRange: rangeForPicker,
       helpText: 'Select training dates',
+      builder: GrindHaptics.confirmedDatePicker,
     );
-    if (picked == null || !mounted) return;
+    if (picked == null ||
+        !mounted ||
+        (_period == _Period.custom && picked == rangeForPicker)) {
+      return;
+    }
+    GrindHaptics.selection();
     setState(() {
       _custom = picked;
       _period = _Period.custom;
     });
   }
 
+  MuscleRegion? _selected;
+  (List<WorkoutSessionRecord>, List<ExerciseItem>, DateTimeRange)? _inputs;
+  late TrainedMuscles _training;
+
+  Future<void> _openMuscle(MuscleRegion muscle, DateTimeRange range) async {
+    if (_selected != null) return;
+    GrindHaptics.selection();
+    setState(() => _selected = muscle);
+    final detail = _training.details[muscle];
+    final exercises = (detail?.exercises.entries.toList() ?? [])
+      ..sort((a, b) {
+        final byCount = b.value.compareTo(a.value);
+        return byCount == 0 ? a.key.compareTo(b.key) : byCount;
+      });
+    await showGlassSheet<void>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) {
+        final dates = MaterialLocalizations.of(context);
+        final last = detail?.lastTrained;
+        return SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(muscle.label, style: GrindText.pageTitle(context)),
+                const SizedBox(height: 8),
+                Text(
+                  '${dates.formatCompactDate(range.start)} – ${dates.formatCompactDate(range.end)}',
+                  style: GrindText.caption(context),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  '${detail?.sets ?? 0} completed working sets',
+                  style: GrindText.sectionTitle(context),
+                ),
+                Text(
+                    'Last trained · ${last == null ? 'Never' : dates.formatMediumDate(last)}',
+                    style: GrindText.body(context)),
+                const SizedBox(height: 16),
+                if (exercises.isEmpty)
+                  Text('Not trained in this period',
+                      style: GrindText.body(context)),
+                for (final exercise in exercises)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Text(
+                        '${exercise.key} · ${exercise.value} ${exercise.value == 1 ? 'set' : 'sets'}',
+                        style: GrindText.body(context)),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (mounted) setState(() => _selected = null);
+  }
+
   @override
   Widget build(BuildContext context) {
     final range = _range;
-    final end = DateTime(range.end.year, range.end.month, range.end.day + 1);
-    final regions = <MuscleRegion, int>{};
-    var sessions = 0;
-    var sets = 0;
-    for (final workout in widget.workouts) {
-      final date = workout.completedAt.toLocal();
-      if (date.isBefore(range.start) || !date.isBefore(end)) continue;
-      var sessionSets = 0;
-      for (final exercise in workout.exercises) {
-        final count = exercise.sets
-            .where(
-              (set) => set.completed && set.setType != 'warmup',
-            )
-            .length;
-        if (count == 0) continue;
-        sessionSets += count;
-        for (final region in MuscleFocus.forExercise(
-            widget.catalog, exercise.exerciseName, exercise.muscle)) {
-          regions.update(region, (previous) => previous + count,
-              ifAbsent: () => count);
-        }
-      }
-      if (sessionSets > 0) {
-        sessions++;
-        sets += sessionSets;
-      }
+    final inputs = (widget.workouts, widget.catalog, range);
+    if (_inputs?.$1 != inputs.$1 ||
+        !listEquals(_inputs?.$2, inputs.$2) ||
+        _inputs?.$3 != range) {
+      _inputs = inputs;
+      _training = TrainedMuscles(
+        workouts: widget.workouts,
+        catalog: widget.catalog,
+        start: range.start,
+        end: range.end,
+      );
     }
+    final regions = _training.counts;
+    final sessions = _training.sessions;
+    final sets = _training.sets;
     final sorted = regions.entries.toList()
       ..sort((a, b) {
         final count = b.value.compareTo(a.value);
@@ -124,19 +186,19 @@ class _TrainedAreasCardState extends State<TrainedAreasCard> {
               ChoiceChip(
                   label: const Text('This week'),
                   selected: _period == _Period.thisWeek,
-                  onSelected: (_) =>
-                      setState(() => _period = _Period.thisWeek)),
+                  onSelected: GrindHaptics.choice(
+                      () => setState(() => _period = _Period.thisWeek))),
               ChoiceChip(
                   label: const Text('Last week'),
                   selected: _period == _Period.lastWeek,
-                  onSelected: (_) =>
-                      setState(() => _period = _Period.lastWeek)),
+                  onSelected: GrindHaptics.choice(
+                      () => setState(() => _period = _Period.lastWeek))),
               if (_custom != null)
                 ChoiceChip(
                     label: const Text('Custom dates'),
                     selected: _period == _Period.custom,
-                    onSelected: (_) =>
-                        setState(() => _period = _Period.custom)),
+                    onSelected: GrindHaptics.choice(
+                        () => setState(() => _period = _Period.custom))),
             ],
           ),
           const SizedBox(height: 8),
@@ -145,11 +207,13 @@ class _TrainedAreasCardState extends State<TrainedAreasCard> {
               style: TextStyle(color: muted)),
           const SizedBox(height: 14),
           Center(
-              child: SizedBox(
-                  width: 240,
-                  child: _period == _Period.thisWeek
-                      ? LiquidMuscleDiagram(counts: regions)
-                      : MuscleFocusDiagram(regions: regions.keys.toSet()))),
+            child: TurnableMuscleBody(
+              counts: regions,
+              liquid: _period == _Period.thisWeek,
+              selected: _selected,
+              onMuscle: (muscle) => _openMuscle(muscle, range),
+            ),
+          ),
           const SizedBox(height: 12),
           Text(
             sessions == 0
@@ -166,22 +230,36 @@ class _TrainedAreasCardState extends State<TrainedAreasCard> {
               runSpacing: 8,
               children: [
                 for (final item in sorted)
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: GrindColors.red.withValues(alpha: .09),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 9, vertical: 6),
-                      child: Text('${item.key.label} · ${item.value}'),
-                    ),
-                  ),
+                  _muscleChip(item.key, item.value, range),
               ],
             ),
           ],
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: EdgeInsets.zero,
+            title: Text('Browse muscles', style: GrindText.body(context)),
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  for (final muscle in MuscleRegion.values)
+                    _muscleChip(muscle, regions[muscle] ?? 0, range),
+                ],
+              ),
+            ],
+          ),
         ],
       ),
     );
   }
+
+  Widget _muscleChip(MuscleRegion muscle, int count, DateTimeRange range) =>
+      ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+        child: ActionChip(
+          label: Text('${muscle.label} · $count'),
+          onPressed: () => _openMuscle(muscle, range),
+        ),
+      );
 }

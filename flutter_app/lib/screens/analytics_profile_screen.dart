@@ -1,5 +1,10 @@
+import '../widgets/grind_warm_list.dart';
+import '../widgets/grind_photo.dart';
+import '../widgets/grind_card_transition.dart';
 import 'iron_forge_screen.dart';
 import 'pr_capsules_screen.dart';
+import '../services/grind_haptics.dart';
+import '../widgets/grind_scrub_chart.dart';
 import '../widgets/glass.dart';
 import 'activity_history_screen.dart';
 import 'dart:math' as math;
@@ -136,13 +141,23 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
       ..sort((a, b) => b.maxWeight.compareTo(a.maxWeight));
 
     final listContent = GrindPageContainer(
-      child: ListView(
+      child: GrindWarmList(
         padding: EdgeInsets.fromLTRB(
             GrindLayout.gutter(context),
             10,
             GrindLayout.gutter(context),
             24 + MediaQuery.paddingOf(context).bottom),
         children: [
+          GrindPhotoBanner(
+            photo: state.currentUser?.gender == 'female'
+                ? GrindPhoto.mirror
+                : GrindPhoto.grip,
+            title:
+                '${state.workouts.length} ${state.workouts.length == 1 ? 'workout' : 'workouts'}',
+            subtitle: '${prs.length} personal records',
+            height: 124,
+          ),
+          const SizedBox(height: 14),
           _buildVolumeProgress(context, state),
           const SizedBox(height: 14),
           GrindDarkPanel(
@@ -168,21 +183,23 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
           const SizedBox(height: 14),
           _buildRecords(context, prs,
               imperial: state.settings.units == 'imperial'),
-          ListTile(
-            leading: const Icon(Icons.emoji_events_outlined),
-            title: const Text('Iron Forge'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => const IronForgeScreen(),
-            )),
+          GrindCardTransition<void>(
+            destination: (_) => const IronForgeScreen(),
+            card: (context, open) => ListTile(
+              leading: const Icon(Icons.emoji_events_outlined),
+              title: const Text('Iron Forge'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: open,
+            ),
           ),
-          ListTile(
-            leading: const Icon(Icons.lock_outline_rounded),
-            title: const Text('PR Time Capsule'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => const PrCapsulesScreen(),
-            )),
+          GrindCardTransition<void>(
+            destination: (_) => const PrCapsulesScreen(),
+            card: (context, open) => ListTile(
+              leading: const Icon(Icons.lock_outline_rounded),
+              title: const Text('PR Time Capsule'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: open,
+            ),
           ),
           const SizedBox(height: 14),
           _buildExplorerHubCard(context, state),
@@ -277,8 +294,6 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
       }
     }
     final volume = totals.fold<double>(0, (sum, entry) => sum + entry);
-    final maxBin =
-        totals.fold<double>(1, (max, entry) => entry > max ? entry : max);
     final loc = MaterialLocalizations.of(context);
 
     return Column(
@@ -295,8 +310,11 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                 value: 52, label: Text('1Y', semanticsLabel: '1 year')),
           ],
           selected: {_volumeWeeks},
-          onSelectionChanged: (value) =>
-              setState(() => _volumeWeeks = value.single),
+          onSelectionChanged: (value) {
+            if (_volumeWeeks == value.single) return;
+            GrindHaptics.selection();
+            setState(() => _volumeWeeks = value.single);
+          },
         ),
         const SizedBox(height: 10),
         GrindDarkPanel(
@@ -315,70 +333,18 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                       style: GrindText.metric(context, size: 32)),
                 ),
                 const SizedBox(height: 16),
-                SizedBox(
-                  height: 96,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      for (var index = 0; index < totals.length; index++) ...[
-                        if (index > 0) const SizedBox(width: 6),
-                        Expanded(
-                          child: Semantics(
-                            label:
-                                'Period ${index + 1} volume: ${totals[index].round()} $unit',
-                            child: Align(
-                              alignment: Alignment.bottomCenter,
-                              child: GrindEntrance(
-                                  builder: (context, progress) =>
-                                      FractionallySizedBox(
-                                        heightFactor: (0.12 +
-                                                    0.88 *
-                                                        (totals[index] / maxBin)
-                                                            .clamp(0.0, 1.0))
-                                                .toDouble() *
-                                            progress,
-                                        child: Container(
-                                          decoration: BoxDecoration(
-                                            color: index == totals.length - 1
-                                                ? GrindColors.red
-                                                : totals[index] > 0
-                                                    ? GrindColors.textOf(
-                                                        context)
-                                                    : GrindColors
-                                                        .cardElevatedOf(
-                                                            context),
-                                            borderRadius:
-                                                BorderRadius.circular(999),
-                                          ),
-                                        ),
-                                      )),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        loc.formatShortMonthDay(firstWeek),
-                        style: GrindText.mono(context,
-                            size: 10, color: _mutedColor(context)),
+                GrindScrubChart(
+                  key: ValueKey(_volumeWeeks),
+                  label: 'Volume lifted',
+                  unit: unit,
+                  bars: true,
+                  points: [
+                    for (final (index, total) in totals.indexed)
+                      (
+                        date: index == 0 ? firstWeek : ends[index - 1],
+                        value: total,
+                        display: '${_formatNum(total)} $unit',
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'THIS WEEK',
-                        textAlign: TextAlign.end,
-                        style: GrindText.mono(context,
-                            size: 10, color: _mutedColor(context)),
-                      ),
-                    ),
                   ],
                 ),
               ],
@@ -447,47 +413,49 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
     final distVal = isImperial ? distanceKm * 0.621371 : distanceKm;
     final distUnit = isImperial ? 'mi' : 'km';
 
-    return GrindSurfaceCard(
+    return GrindCardTransition<void>(
       glass: true,
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => const CardioStepsScreen()),
-      ),
-      child: Row(
-        children: [
-          GrindRadialGauge(
-            progress: state.dailyStepProgress,
-            size: 76,
-            strokeWidth: 7,
-            accent: GrindColors.red,
-            center: Text(
-              '${(state.dailyStepProgress * 100).round()}%',
-              style: GrindText.metric(context, size: 15),
+      destination: (_) => const CardioStepsScreen(),
+      card: (context, open) => GrindSurfaceCard(
+        glass: true,
+        onTap: open,
+        child: Row(
+          children: [
+            GrindRadialGauge(
+              progress: state.dailyStepProgress,
+              size: 76,
+              strokeWidth: 7,
+              accent: GrindColors.red,
+              center: Text(
+                '${(state.dailyStepProgress * 100).round()}%',
+                style: GrindText.metric(context, size: 15),
+              ),
             ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('CARDIO & STEPS',
-                    style: GrindText.mono(context,
-                        size: 10.5, color: _mutedColor(context))),
-                const SizedBox(height: 4),
-                Text(
-                  '${today.measuredSteps} / ${state.dailyStepGoal} steps today',
-                  style: const TextStyle(
-                      fontSize: 15, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  '${weekCardio.length} cardio sessions • $weekMins min (7d) • Est. ${distVal.toStringAsFixed(2)} $distUnit',
-                  style: GrindText.caption(context),
-                ),
-              ],
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('CARDIO & STEPS',
+                      style: GrindText.mono(context,
+                          size: 10.5, color: _mutedColor(context))),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${today.measuredSteps} / ${state.dailyStepGoal} steps today',
+                    style: const TextStyle(
+                        fontSize: 15, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '${weekCardio.length} cardio sessions • $weekMins min (7d) • Est. ${distVal.toStringAsFixed(2)} $distUnit',
+                    style: GrindText.caption(context),
+                  ),
+                ],
+              ),
             ),
-          ),
-          const Icon(Icons.chevron_right_rounded),
-        ],
+            const Icon(Icons.chevron_right_rounded),
+          ],
+        ),
       ),
     );
   }
@@ -663,7 +631,7 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
       String title,
       String subtitle,
       IconData icon,
-      VoidCallback onTap,
+      Widget destination,
     })>[
       (
         title: 'Streak History & Check-In',
@@ -671,61 +639,61 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
             ? '${state.currentStreakDays}d active today'
             : 'Tap to log today check-in',
         icon: Icons.local_fire_department_rounded,
-        onTap: () => push(const StreakHistoryScreen()),
+        destination: const StreakHistoryScreen(),
       ),
       (
         title: 'Achievements & Trophies',
         subtitle: '$unlocked / ${state.achievements.length} badges unlocked',
         icon: Icons.military_tech_rounded,
-        onTap: () => push(const AchievementsScreen()),
+        destination: const AchievementsScreen(),
       ),
       (
         title: 'Weekly & Monthly Report',
         subtitle: 'Volume, macros, muscle balance & deltas',
         icon: Icons.assessment_rounded,
-        onTap: () => push(const ProgressReportScreen()),
+        destination: const ProgressReportScreen(),
       ),
       (
         title: 'Coach Readiness',
         subtitle: 'Training load, rest and suggestions',
         icon: Icons.insights_rounded,
-        onTap: () => push(const CoachReadinessScreen()),
+        destination: const CoachReadinessScreen(),
       ),
       (
         title: 'Strength trends',
         subtitle: 'Compare weekly best estimated lifts',
         icon: Icons.show_chart_rounded,
-        onTap: () => push(const StrengthTrendScreen()),
+        destination: const StrengthTrendScreen(),
       ),
       (
         title: 'Muscle focus',
         subtitle: 'Training load across muscle groups',
         icon: Icons.accessibility_new_rounded,
-        onTap: () => push(const TrainingVolumeScreen()),
+        destination: const TrainingVolumeScreen(),
       ),
       (
         title: 'Volume',
         subtitle: 'Lifting volume by muscle',
         icon: Icons.bar_chart_rounded,
-        onTap: () => push(const TrainingVolumeScreen(showMap: false)),
+        destination: const TrainingVolumeScreen(showMap: false),
       ),
       (
         title: 'Records',
         subtitle: '${state.personalRecords.length} personal records',
         icon: Icons.emoji_events_rounded,
-        onTap: () => push(const RecordsScreen()),
+        destination: const RecordsScreen(),
       ),
       (
         title: '1RM calculator',
         subtitle: 'Estimate your max and training percentages',
         icon: Icons.calculate_rounded,
-        onTap: () => push(const OneRepMaxScreen()),
+        destination: const OneRepMaxScreen(),
       ),
       (
         title: 'Workout History & Timeline',
         subtitle: '${state.workouts.length} logged sessions • details & share',
         icon: Icons.history_rounded,
-        onTap: () => push(const WorkoutsHistoryScreen()),
+        destination: const WorkoutsHistoryScreen(),
       ),
       (
         title: 'Fitness Profile & TDEE Setup',
@@ -733,44 +701,39 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
             ? 'Review or recalculate calories & split'
             : 'Complete 8-step fitness profile wizard',
         icon: Icons.auto_awesome_rounded,
-        onTap: () => push(const OnboardingScreen()),
+        destination: const OnboardingScreen(),
       ),
       (
         title: 'Profile Editor & App Settings',
         subtitle: 'Units, rest timer, notifications & JSON backup',
         icon: Icons.settings_rounded,
-        onTap: () => push(
-              AppSettingsScreen(
-                onOpenOnboarding: () => push(const OnboardingScreen()),
-              ),
-            ),
+        destination: AppSettingsScreen(
+          onOpenOnboarding: () => push(const OnboardingScreen()),
+        ),
       ),
       (
         title: 'Legends & Champs',
         subtitle: 'Arnold, CBum, Ronnie & 5 more + clone splits',
         icon: Icons.emoji_events_rounded,
-        onTap: () => push(const LegendsScreen()),
+        destination: const LegendsScreen(),
       ),
       (
         title: 'Global Search',
         subtitle: 'Search 170+ exercises, foods, plans, splits & champs',
         icon: Icons.search_rounded,
-        onTap: () => push(
-              GlobalSearchScreen(
-                onSelectExercise: (ex) =>
-                    push(ExerciseDetailScreen(exercise: ex)),
-                onSelectWorkout: (w) =>
-                    push(WorkoutDetailsScreen(workoutLocalId: w.localId)),
-                onOpenPlans: () => push(const PlansSplitsScreen()),
-                onOpenLegends: () => push(const LegendsScreen()),
-              ),
-            ),
+        destination: GlobalSearchScreen(
+          onSelectExercise: (ex) => push(ExerciseDetailScreen(exercise: ex)),
+          onSelectWorkout: (w) =>
+              push(WorkoutDetailsScreen(workoutLocalId: w.localId)),
+          onOpenPlans: () => push(const PlansSplitsScreen()),
+          onOpenLegends: () => push(const LegendsScreen()),
+        ),
       ),
       (
         title: 'Support & Offline Guide',
         subtitle: 'Feedback & FAQs',
         icon: Icons.support_agent_rounded,
-        onTap: () => push(const ContactSupportScreen()),
+        destination: const ContactSupportScreen(),
       ),
     ];
 
@@ -783,22 +746,25 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
         childrenPadding: const EdgeInsets.only(bottom: 4),
         children: [
           for (var i = 0; i < tiles.length; i++) ...[
-            ListTile(
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-              onTap: tiles[i].onTap,
-              leading: Icon(tiles[i].icon, color: _mutedColor(context)),
-              title: Text(
-                tiles[i].title,
-                style: const TextStyle(
-                    fontWeight: FontWeight.w800, fontSize: 13.5),
+            GrindCardTransition<void>(
+              destination: (_) => tiles[i].destination,
+              card: (context, open) => ListTile(
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                onTap: open,
+                leading: Icon(tiles[i].icon, color: _mutedColor(context)),
+                title: Text(
+                  tiles[i].title,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 13.5),
+                ),
+                subtitle: Text(
+                  tiles[i].subtitle,
+                  style: TextStyle(fontSize: 11.5, color: _mutedColor(context)),
+                ),
+                trailing: Icon(Icons.chevron_right_rounded,
+                    color: _mutedColor(context)),
               ),
-              subtitle: Text(
-                tiles[i].subtitle,
-                style: TextStyle(fontSize: 11.5, color: _mutedColor(context)),
-              ),
-              trailing: Icon(Icons.chevron_right_rounded,
-                  color: _mutedColor(context)),
             ),
             if (i != tiles.length - 1)
               Divider(height: 1, color: _borderColor(context)),
@@ -1103,6 +1069,10 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
   }
 
   Widget _buildBodyWeightTrendCard(BuildContext context, AppState state) {
+    final imperial = state.settings.units == 'imperial';
+    final factor = imperial ? 2.20462 : 1.0;
+    final unit = imperial ? 'lb' : 'kg';
+
     final sorted = List<BodyMetricRecord>.from(state.bodyMetrics)
       ..sort((a, b) => a.date.compareTo(b.date));
     final pts =
@@ -1144,7 +1114,7 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text(
-                              '${_formatNum(latest.weight)} kg',
+                              '${_formatNum(latest.weight * factor)} $unit',
                               style: const TextStyle(
                                 fontSize: 20,
                                 fontWeight: FontWeight.w900,
@@ -1171,7 +1141,7 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                                   borderRadius: BorderRadius.circular(99),
                                 ),
                                 child: Text(
-                                  '${delta >= 0 ? '+' : ''}${delta.toStringAsFixed(1)} kg',
+                                  '${delta >= 0 ? '+' : ''}${(delta * factor).toStringAsFixed(1)} $unit',
                                   style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w800,
@@ -1267,7 +1237,7 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                '${_formatNum(m.weight)} kg${m.bodyFatPercentage != null ? ' • ${_formatNum(m.bodyFatPercentage!)}% BF' : ''}',
+                                '${_formatNum(m.weight * factor)} $unit${m.bodyFatPercentage != null ? ' • ${_formatNum(m.bodyFatPercentage!)}% BF' : ''}',
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w800,
                                   fontSize: 13,
@@ -1313,135 +1283,20 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
 
   Widget _buildWeightLineChart(
       BuildContext context, List<BodyMetricRecord> pts) {
-    final weights = pts.map((e) => e.weight).toList();
-    final minW = weights.reduce(math.min);
-    final maxW = weights.reduce(math.max);
-    final minY = math.max(0.0, (minW - 2).floorToDouble());
-    final rawMaxY = (maxW + 2).ceilToDouble();
-    final yInterval = math.max(1.0, ((rawMaxY - minY) / 4).ceilToDouble());
-    final maxY = minY + (yInterval * 4);
-
-    final spots = List<FlSpot>.generate(
-      pts.length,
-      (i) => FlSpot(i.toDouble(), pts[i].weight),
-    );
-
-    final minX = pts.length == 1 ? -0.5 : 0.0;
-    final maxX = pts.length == 1 ? 0.5 : (pts.length - 1).toDouble();
-    final xInterval =
-        pts.length <= 5 ? 1.0 : ((pts.length - 1) / 4).ceilToDouble();
-
-    return SizedBox(
-      height: 195,
-      child: LineChart(
-        LineChartData(
-          minX: minX,
-          maxX: maxX,
-          minY: minY,
-          maxY: maxY,
-          gridData: FlGridData(
-            show: true,
-            drawVerticalLine: false,
-            horizontalInterval: yInterval,
-            getDrawingHorizontalLine: (_) => FlLine(
-              color: _borderColor(context),
-              strokeWidth: 1,
-            ),
+    final imperial = context.read<AppState>().settings.units == 'imperial';
+    final factor = imperial ? 2.20462 : 1.0;
+    final unit = imperial ? 'lb' : 'kg';
+    return GrindScrubChart(
+      label: 'Body weight trend',
+      unit: unit,
+      points: [
+        for (final point in pts)
+          (
+            date: point.date,
+            value: point.weight * factor,
+            display: '${_formatNum(point.weight * factor)} $unit',
           ),
-          borderData: FlBorderData(show: false),
-          lineTouchData: LineTouchData(
-            enabled: true,
-            touchTooltipData: LineTouchTooltipData(
-              getTooltipColor: (_) => GrindColors.darkSurface,
-              getTooltipItems: (touchedSpots) {
-                return touchedSpots.map((spot) {
-                  final idx = spot.x.round().clamp(0, pts.length - 1);
-                  final d = pts[idx].date.toLocal();
-                  return LineTooltipItem(
-                    '${_formatNum(spot.y)} kg\n${d.day}/${d.month}',
-                    const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12,
-                    ),
-                  );
-                }).toList();
-              },
-            ),
-          ),
-          titlesData: FlTitlesData(
-            show: true,
-            topTitles:
-                const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-            rightTitles:
-                const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-            leftTitles: AxisTitles(
-              sideTitles: SideTitles(
-                showTitles: true,
-                reservedSize: 40,
-                interval: yInterval,
-                getTitlesWidget: (value, meta) {
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: Text(
-                      value.round().toString(),
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: _mutedColor(context),
-                        fontWeight: FontWeight.w600,
-                      ),
-                      textAlign: TextAlign.right,
-                    ),
-                  );
-                },
-              ),
-            ),
-            bottomTitles: AxisTitles(
-              sideTitles: SideTitles(
-                showTitles: true,
-                reservedSize: 28,
-                interval: xInterval,
-                getTitlesWidget: (value, meta) {
-                  if ((value - value.roundToDouble()).abs() > 0.01) {
-                    return const SizedBox.shrink();
-                  }
-                  final idx = value.round();
-                  if (idx < 0 || idx >= pts.length) {
-                    return const SizedBox.shrink();
-                  }
-                  final d = pts[idx].date.toLocal();
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      '${d.day}/${d.month}',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        color: _mutedColor(context),
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
-          lineBarsData: [
-            LineChartBarData(
-              spots: spots,
-              isCurved: pts.length > 2,
-              preventCurveOverShooting: true,
-              color: GrindColors.neutralMark,
-              barWidth: 3,
-              isStrokeCapRound: true,
-              dotData: const FlDotData(show: true),
-              belowBarData: BarAreaData(
-                show: true,
-                color: GrindColors.neutralMark.withValues(alpha: 0.14),
-              ),
-            ),
-          ],
-        ),
-      ),
+      ],
     );
   }
 
@@ -1764,7 +1619,6 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                           fontSize: 16,
                           fontWeight: FontWeight.w900,
                         ),
-                        overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -1798,7 +1652,7 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                 style: TextStyle(fontSize: 12, color: _mutedColor(context)),
               ),
               value: state.isDark,
-              onChanged: (_) => state.toggleTheme(),
+              onChanged: GrindHaptics.control((_) => state.toggleTheme()),
             ),
             const SizedBox(height: 8),
             SizedBox(
@@ -1826,27 +1680,26 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  side: BorderSide(color: _borderColor(context)),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+            if (isGuest) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(color: _borderColor(context)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: () => _handleLogout(state),
+                  icon: const Icon(Icons.login_rounded, size: 18),
+                  label: const Text(
+                    'Sign in',
+                    style: TextStyle(fontWeight: FontWeight.w800),
                   ),
                 ),
-                onPressed: () => _handleLogout(state),
-                icon: Icon(
-                  isGuest ? Icons.cloud_upload_outlined : Icons.logout_rounded,
-                  size: 18,
-                ),
-                label: Text(
-                  isGuest ? 'Sign in' : 'Sign Out',
-                  style: const TextStyle(fontWeight: FontWeight.w800),
-                ),
               ),
-            ),
+            ],
             const SizedBox(height: 10),
             SizedBox(
               width: double.infinity,

@@ -1,3 +1,4 @@
+import '../services/grind_haptics.dart';
 import '../widgets/glass.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -53,13 +54,13 @@ class _PlanWeekCalendarScreenState extends State<PlanWeekCalendarScreen> {
                     CheckboxListTile(
                       title: Text(routine.name),
                       value: selected.contains(routine.localId),
-                      onChanged: (enabled) => update(() {
-                        if (enabled == true) {
-                          selected.add(routine.localId);
-                        } else {
-                          selected.remove(routine.localId);
-                        }
-                      }),
+                      onChanged: GrindHaptics.control((enabled) => update(() {
+                            if (enabled == true) {
+                              selected.add(routine.localId);
+                            } else {
+                              selected.remove(routine.localId);
+                            }
+                          })),
                     ),
                   FilledButton(
                     onPressed: () => Navigator.pop(sheet, true),

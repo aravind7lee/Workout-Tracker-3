@@ -1,3 +1,4 @@
+import '../services/grind_haptics.dart';
 import '../widgets/glass.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -23,6 +24,9 @@ Future<void> _launchOptionalUrl(BuildContext context, String rawUrl) async {
     );
   }
 }
+
+Future<void> openAccountDeletionPortal(BuildContext context) =>
+    _launchOptionalUrl(context, kAccountDeletionUrl);
 
 /// Shows password-confirmed permanent account deletion (Cloud) or full local wipe (Guest).
 Future<bool> showDeleteAccountDialog(
@@ -102,8 +106,10 @@ Future<bool> showDeleteAccountDialog(
                       labelText: 'Confirm Current Password',
                       prefixIcon: const Icon(Icons.lock_outline_rounded),
                       suffixIcon: IconButton(
-                        onPressed: () =>
-                            setDialogState(() => obscure = !obscure),
+                        onPressed: () {
+                          GrindHaptics.selection();
+                          setDialogState(() => obscure = !obscure);
+                        },
                         icon: Icon(
                           obscure
                               ? Icons.visibility_outlined
@@ -304,7 +310,8 @@ Future<void> showReportContentDialog(
                     value: alsoBlock,
                     onChanged: submitting
                         ? null
-                        : (v) => setDialogState(() => alsoBlock = v ?? false),
+                        : GrindHaptics.control((v) =>
+                            setDialogState(() => alsoBlock = v ?? false)),
                     title: Text(
                       'Also block $targetAuthorName',
                       style: const TextStyle(
@@ -396,7 +403,7 @@ Future<void> confirmBlockUserDialog(
 }
 
 /// Displays Privacy Policy summary, Data Safety inventory, Community Guidelines (EULA),
-/// Medical/Health Disclaimer, Blocked Athletes manager, and Delete Account access.
+/// Medical/Health Disclaimer, Blocked Athletes manager, and data deletion information.
 class PrivacyLegalScreen extends StatelessWidget {
   const PrivacyLegalScreen({super.key});
 
@@ -471,7 +478,7 @@ class PrivacyLegalScreen extends StatelessWidget {
                   const _PolicyRow(
                     title: 'Motion & Location Permissions',
                     body:
-                        'Motion access counts steps during a recording you start. Outdoor GPS records your route during an active activity, including while the screen is locked where supported. Pausing or finishing stops location collection. The map loads tiles for the visible area from OpenStreetMap.',
+                        'Motion access counts steps during a recording you start. Outdoor GPS records your route during an active activity, including while the screen is locked where supported. Pausing or finishing stops location collection. The map loads tiles for the visible area from OpenStreetMap. Gym Arrival uses location only when GRIND-X opens or returns to the foreground and while setting your gym. Your saved gym coordinates stay on this device and are never synced or logged.',
                   ),
                   const _PolicyRow(
                     title: 'Camera and barcode lookup',
@@ -583,8 +590,8 @@ class PrivacyLegalScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      state.isCloudUser
-                          ? 'Delete your account and all workouts, nutrition logs, cardio sessions, chat messages, posts, and device tokens permanently.'
+                      state.currentUser?.isOfflineGuest != true
+                          ? 'To permanently delete your account and all its data, open Settings and go to Account actions.'
                           : 'Erase all local guest training, nutrition, and cardio data stored on this device.',
                       style: TextStyle(
                         fontSize: 13.5,
@@ -592,45 +599,33 @@ class PrivacyLegalScreen extends StatelessWidget {
                         color: GrindColors.mutedOf(context),
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 46,
-                      child: FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: GrindColors.red,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        onPressed: () async {
-                          final deleted =
-                              await showDeleteAccountDialog(context, state);
-                          if (deleted && context.mounted) {
-                            Navigator.of(context)
-                                .popUntil((route) => route.isFirst);
-                          }
-                        },
-                        icon:
-                            const Icon(Icons.delete_forever_rounded, size: 19),
-                        label: Text(
-                          state.isCloudUser
-                              ? 'Delete Account & All Data'
-                              : 'Erase Guest Profile & Local Data',
-                          style: const TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                    ),
-                    if (kAccountDeletionUrl.trim().isNotEmpty) ...[
-                      const SizedBox(height: 8),
+                    if (state.currentUser?.isOfflineGuest == true) ...[
+                      const SizedBox(height: 12),
                       SizedBox(
                         width: double.infinity,
-                        child: TextButton.icon(
-                          onPressed: () =>
-                              _launchOptionalUrl(context, kAccountDeletionUrl),
-                          icon: const Icon(Icons.link_rounded, size: 17),
-                          label: const Text('Web Account Deletion Portal'),
+                        height: 46,
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: GrindColors.red,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed: () async {
+                            final deleted =
+                                await showDeleteAccountDialog(context, state);
+                            if (deleted && context.mounted) {
+                              Navigator.of(context)
+                                  .popUntil((route) => route.isFirst);
+                            }
+                          },
+                          icon: const Icon(Icons.delete_forever_rounded,
+                              size: 19),
+                          label: const Text(
+                            'Erase Guest Profile & Local Data',
+                            style: TextStyle(fontWeight: FontWeight.w800),
+                          ),
                         ),
                       ),
                     ],

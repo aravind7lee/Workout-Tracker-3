@@ -1,3 +1,5 @@
+import '../widgets/grind_photo.dart';
+import '../services/grind_haptics.dart';
 import '../widgets/glass.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -5,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/athlete_figure.dart';
 import '../widgets/grindx_widgets.dart';
 import 'reminder_setup_screen.dart';
 
@@ -293,6 +296,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   int _trainingFrequency = 4;
   _SplitOption? _selectedSplitOverride;
 
+  // Last valid values, so the body holds still while a number is retyped.
+  double _bodyHeight = 175;
+  double _bodyWeight = 75;
+
   String _validationError = '';
   bool _saving = false;
   bool _resetting = false;
@@ -515,6 +522,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   void _switchUnits(String nextUnit) {
     if (_units == nextUnit) return;
+    GrindHaptics.selection();
     final currentH = _heightCmValue;
     final currentW = _toKg(_weightCtrl.text);
     final currentT = _parsedTargetWeightKg;
@@ -705,8 +713,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                   f == 'all' ? 'All Splits' : '$f Days/Wk'),
                               selected: active,
                               selectedColor: GrindColors.red,
-                              onSelected: (_) =>
-                                  setSheetState(() => filter = f),
+                              onSelected: GrindHaptics.choice(
+                                  () => setSheetState(() => filter = f)),
                               labelStyle: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w800,
@@ -772,6 +780,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                   alignment: Alignment.centerRight,
                                   child: FilledButton.icon(
                                     onPressed: () {
+                                      if (_recommendedSplit.id != split.id) {
+                                        GrindHaptics.selection();
+                                      }
                                       setState(() {
                                         _selectedSplitOverride = split;
                                         _trainingFrequency = split.frequency;
@@ -1164,8 +1175,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     key: ValueKey(_step),
                     child: switch (_step) {
                       0 => _buildStep1Welcome(state),
-                      1 => _buildStep2Basics(muted, border),
-                      2 => _buildStep3BodyMetrics(muted, border),
+                      1 => _withBody(
+                          measured: false,
+                          child: _buildStep2Basics(muted, border)),
+                      2 => _withBody(
+                          measured: true,
+                          child: _buildStep3BodyMetrics(muted, border)),
                       3 => _buildStep4Goal(muted, border),
                       4 => _buildStep5FrequencyAndExperience(muted, border),
                       5 => _buildStep6Activity(muted, border),
@@ -1208,21 +1223,30 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     else if (_step < 6)
                       Row(
                         children: [
-                          OutlinedButton.icon(
-                            onPressed: _saving ? null : _prevStep,
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(116, 48),
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 12),
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14)),
-                            ),
-                            icon: const Icon(Icons.chevron_left_rounded,
-                                size: 18),
-                            label: const Text(
-                              'Previous Step',
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontWeight: FontWeight.w800),
+                          Flexible(
+                            // Shares the row only when large text needs it.
+                            flex:
+                                MediaQuery.textScalerOf(context).scale(10) > 13
+                                    ? 1
+                                    : 0,
+                            child: OutlinedButton.icon(
+                              onPressed: _saving ? null : _prevStep,
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(116, 48),
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 12),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14)),
+                              ),
+                              icon: const Icon(Icons.chevron_left_rounded,
+                                  size: 18),
+                              label: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  'Previous Step',
+                                  style: TextStyle(fontWeight: FontWeight.w800),
+                                ),
+                              ),
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -1231,6 +1255,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               onPressed: _saving ? null : _nextStep,
                               style: FilledButton.styleFrom(
                                 minimumSize: const Size.fromHeight(48),
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 12),
                                 shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(14)),
                               ),
@@ -1238,11 +1264,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
                                   Flexible(
-                                    child: Text(
-                                      'Continue',
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.w900),
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        'Continue',
+                                        style: TextStyle(
+                                            fontWeight: FontWeight.w900),
+                                      ),
                                     ),
                                   ),
                                   SizedBox(width: 6),
@@ -1359,9 +1387,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
       children: [
         GrindTrainingHero(
-          asset: 'assets/images/strength-equipment.jpg',
+          photo: GrindPhoto.ember,
           minimumHeight: 330,
-          imageAlignment: Alignment.centerRight,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1380,6 +1407,44 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         FilledButton(onPressed: _nextStep, child: const Text('Get started')),
       ],
     );
+  }
+
+  /// Keeps the live body in view above the fields, also with the keyboard open.
+  Widget _withBody({required bool measured, required Widget child}) {
+    final height = _heightCmValue;
+    final weight = _toKg(_weightCtrl.text);
+    final validHeight = height >= 100 && height <= 250;
+    if (validHeight) _bodyHeight = height;
+    if (weight >= 25 && weight <= 350) _bodyWeight = weight;
+    final fat = _parsedBodyFat;
+    return LayoutBuilder(builder: (context, constraints) {
+      final stage = (constraints.maxHeight * .48).clamp(0.0, 360.0);
+      return Column(
+        children: [
+          if (stage >= 120)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
+              child: SizedBox(
+                height: stage,
+                width: double.infinity,
+                child: AthleteFigure(
+                  gender: _gender,
+                  portrait: !measured,
+                  heightCm: _bodyHeight,
+                  weightKg: _bodyWeight,
+                  bodyFat: fat != null && fat >= 3 && fat <= 65 ? fat : null,
+                  heightLabel: !measured || !validHeight
+                      ? null
+                      : _units == 'metric'
+                          ? '${_fmtNum(height)} cm'
+                          : '${_feetCtrl.text} ft ${_inchCtrl.text.isEmpty ? '0' : _inchCtrl.text} in',
+                ),
+              ),
+            ),
+          Expanded(child: child),
+        ],
+      );
+    });
   }
 
   // Step 2 of 8: Gender & Age
@@ -1411,9 +1476,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
-              onTap: () => setState(() {
-                _gender = g.id;
-                _validationError = '';
+              onTap: () => GrindHaptics.select(_gender, g.id, (next) {
+                setState(() {
+                  _gender = next;
+                  _validationError = '';
+                });
               }),
               child: Padding(
                 padding: const EdgeInsets.all(14),
@@ -1584,6 +1651,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             labelText: 'Body fat % (optional)',
             suffixText: '%',
           ),
+          onChanged: (_) => setState(() {}),
         ),
         if (bmiData != null) ...[
           const SizedBox(height: 14),
@@ -1641,9 +1709,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
-              onTap: () => setState(() {
-                _goal = opt.id;
-                _validationError = '';
+              onTap: () => GrindHaptics.select(_goal, opt.id, (next) {
+                setState(() {
+                  _goal = next;
+                  _validationError = '';
+                });
               }),
               child: Padding(
                 padding: const EdgeInsets.all(14),
@@ -1743,10 +1813,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   max: 7,
                   divisions: 6,
                   activeColor: GrindColors.red,
-                  onChanged: (v) => setState(() {
-                    _trainingFrequency = v.round();
-                    _selectedSplitOverride = null;
-                  }),
+                  onChanged: (v) => GrindHaptics.select(
+                    _trainingFrequency,
+                    v.round(),
+                    (next) => setState(() {
+                      _trainingFrequency = next;
+                      _selectedSplitOverride = null;
+                    }),
+                  ),
                 ),
                 Text(
                   "We'll recommend ${_recommendedSplit.name}.",
@@ -1773,7 +1847,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
             child: InkWell(
               borderRadius: BorderRadius.circular(14),
-              onTap: () => setState(() => _experienceLevel = opt.id),
+              onTap: () => GrindHaptics.select(_experienceLevel, opt.id,
+                  (next) => setState(() => _experienceLevel = next)),
               child: Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -1831,9 +1906,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
-              onTap: () => setState(() {
-                _activityLevel = opt.id;
-                _validationError = '';
+              onTap: () => GrindHaptics.select(_activityLevel, opt.id, (next) {
+                setState(() {
+                  _activityLevel = next;
+                  _validationError = '';
+                });
               }),
               child: Padding(
                 padding: const EdgeInsets.all(14),

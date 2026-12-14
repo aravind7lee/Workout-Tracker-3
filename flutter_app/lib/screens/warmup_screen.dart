@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/grind_photo.dart';
 import '../models/app_models.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
@@ -48,7 +49,8 @@ class WarmupScreen extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           children: [
             const GrindDataNotice(),
-            Text(exercise, style: GrindText.pageTitle(context)),
+            GrindPhotoBanner(
+                photo: GrindPhoto.stretch, title: exercise, height: 150),
             const SizedBox(height: 12),
             if (sets.isEmpty)
               const GrindEmptyState(

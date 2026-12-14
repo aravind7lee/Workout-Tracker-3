@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../services/grind_haptics.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
 import 'activity_history_screen.dart';
@@ -71,7 +72,8 @@ class _ProgramScheduleScreenState extends State<ProgramScheduleScreen> {
                         tooltip: 'Previous week',
                         onPressed: widget.program && _week == 0
                             ? null
-                            : () => setState(() => _week--),
+                            : () => GrindHaptics.select(_week, _week - 1,
+                                (next) => setState(() => _week = next)),
                         icon: const Icon(Icons.chevron_left),
                       ),
                       Expanded(
@@ -87,7 +89,8 @@ class _ProgramScheduleScreenState extends State<ProgramScheduleScreen> {
                         tooltip: 'Next week',
                         onPressed: widget.program && _week == _programWeeks - 1
                             ? null
-                            : () => setState(() => _week++),
+                            : () => GrindHaptics.select(_week, _week + 1,
+                                (next) => setState(() => _week = next)),
                         icon: const Icon(Icons.chevron_right),
                       ),
                     ],
@@ -110,7 +113,10 @@ class _ProgramScheduleScreenState extends State<ProgramScheduleScreen> {
                                       ? GrindColors.redTextOf(context)
                                       : GrindColors.mutedOf(context),
                                 ),
-                                onPressed: () => setState(() => _week = week),
+                                onPressed: () => GrindHaptics.select(
+                                    _week,
+                                    week,
+                                    (next) => setState(() => _week = next)),
                                 child: Semantics(
                                   selected: _week == week,
                                   child: Text('${week + 1}',
@@ -143,7 +149,8 @@ class _ProgramScheduleScreenState extends State<ProgramScheduleScreen> {
                                 foregroundColor:
                                     day == _day ? Colors.white : null,
                               ),
-                              onPressed: () => setState(() => _day = day),
+                              onPressed: () => GrindHaptics.select(_day, day,
+                                  (next) => setState(() => _day = next)),
                               icon: Text('${date(day).day}'),
                             ),
                           ),

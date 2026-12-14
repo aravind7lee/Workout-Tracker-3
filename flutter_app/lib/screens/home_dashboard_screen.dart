@@ -1,3 +1,11 @@
+import '../widgets/grind_photo.dart';
+import '../widgets/on_this_day_card.dart';
+import '../data/energy_battery.dart';
+import '../widgets/energy_battery_card.dart';
+import 'edit_home.dart';
+import 'my_profile_screen.dart';
+import 'nutrition_screen.dart';
+import '../widgets/pull_to_load.dart';
 import '../widgets/glass.dart';
 import 'body_fat_guide_screen.dart';
 import 'package:flutter/material.dart';
@@ -8,10 +16,15 @@ import '../services/step_tracker_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
+import '../widgets/grind_card_transition.dart';
 import 'cardio_steps_screen.dart';
+import 'explore_extras_screens.dart';
 import 'fitness_hub_screens.dart';
+import 'library_screen.dart';
 import 'onboarding_screen.dart';
+import 'paint_workout_screen.dart';
 import 'workout_session_screen.dart';
+import 'today_workout_card.dart';
 import 'workouts_history_details_screen.dart';
 
 class HomeDashboardScreen extends StatelessWidget {
@@ -173,6 +186,11 @@ class HomeDashboardScreen extends StatelessWidget {
                   () => onNavigateTab(2)),
               row(Icons.format_list_bulleted_rounded, 'From a routine',
                   'Pick one of your saved routines', onOpenPlans),
+              row(
+                  Icons.brush_outlined,
+                  'Paint a workout',
+                  'Choose muscles to build a session',
+                  () => push(const PaintWorkoutScreen())),
               const SizedBox(height: 6),
               FilledButton(
                 onPressed: () => Navigator.pop(sheet),
@@ -213,8 +231,9 @@ class HomeDashboardScreen extends StatelessWidget {
       }
     }
 
-    return RefreshIndicator(
-      color: GrindColors.red,
+    return PullToLoad(
+      refreshSucceeded: () =>
+          !state.isCloudUser || (state.isOnline && state.syncIsCurrent),
       onRefresh: () async {
         if (state.isCloudUser && state.isOnline) {
           await state.refreshAndSyncAll();
@@ -230,6 +249,9 @@ class HomeDashboardScreen extends StatelessWidget {
               context: context,
               state: state,
               userName: userName,
+            );
+            final today = TodayWorkoutCard(
+              onOtherOptions: () => _openStartSheet(context, state),
             );
             final movementCard = _buildMovementAndCardioCard(
               context: context,
@@ -248,128 +270,168 @@ class HomeDashboardScreen extends StatelessWidget {
               targets: targets,
             );
 
-            return ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
+            Widget section(List<Widget> children) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: children);
+            final weight = state.bodyMetrics.firstOrNull?.weight ??
+                state.currentUser?.currentWeightKg;
+            return HomeCardLayout(
+              key: ValueKey(state.currentUser?.id),
+              state: state,
+              tablet: isTablet,
               padding: EdgeInsets.fromLTRB(
-                  gutter,
-                  12 + MediaQuery.paddingOf(ctx).top,
-                  gutter,
-                  24 + MediaQuery.paddingOf(ctx).bottom),
-              children: [
-                if (isTablet)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(flex: 6, child: heroCard),
-                      const SizedBox(width: 12),
-                      Expanded(flex: 5, child: focusCard),
-                    ],
-                  )
-                else
-                  heroCard,
-                const SizedBox(height: 12),
-                _buildTrainingWeek(context, state, isImperial, pushScreen),
-                if (state.plans.isNotEmpty) ...[
-                  const SizedBox(height: 20),
-                  GrindSectionHeader(
-                    title: 'Quick start',
-                    actionLabel: 'Routines',
-                    onActionTap: onOpenPlans,
-                  ),
-                  const SizedBox(height: 8),
-                  for (final plan in state.plans.take(3))
-                    GrindSurfaceCard(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
-                      onTap: () =>
-                          pushScreen(WorkoutSessionScreen(initialPlan: plan)),
-                      child: Row(
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(GrindRadii.sm),
-                            child: ColorFiltered(
-                              colorFilter: grindMonochrome,
-                              child: Image.asset(
-                                'assets/images/strength-equipment.jpg',
-                                width: 44,
-                                height: 44,
-                                cacheWidth: 160,
-                                fit: BoxFit.cover,
-                                excludeFromSemantics: true,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                gutter,
+                12 + MediaQuery.paddingOf(ctx).top,
+                gutter,
+                24 + MediaQuery.paddingOf(ctx).bottom,
+              ),
+              cards: {
+                HomeCard.today: today,
+                HomeCard.athlete: heroCard,
+                HomeCard.week:
+                    _buildTrainingWeek(context, state, isImperial, pushScreen),
+                if (state.plans.isNotEmpty)
+                  HomeCard.routines: section([
+                    GrindSectionHeader(
+                      title: 'Quick start',
+                      actionLabel: 'Routines',
+                      onActionTap: onOpenPlans,
+                    ),
+                    const SizedBox(height: 8),
+                    for (final plan in state.plans.take(3))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: GrindCardTransition(
+                          key: ValueKey(plan.localId),
+                          destination: (_) =>
+                              WorkoutSessionScreen(initialPlan: plan),
+                          card: (context, open) => GrindSurfaceCard(
+                            padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
+                            onTap: open,
+                            child: Row(
                               children: [
-                                Text(
-                                  plan.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                      fontSize: 14.5,
-                                      fontWeight: FontWeight.w700),
+                                GrindPhotoThumb(GrindPhoto.forPlan(plan,
+                                    gender: state.currentUser?.gender)),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        plan.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                            fontSize: 14.5,
+                                            fontWeight: FontWeight.w700),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${plan.exercises.length} exercises',
+                                        style:
+                                            GrindText.mono(context, size: 11),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${plan.exercises.length} exercises',
-                                  style: GrindText.mono(context, size: 11),
-                                ),
+                                Icon(Icons.chevron_right_rounded,
+                                    size: 20,
+                                    color: GrindColors.mutedOf(context)),
                               ],
                             ),
                           ),
-                          Icon(Icons.chevron_right_rounded,
-                              size: 20, color: GrindColors.mutedOf(context)),
-                        ],
+                        ),
                       ),
-                    ),
-                ],
-                if (showOnboardingBanner) ...[
-                  const SizedBox(height: 14),
-                  _buildOnboardingBanner(
-                      context, () => pushScreen(const OnboardingScreen())),
-                ],
-                const SizedBox(height: 14),
-                if (isTablet)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: movementCard),
-                      const SizedBox(width: 12),
-                      Expanded(child: nutritionCard),
-                    ],
-                  )
-                else ...[
-                  movementCard,
-                  const SizedBox(height: 14),
-                  focusCard,
-                ],
-                const SizedBox(height: 22),
-                GrindSectionHeader(
-                  title: 'Overview',
-                  actionLabel: 'Analytics',
-                  onActionTap: onOpenAnalytics,
-                ),
-                const SizedBox(height: 8),
-                _buildBentoMetricsGrid(context, state, isImperial),
-                const SizedBox(height: 22),
-                const GrindSectionHeader(title: 'Explore'),
-                const SizedBox(height: 10),
-                _buildQuickActionsRow(context, pushScreen),
-                const SizedBox(height: 8),
-                GrindSurfaceCard(
-                  padding: EdgeInsets.zero,
-                  child: ListTile(
-                    leading: const Icon(BodyFatGuideScreen.icon),
-                    title: const Text(BodyFatGuideScreen.title),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => pushScreen(const BodyFatGuideScreen()),
+                  ]),
+                if (showOnboardingBanner)
+                  HomeCard.setup: _buildOnboardingBanner(),
+                HomeCard.activity: movementCard,
+                HomeCard.focus: focusCard,
+                HomeCard.onThisDay: OnThisDayCard(state: state),
+                HomeCard.energy: EnergyBatteryCard(
+                  energy: EnergyBattery.today(
+                    now: DateTime.now(),
+                    eaten: nutrition['calories'] ?? 0,
+                    target: state.savedCalorieTarget,
+                    weightKg: weight,
+                    steps: state.todayStepRecord,
+                    workouts: state.workouts,
+                    cardio: state.cardioSessions,
                   ),
+                  onSetWeight: () => openLogBodyMetricsSheet(context, state),
+                  onSetTarget: () =>
+                      pushScreen(const NutritionScreen(openTargets: true)),
                 ),
-                if (!isTablet) ...[
-                  const SizedBox(height: 22),
+                HomeCard.overview: section([
+                  GrindSectionHeader(
+                    title: 'Overview',
+                    actionLabel: 'Analytics',
+                    onActionTap: onOpenAnalytics,
+                  ),
+                  const SizedBox(height: 8),
+                  _buildBentoMetricsGrid(context, state, isImperial),
+                ]),
+                HomeCard.explore: section([
+                  const GrindSectionHeader(title: 'Explore'),
+                  const SizedBox(height: 10),
+                  GrindPhotoRail(items: [
+                    for (final muscle in const [
+                      'Chest',
+                      'Back',
+                      'Shoulders',
+                      'Arms',
+                      'Legs',
+                      'Abs / Core',
+                    ])
+                      (
+                        photo: GrindPhoto.forMuscles([muscle],
+                            gender: state.currentUser?.gender),
+                        label: muscle,
+                        onTap: () =>
+                            pushScreen(LibraryScreen(initialMuscle: muscle)),
+                      ),
+                    (
+                      photo: GrindPhoto.treadmills,
+                      label: 'Cardio',
+                      onTap: openCardio,
+                    ),
+                    (
+                      photo: GrindPhoto.arnold2,
+                      label: 'Legends',
+                      onTap: () => pushScreen(const LegendsScreen()),
+                    ),
+                  ]),
+                  const SizedBox(height: 10),
+                  _buildQuickActionsRow(context, pushScreen),
+                  const SizedBox(height: 8),
+                  GrindCardTransition<void>(
+                    destination: (_) => const BodyFatGuideScreen(),
+                    card: (context, open) => ListTile(
+                      dense: true,
+                      minTileHeight: 48,
+                      minLeadingWidth: 0,
+                      horizontalTitleGap: 10,
+                      visualDensity: VisualDensity.compact,
+                      contentPadding:
+                          const EdgeInsets.symmetric(horizontal: 12),
+                      leading: const Icon(BodyFatGuideScreen.icon, size: 18),
+                      title: Text(
+                        BodyFatGuideScreen.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: GrindText.caption(context,
+                                color: GrindColors.textOf(context))
+                            .copyWith(
+                                fontSize: 12.5, fontWeight: FontWeight.w700),
+                      ),
+                      trailing:
+                          const Icon(Icons.chevron_right_rounded, size: 18),
+                      onTap: open,
+                    ),
+                  ),
+                ]),
+                HomeCard.nutrition: section([
                   GrindSectionHeader(
                     title: 'Nutrition',
                     subtitle:
@@ -379,43 +441,43 @@ class HomeDashboardScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   nutritionCard,
-                ],
-                const SizedBox(height: 22),
-                GrindSectionHeader(
-                  title: 'Recent workouts',
-                  subtitle: '${state.workouts.length} sessions recorded',
-                  actionLabel: 'History',
-                  onActionTap: () => pushScreen(const WorkoutsHistoryScreen()),
-                ),
-                const SizedBox(height: 8),
-                if (recentWorkouts.isEmpty)
-                  GrindEmptyState(
-                    icon: Icons.fitness_center_rounded,
-                    title: 'No workouts logged yet',
-                    subtitle: 'Start a live session or quick-log your sets.',
-                    actionLabel: 'Start Workout',
-                    onAction: () => onNavigateTab(2),
-                  )
-                else if (isTablet)
-                  _buildTabletWorkoutsGrid(
-                    recentWorkouts: recentWorkouts,
-                    isImperial: isImperial,
-                    pushScreen: pushScreen,
-                  )
-                else
-                  ...recentWorkouts.map(
-                    (w) => Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: _WorkoutHistoryCard(
-                        workout: w,
-                        formattedDate: _formatWorkoutDate(w.completedAt),
-                        isImperial: isImperial,
-                        onTap: () => pushScreen(
-                            WorkoutDetailsScreen(workoutLocalId: w.localId)),
+                ]),
+                HomeCard.history: section([
+                  GrindSectionHeader(
+                    title: 'Recent workouts',
+                    subtitle: '${state.workouts.length} sessions recorded',
+                    actionLabel: 'History',
+                    onActionTap: () =>
+                        pushScreen(const WorkoutsHistoryScreen()),
+                  ),
+                  const SizedBox(height: 8),
+                  if (recentWorkouts.isEmpty)
+                    GrindEmptyState(
+                      icon: Icons.fitness_center_rounded,
+                      photo: GrindPhoto.shadowLift,
+                      title: 'No workouts logged yet',
+                      subtitle: 'Start a live session or quick-log your sets.',
+                      actionLabel: 'Start Workout',
+                      onAction: () => onNavigateTab(2),
+                    )
+                  else if (isTablet)
+                    _buildTabletWorkoutsGrid(
+                      recentWorkouts: recentWorkouts,
+                      isImperial: isImperial,
+                    )
+                  else
+                    ...recentWorkouts.map(
+                      (w) => Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: _WorkoutHistoryCard(
+                          workout: w,
+                          formattedDate: _formatWorkoutDate(w.completedAt),
+                          isImperial: isImperial,
+                        ),
                       ),
                     ),
-                  ),
-              ],
+                ]),
+              },
             );
           },
         ),
@@ -426,7 +488,6 @@ class HomeDashboardScreen extends StatelessWidget {
   Widget _buildTabletWorkoutsGrid({
     required List<WorkoutSessionRecord> recentWorkouts,
     required bool isImperial,
-    required void Function(Widget screen) pushScreen,
   }) {
     final rows = <Widget>[];
     for (var i = 0; i < recentWorkouts.length; i += 2) {
@@ -444,8 +505,6 @@ class HomeDashboardScreen extends StatelessWidget {
                   workout: first,
                   formattedDate: _formatWorkoutDate(first.completedAt),
                   isImperial: isImperial,
-                  onTap: () => pushScreen(
-                      WorkoutDetailsScreen(workoutLocalId: first.localId)),
                 ),
               ),
               const SizedBox(width: 10),
@@ -455,8 +514,6 @@ class HomeDashboardScreen extends StatelessWidget {
                         workout: second,
                         formattedDate: _formatWorkoutDate(second.completedAt),
                         isImperial: isImperial,
-                        onTap: () => pushScreen(WorkoutDetailsScreen(
-                            workoutLocalId: second.localId)),
                       )
                     : const SizedBox.shrink(),
               ),
@@ -475,63 +532,60 @@ class HomeDashboardScreen extends StatelessWidget {
   }) {
     final latest = state.workouts.firstOrNull;
     final name = userName.trim().split(RegExp(r'\s+')).first;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        GrindTrainingHero(
-          minimumHeight: 238,
-          imageAlignment: Alignment.centerRight,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 198),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              mainAxisSize: MainAxisSize.min,
+    final now = DateTime.now();
+    final trainedToday = latest != null &&
+        DateUtils.isSameDay(latest.completedAt.toLocal(), now);
+    final gender = state.currentUser?.gender;
+    return GrindTrainingHero(
+      minimumHeight: 238,
+      // Recovery on a trained day, otherwise the gym is waiting.
+      photo: trainedToday
+          ? GrindPhoto.recover
+          : gender == 'female'
+              ? GrindPhoto.plates
+              : GrindPhoto.ember,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 198),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
               children: [
-                Row(
-                  children: [
-                    GrindUserAvatar(user: state.currentUser, radius: 17),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        '${_greetingPrefix()}, $name',
-                        style: GrindText.body(context, color: Colors.white),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      latest == null ? 'Ready to train' : latest.title,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style:
-                          GrindText.heroDisplay(context, color: Colors.white),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      latest == null
-                          ? 'Choose a routine or build a session.'
-                          : '${latest.exercises.length} exercises  |  ${latest.durationMinutes} min',
-                      style: GrindText.mono(context,
-                          color: const Color(0xFFD9D9D9)),
-                    ),
-                  ],
+                GrindUserAvatar(user: state.currentUser, radius: 17),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '${_greetingPrefix()}, $name',
+                    style: GrindText.body(context, color: Colors.white),
+                  ),
                 ),
               ],
             ),
-          ),
+            const SizedBox(height: 24),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  latest == null ? 'Ready to train' : latest.title,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: GrindText.heroDisplay(context, color: Colors.white),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  latest == null
+                      ? 'Choose a routine or build a session.'
+                      : '${latest.exercises.length} exercises  |  ${latest.durationMinutes} min',
+                  style:
+                      GrindText.mono(context, color: const Color(0xFFD9D9D9)),
+                ),
+              ],
+            ),
+          ],
         ),
-        const SizedBox(height: 10),
-        FilledButton.icon(
-          onPressed: () => _openStartSheet(context, state),
-          icon: const Icon(Icons.play_arrow_rounded),
-          label: const Text('Start workout'),
-        ),
-      ],
+      ),
     );
   }
 
@@ -741,89 +795,95 @@ class HomeDashboardScreen extends StatelessWidget {
     };
     final sensorColor = GrindColors.mutedOf(context);
 
-    return GrindSurfaceCard(
-      glass: true,
-      onTap: openCardio,
-      radius: GrindRadii.panel,
-      elevated: true,
-      accentBorderColor: GrindColors.neutralMark.withValues(alpha: 0.42),
-      child: Row(
-        children: [
-          GrindRadialGauge(
-            progress: state.dailyStepProgress,
-            size: 86,
-            strokeWidth: 8,
-            accent: GrindColors.neutralMark,
-            semanticsLabel: 'Daily steps',
-            semanticsValue:
-                '${_formatInt(today.measuredSteps)} of ${_formatInt(state.dailyStepGoal)} steps',
-            center: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  _formatInt(today.measuredSteps),
-                  style: GrindText.metric(context, size: 15),
+    Widget card(BuildContext context, VoidCallback open) => GrindSurfaceCard(
+          glass: true,
+          onTap: open,
+          radius: GrindRadii.panel,
+          elevated: true,
+          accentBorderColor: GrindColors.neutralMark.withValues(alpha: 0.42),
+          child: Row(
+            children: [
+              GrindRadialGauge(
+                progress: state.dailyStepProgress,
+                size: 86,
+                strokeWidth: 8,
+                accent: GrindColors.neutralMark,
+                semanticsLabel: 'Daily steps',
+                semanticsValue:
+                    '${_formatInt(today.measuredSteps)} of ${_formatInt(state.dailyStepGoal)} steps',
+                center: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _formatInt(today.measuredSteps),
+                      style: GrindText.metric(context, size: 15),
+                    ),
+                    Text(
+                      'steps',
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: GrindColors.mutedOf(context),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
                 ),
-                Text(
-                  'steps',
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: GrindColors.mutedOf(context),
-                    fontWeight: FontWeight.w700,
-                  ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Cardio & steps',
+                        style: GrindText.sectionTitle(context)),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Goal: ${_formatInt(state.dailyStepGoal)} steps today',
+                      style: const TextStyle(
+                          fontSize: 13.5, fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      today.measuredSteps > 0
+                          ? 'Est. ${dist.toStringAsFixed(2)} $distUnit • Est. ${state.estimateCaloriesForSteps(today.measuredSteps)} kcal'
+                          : 'Record a walk, run, or ride',
+                      style: GrindText.caption(context),
+                    ),
+                    const SizedBox(height: 8),
+                    GrindStatusBadge(
+                      label: sensorLabel,
+                      icon: sensorStatus == StepSensorStatus.active
+                          ? Icons.sensors_rounded
+                          : Icons.sensors_off_rounded,
+                      color: sensorColor,
+                      compact: true,
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Cardio & steps', style: GrindText.sectionTitle(context)),
-                const SizedBox(height: 6),
-                Text(
-                  'Goal: ${_formatInt(state.dailyStepGoal)} steps today',
-                  style: const TextStyle(
-                      fontSize: 13.5, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  today.measuredSteps > 0
-                      ? 'Est. ${dist.toStringAsFixed(2)} $distUnit • Est. ${state.estimateCaloriesForSteps(today.measuredSteps)} kcal'
-                      : 'Record a walk, run, or ride',
-                  style: GrindText.caption(context),
-                ),
-                const SizedBox(height: 8),
-                GrindStatusBadge(
-                  label: sensorLabel,
-                  icon: sensorStatus == StepSensorStatus.active
-                      ? Icons.sensors_rounded
-                      : Icons.sensors_off_rounded,
-                  color: sensorColor,
-                  compact: true,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
+        );
+    return onOpenCardioSteps != null
+        ? GrindCardPress(child: card(context, openCardio))
+        : GrindCardTransition<void>(
+            glass: true,
+            destination: (_) => const CardioStepsScreen(),
+            card: card,
+          );
   }
 
-  Widget _buildOnboardingBanner(
-      BuildContext context, VoidCallback onOpenSetup) {
-    return GrindSurfaceCard(
-      padding: EdgeInsets.zero,
-      child: ListTile(
-        leading: const Icon(Icons.tune_rounded),
-        title: const Text('Complete your training profile'),
-        subtitle: const Text('Set your goals, schedule and nutrition targets'),
-        trailing: const Icon(Icons.chevron_right_rounded),
-        onTap: onOpenSetup,
-      ),
-    );
-  }
+  Widget _buildOnboardingBanner() => GrindCardTransition<void>(
+        destination: (_) => const OnboardingScreen(),
+        card: (context, open) => ListTile(
+          leading: const Icon(Icons.tune_rounded),
+          title: const Text('Complete your training profile'),
+          subtitle:
+              const Text('Set your goals, schedule and nutrition targets'),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: open,
+        ),
+      );
 
   Widget _buildTodayFocusAndStreakCard({
     required BuildContext context,
@@ -879,14 +939,6 @@ class HomeDashboardScreen extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
-              FilledButton.icon(
-                onPressed: () => onNavigateTab(2),
-                icon: const Icon(Icons.play_arrow_rounded, size: 17),
-                label: const Text('Train Now'),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(116, 48),
-                ),
-              ),
               if (!checkedToday)
                 OutlinedButton.icon(
                   onPressed: () async {
@@ -1206,13 +1258,11 @@ class _WorkoutHistoryCard extends StatelessWidget {
   final WorkoutSessionRecord workout;
   final String formattedDate;
   final bool isImperial;
-  final VoidCallback onTap;
 
   const _WorkoutHistoryCard({
     required this.workout,
     required this.formattedDate,
     required this.isImperial,
-    required this.onTap,
   });
 
   @override
@@ -1221,80 +1271,80 @@ class _WorkoutHistoryCard extends StatelessWidget {
         isImperial ? workout.totalVolume * 2.20462 : workout.totalVolume;
     final unit = isImperial ? 'lb' : 'kg';
 
-    return GrindSurfaceCard(
-      onTap: onTap,
-      elevated: true,
-      padding: const EdgeInsets.all(14),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: GrindColors.red.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(12),
+    return GrindCardTransition(
+      destination: (_) => WorkoutDetailsScreen(workoutLocalId: workout.localId),
+      card: (context, open) => GrindSurfaceCard(
+        onTap: open,
+        elevated: true,
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            GrindPhotoThumb(
+              GrindPhoto.forMuscles([
+                for (final item in workout.exercises) item.muscle,
+                workout.muscle,
+              ]),
+              size: 52,
             ),
-            child: const Icon(Icons.fitness_center_rounded,
-                color: GrindColors.red, size: 22),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        workout.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            fontSize: 14.5, fontWeight: FontWeight.w800),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          workout.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 14.5, fontWeight: FontWeight.w800),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    GrindStatusBadge(
-                      label: workout.synced ? 'Saved' : 'Pending',
-                      icon: workout.synced
-                          ? Icons.check_circle_outline_rounded
-                          : Icons.schedule_rounded,
-                      color: workout.synced
-                          ? GrindColors.mutedOf(context)
-                          : GrindColors.mutedOf(context),
-                      compact: true,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  '$formattedDate • ${workout.muscle}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GrindText.caption(context),
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 4,
-                  children: [
-                    _InlineMetric(
-                        icon: Icons.timer_outlined,
-                        label: '${workout.durationMinutes}m'),
-                    _InlineMetric(
-                      icon: Icons.monitor_weight_outlined,
-                      label: '${vol.toStringAsFixed(0)} $unit',
-                    ),
-                    _InlineMetric(
-                      icon: Icons.local_fire_department_outlined,
-                      label: '${workout.calories} kcal',
-                    ),
-                  ],
-                ),
-              ],
+                      const SizedBox(width: 8),
+                      GrindStatusBadge(
+                        label: workout.synced ? 'Saved' : 'Pending',
+                        icon: workout.synced
+                            ? Icons.check_circle_outline_rounded
+                            : Icons.schedule_rounded,
+                        color: workout.synced
+                            ? GrindColors.mutedOf(context)
+                            : GrindColors.mutedOf(context),
+                        compact: true,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '$formattedDate • ${workout.muscle}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GrindText.caption(context),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
+                    children: [
+                      _InlineMetric(
+                          icon: Icons.timer_outlined,
+                          label: '${workout.durationMinutes}m'),
+                      _InlineMetric(
+                        icon: Icons.monitor_weight_outlined,
+                        label: '${vol.toStringAsFixed(0)} $unit',
+                      ),
+                      _InlineMetric(
+                        icon: Icons.local_fire_department_outlined,
+                        label: '${workout.calories} kcal',
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

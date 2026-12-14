@@ -144,7 +144,8 @@ class GpsTrackerService {
   }
 
   /// Gets a map preview without starting a workout or recording a route point.
-  Future<CardioRoutePoint?> previewLocation({bool requestIfNeeded = true}) async {
+  Future<CardioRoutePoint?> previewLocation(
+      {bool requestIfNeeded = true}) async {
     if (!await checkAvailabilityAndPermission(
         requestIfNeeded: requestIfNeeded)) {
       return null;
@@ -205,7 +206,8 @@ class GpsTrackerService {
       if (service == ServiceStatus.disabled) {
         _breakSegment();
         status = GpsTrackerStatus.disabledService;
-        statusDetail = 'Location is off. Turn it on to keep recording the route.';
+        statusDetail =
+            'Location is off. Turn it on to keep recording the route.';
         onChanged?.call();
       } else {
         status = GpsTrackerStatus.searching;

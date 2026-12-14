@@ -1,3 +1,4 @@
+import '../widgets/pull_to_load.dart';
 import '../widgets/glass.dart';
 import 'dart:async';
 import 'dart:math' as math;
@@ -271,216 +272,6 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
     }
   }
 
-  Future<void> _openLogBodyMetricsSheet(AppState state) async {
-    final latestWeight = state.bodyMetrics.isNotEmpty
-        ? state.bodyMetrics.first.weight
-        : (state.currentUser?.currentWeightKg ?? 70.0);
-    double weightVal = latestWeight;
-    final weightCtrl = TextEditingController(text: _fmtNum(weightVal));
-    final bfCtrl = TextEditingController(
-      text: state.currentUser?.bodyFatPercentage != null
-          ? _fmtNum(state.currentUser!.bodyFatPercentage!)
-          : '',
-    );
-    final notesCtrl = TextEditingController();
-    final formKey = GlobalKey<FormState>();
-    bool saving = false;
-
-    await showGlassSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setSheetState) {
-            final inset = MediaQuery.of(ctx).viewInsets.bottom;
-            void adjust(double delta) {
-              final cur = double.tryParse(weightCtrl.text.trim()) ?? weightVal;
-              final next = (cur + delta).clamp(20.0, 350.0);
-              weightVal = double.parse(next.toStringAsFixed(1));
-              setSheetState(() => weightCtrl.text = _fmtNum(weightVal));
-            }
-
-            return Padding(
-              padding: EdgeInsets.fromLTRB(16, 14, 16, 20 + inset),
-              child: SingleChildScrollView(
-                child: Form(
-                  key: formKey,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Center(
-                        child: Container(
-                          width: 42,
-                          height: 4.5,
-                          decoration: BoxDecoration(
-                            color: Theme.of(ctx).brightness == Brightness.dark
-                                ? GrindColors.darkBorderBright
-                                : GrindColors.lightBorder,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'PROGRESS CHECK-IN',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1.1,
-                          color: GrindColors.red,
-                        ),
-                      ),
-                      const Text(
-                        'Log body metrics',
-                        style: TextStyle(
-                            fontSize: 20, fontWeight: FontWeight.w900),
-                      ),
-                      const SizedBox(height: 14),
-                      const Text(
-                        'WEIGHT (KG)',
-                        style: TextStyle(
-                            fontSize: 11, fontWeight: FontWeight.w800),
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          IconButton.outlined(
-                            onPressed: () => adjust(-0.5),
-                            icon: const Icon(Icons.remove_rounded),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextFormField(
-                              controller: weightCtrl,
-                              textAlign: TextAlign.center,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                      decimal: true),
-                              style: const TextStyle(
-                                  fontSize: 22, fontWeight: FontWeight.w900),
-                              validator: (v) {
-                                final n = double.tryParse((v ?? '').trim());
-                                if (n == null || n < 20 || n > 350) {
-                                  return '20 - 350 kg';
-                                }
-                                return null;
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          IconButton.outlined(
-                            onPressed: () => adjust(0.5),
-                            icon: const Icon(Icons.add_rounded),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: bfCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true),
-                        decoration: const InputDecoration(
-                          labelText: 'Body fat % (optional)',
-                          hintText: 'e.g. 15.5',
-                        ),
-                        validator: (v) {
-                          if (v == null || v.trim().isEmpty) return null;
-                          final n = double.tryParse(v.trim());
-                          if (n == null || n < 2 || n > 70) return '2 - 70%';
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 10),
-                      TextFormField(
-                        controller: notesCtrl,
-                        maxLines: 2,
-                        decoration: const InputDecoration(
-                          labelText: 'Notes (optional)',
-                          hintText: 'Morning fasted weigh-in...',
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 48,
-                        child: FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          onPressed: saving
-                              ? null
-                              : () async {
-                                  if (!(formKey.currentState?.validate() ??
-                                      false)) {
-                                    return;
-                                  }
-                                  setSheetState(() => saving = true);
-                                  final w =
-                                      double.parse(weightCtrl.text.trim());
-                                  final bf = bfCtrl.text.trim().isEmpty
-                                      ? null
-                                      : double.parse(bfCtrl.text.trim());
-                                  await state.logBodyMetric(
-                                    BodyMetricRecord(
-                                      localId:
-                                          'bm-${DateTime.now().millisecondsSinceEpoch}',
-                                      weight: w,
-                                      bodyFatPercentage: bf,
-                                      notes: notesCtrl.text.trim(),
-                                      date: DateTime.now(),
-                                    ),
-                                  );
-                                  final curUser = state.currentUser;
-                                  if (curUser != null) {
-                                    await state.updateUserProfile(
-                                      curUser.copyWith(
-                                        currentWeightKg: w,
-                                        bodyFatPercentage:
-                                            bf ?? curUser.bodyFatPercentage,
-                                      ),
-                                    );
-                                  }
-                                  if (!ctx.mounted) return;
-                                  Navigator.of(ctx).pop();
-                                  _showSnack('Logged ${_fmtNum(w)} kg');
-                                },
-                          icon: saving
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                      strokeWidth: 2, color: Colors.white),
-                                )
-                              : const Icon(Icons.check_circle_outline_rounded,
-                                  size: 18),
-                          label: const Text(
-                            'Save measurement',
-                            style: TextStyle(fontWeight: FontWeight.w900),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-
-    weightCtrl.dispose();
-    bfCtrl.dispose();
-    notesCtrl.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
@@ -541,8 +332,9 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
           ),
         ],
       ),
-      body: RefreshIndicator(
-        color: GrindColors.red,
+      body: PullToLoad(
+        refreshSucceeded: () =>
+            !state.isCloudUser || (state.isOnline && state.syncIsCurrent),
         onRefresh: () => _refreshProfile(state),
         child: GrindPageContainer(
           child: ListView(
@@ -579,6 +371,9 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(user?.name ?? 'Gym Athlete',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  semanticsLabel: user?.name,
                                   style: GrindText.pageTitle(context)),
                               const SizedBox(height: 3),
                               Text(
@@ -738,55 +533,6 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                 ),
               const SizedBox(height: 14),
 
-              Card(
-                margin: EdgeInsets.zero,
-                clipBehavior: Clip.antiAlias,
-                child: Column(
-                  children: [
-                    _AccountActionRow(
-                      icon: Icons.refresh_rounded,
-                      label: 'Refresh profile',
-                      busy: _refreshing,
-                      onTap: _refreshing ? null : () => _refreshProfile(state),
-                    ),
-                    _AccountActionRow(
-                      icon: Icons.privacy_tip_outlined,
-                      label: 'Privacy & legal',
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const PrivacyLegalScreen(),
-                        ),
-                      ),
-                    ),
-                    _AccountActionRow(
-                      icon: Icons.logout_rounded,
-                      label: 'Log out',
-                      onTap: () async {
-                        await state.logout();
-                        if (!context.mounted) return;
-                        Navigator.of(context)
-                            .popUntil((route) => route.isFirst);
-                      },
-                    ),
-                    _AccountActionRow(
-                      icon: Icons.delete_forever_rounded,
-                      label: 'Delete account',
-                      destructive: true,
-                      onTap: () async {
-                        final deleted =
-                            await showDeleteAccountDialog(context, state);
-                        if (deleted && context.mounted) {
-                          Navigator.of(context)
-                              .popUntil((route) => route.isFirst);
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 6),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-
               // BODY METRICS CARD (matching Profile.jsx bottom card)
               Card(
                 margin: EdgeInsets.zero,
@@ -823,7 +569,9 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                                 ),
                                 Text(
                                   latestMetric != null
-                                      ? '${_fmtNum(latestMetric.weight)} kg'
+                                      ? state.settings.units == 'imperial'
+                                          ? '${_fmtNum(latestMetric.weight * 2.20462)} lb'
+                                          : '${_fmtNum(latestMetric.weight)} kg'
                                       : "Log today's weight",
                                   style: const TextStyle(
                                       fontSize: 17,
@@ -847,7 +595,8 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                       ),
                       const SizedBox(height: 12),
                       FilledButton(
-                        onPressed: () => _openLogBodyMetricsSheet(state),
+                        onPressed: () =>
+                            openLogBodyMetricsSheet(context, state),
                         style: FilledButton.styleFrom(
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12)),
@@ -859,6 +608,32 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                       ),
                     ],
                   ),
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              Card(
+                margin: EdgeInsets.zero,
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    _AccountActionRow(
+                      icon: Icons.refresh_rounded,
+                      label: 'Refresh profile',
+                      busy: _refreshing,
+                      onTap: _refreshing ? null : () => _refreshProfile(state),
+                    ),
+                    _AccountActionRow(
+                      icon: Icons.privacy_tip_outlined,
+                      label: 'Privacy & legal',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const PrivacyLegalScreen(),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                  ],
                 ),
               ),
               const SizedBox(height: 14),
@@ -942,6 +717,46 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                   ],
                 ),
               ),
+              if (user != null) ...[
+                const SizedBox(height: 24),
+                Text('Account actions', style: GrindText.sectionTitle(context)),
+                const SizedBox(height: 8),
+                Card(
+                  margin: EdgeInsets.zero,
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      _AccountActionRow(
+                        icon: user.isOfflineGuest
+                            ? Icons.login_rounded
+                            : Icons.logout_rounded,
+                        label: user.isOfflineGuest ? 'Sign in' : 'Log out',
+                        onTap: () async {
+                          final navigator = Navigator.of(context);
+                          await state.logout();
+                          if (navigator.mounted) {
+                            navigator.popUntil((route) => route.isFirst);
+                          }
+                        },
+                      ),
+                      Divider(height: 1, color: border),
+                      _AccountActionRow(
+                        icon: Icons.delete_forever_rounded,
+                        label: 'Delete account',
+                        destructive: true,
+                        onTap: () async {
+                          final navigator = Navigator.of(context);
+                          final deleted =
+                              await showDeleteAccountDialog(context, state);
+                          if (deleted && navigator.mounted) {
+                            navigator.popUntil((route) => route.isFirst);
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -1037,6 +852,7 @@ class ProfilePhotoCropperScreen extends StatefulWidget {
 
 class _ProfilePhotoCropperScreenState extends State<ProfilePhotoCropperScreen> {
   ui.Image? _workingImage;
+  bool _decodeFailed = false;
   bool _exporting = false;
   double _zoom = 1.0;
   double _gestureStartZoom = 1.0;
@@ -1056,14 +872,20 @@ class _ProfilePhotoCropperScreenState extends State<ProfilePhotoCropperScreen> {
   }
 
   Future<void> _decodeInitial() async {
-    final codec = await ui.instantiateImageCodec(widget.imageBytes);
-    final frame = await codec.getNextFrame();
-    codec.dispose();
-    if (!mounted) {
-      frame.image.dispose();
-      return;
+    ui.Codec? codec;
+    try {
+      codec = await ui.instantiateImageCodec(widget.imageBytes);
+      final frame = await codec.getNextFrame();
+      if (!mounted) {
+        frame.image.dispose();
+        return;
+      }
+      setState(() => _workingImage = frame.image);
+    } catch (_) {
+      if (mounted) setState(() => _decodeFailed = true);
+    } finally {
+      codec?.dispose();
     }
-    setState(() => _workingImage = frame.image);
   }
 
   Future<void> _rotate90() async {
@@ -1190,181 +1012,194 @@ class _ProfilePhotoCropperScreenState extends State<ProfilePhotoCropperScreen> {
           ),
         ],
       ),
-      body: img == null
-          ? const Padding(
-              padding: EdgeInsets.all(16),
-              child: GrindSkeletonState(
-                  label: 'Loading photo', layout: GrindSkeletonLayout.photo))
-          : Column(
-              children: [
-                const SizedBox(height: 8),
-                Text(
-                  'Pinch or drag to fit inside the circle',
-                  style:
-                      TextStyle(color: GrindColors.darkMuted, fontSize: 12.5),
-                ),
-                Expanded(
-                  child: Center(
-                    child: SizedBox(
-                      width: _viewportSize,
-                      height: _viewportSize,
-                      child: GestureDetector(
-                        onScaleStart: (details) {
-                          _gestureStartZoom = _zoom;
-                        },
-                        onScaleUpdate: (details) {
-                          final nextZoom = (_gestureStartZoom * details.scale)
-                              .clamp(1.0, 4.0);
-                          final nextOffset = _clampOffset(
-                            _offset + details.focalPointDelta,
-                            nextZoom,
-                            _viewportSize,
-                            img,
-                          );
-                          setState(() {
-                            _zoom = nextZoom;
-                            _offset = nextOffset;
-                          });
-                        },
-                        child: ClipRect(
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              Container(color: GrindColors.darkSurfaceDeep),
-                              Builder(
-                                builder: (_) {
-                                  final w = img.width.toDouble();
-                                  final h = img.height.toDouble();
-                                  final baseScale = math.max(
-                                      _viewportSize / w, _viewportSize / h);
-                                  final totalScale = baseScale * _zoom;
-                                  final dispW = w * totalScale;
-                                  final dispH = h * totalScale;
-                                  final clamped = _clampOffset(
-                                      _offset, _zoom, _viewportSize, img);
-                                  final left =
-                                      (_viewportSize - dispW) / 2 + clamped.dx;
-                                  final top =
-                                      (_viewportSize - dispH) / 2 + clamped.dy;
-                                  return Stack(
-                                    children: [
-                                      Positioned(
-                                        left: left,
-                                        top: top,
-                                        width: dispW,
-                                        height: dispH,
-                                        child: RawImage(
-                                            image: img, fit: BoxFit.fill),
-                                      ),
-                                    ],
-                                  );
-                                },
+      body: _decodeFailed
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                    'Could not open this photo. Go back to select another.',
+                    style: GrindText.body(context, color: Colors.white)),
+              ),
+            )
+          : img == null
+              ? const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: GrindSkeletonState(
+                      label: 'Loading photo',
+                      layout: GrindSkeletonLayout.photo))
+              : Column(
+                  children: [
+                    const SizedBox(height: 8),
+                    Text(
+                      'Pinch or drag to fit inside the circle',
+                      style: TextStyle(
+                          color: GrindColors.darkMuted, fontSize: 12.5),
+                    ),
+                    Expanded(
+                      child: Center(
+                        child: SizedBox(
+                          width: _viewportSize,
+                          height: _viewportSize,
+                          child: GestureDetector(
+                            onScaleStart: (details) {
+                              _gestureStartZoom = _zoom;
+                            },
+                            onScaleUpdate: (details) {
+                              final nextZoom =
+                                  (_gestureStartZoom * details.scale)
+                                      .clamp(1.0, 4.0);
+                              final nextOffset = _clampOffset(
+                                _offset + details.focalPointDelta,
+                                nextZoom,
+                                _viewportSize,
+                                img,
+                              );
+                              setState(() {
+                                _zoom = nextZoom;
+                                _offset = nextOffset;
+                              });
+                            },
+                            child: ClipRect(
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  Container(color: GrindColors.darkSurfaceDeep),
+                                  Builder(
+                                    builder: (_) {
+                                      final w = img.width.toDouble();
+                                      final h = img.height.toDouble();
+                                      final baseScale = math.max(
+                                          _viewportSize / w, _viewportSize / h);
+                                      final totalScale = baseScale * _zoom;
+                                      final dispW = w * totalScale;
+                                      final dispH = h * totalScale;
+                                      final clamped = _clampOffset(
+                                          _offset, _zoom, _viewportSize, img);
+                                      final left = (_viewportSize - dispW) / 2 +
+                                          clamped.dx;
+                                      final top = (_viewportSize - dispH) / 2 +
+                                          clamped.dy;
+                                      return Stack(
+                                        children: [
+                                          Positioned(
+                                            left: left,
+                                            top: top,
+                                            width: dispW,
+                                            height: dispH,
+                                            child: RawImage(
+                                                image: img, fit: BoxFit.fill),
+                                          ),
+                                        ],
+                                      );
+                                    },
+                                  ),
+                                  IgnorePointer(
+                                    child: CustomPaint(
+                                      painter: _CircularCropOverlayPainter(),
+                                    ),
+                                  ),
+                                ],
                               ),
-                              IgnorePointer(
-                                child: CustomPaint(
-                                  painter: _CircularCropOverlayPainter(),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.zoom_out_rounded,
+                              color: Colors.white70, size: 19),
+                          Expanded(
+                            child: Slider(
+                              value: _zoom,
+                              min: 1.0,
+                              max: 4.0,
+                              activeColor: GrindColors.red,
+                              inactiveColor: Colors.white24,
+                              onChanged: (v) {
+                                setState(() {
+                                  _zoom = v;
+                                  _offset = _clampOffset(
+                                      _offset, v, _viewportSize, img);
+                                });
+                              },
+                            ),
+                          ),
+                          const Icon(Icons.zoom_in_rounded,
+                              color: Colors.white70, size: 19),
+                          const SizedBox(width: 8),
+                          SizedBox(
+                            width: 44,
+                            child: Text(
+                              '${(_zoom * 100).round()}%',
+                              textAlign: TextAlign.right,
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 6, 20, 16),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: _exporting
+                                    ? null
+                                    : () => Navigator.of(context).pop(null),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: Colors.white,
+                                  side: const BorderSide(color: Colors.white24),
+                                  minimumSize: const Size.fromHeight(48),
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14)),
+                                ),
+                                child: const Text('Cancel',
+                                    style:
+                                        TextStyle(fontWeight: FontWeight.w700)),
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: FilledButton.icon(
+                                onPressed: _exporting ? null : _confirmCrop,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: GrindColors.neutralMark,
+                                  foregroundColor: Colors.white,
+                                  minimumSize: const Size.fromHeight(48),
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14)),
+                                ),
+                                icon: _exporting
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: Colors.white),
+                                      )
+                                    : const Icon(Icons.check_rounded, size: 20),
+                                label: Text(
+                                  _exporting ? 'Cropping...' : 'Done',
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w900),
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.zoom_out_rounded,
-                          color: Colors.white70, size: 19),
-                      Expanded(
-                        child: Slider(
-                          value: _zoom,
-                          min: 1.0,
-                          max: 4.0,
-                          activeColor: GrindColors.red,
-                          inactiveColor: Colors.white24,
-                          onChanged: (v) {
-                            setState(() {
-                              _zoom = v;
-                              _offset =
-                                  _clampOffset(_offset, v, _viewportSize, img);
-                            });
-                          },
-                        ),
-                      ),
-                      const Icon(Icons.zoom_in_rounded,
-                          color: Colors.white70, size: 19),
-                      const SizedBox(width: 8),
-                      SizedBox(
-                        width: 44,
-                        child: Text(
-                          '${(_zoom * 100).round()}%',
-                          textAlign: TextAlign.right,
-                          style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 6, 20, 16),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: _exporting
-                                ? null
-                                : () => Navigator.of(context).pop(null),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.white,
-                              side: const BorderSide(color: Colors.white24),
-                              minimumSize: const Size.fromHeight(48),
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14)),
-                            ),
-                            child: const Text('Cancel',
-                                style: TextStyle(fontWeight: FontWeight.w700)),
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: FilledButton.icon(
-                            onPressed: _exporting ? null : _confirmCrop,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: GrindColors.neutralMark,
-                              foregroundColor: Colors.white,
-                              minimumSize: const Size.fromHeight(48),
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14)),
-                            ),
-                            icon: _exporting
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                        strokeWidth: 2, color: Colors.white),
-                                  )
-                                : const Icon(Icons.check_rounded, size: 20),
-                            label: Text(
-                              _exporting ? 'Cropping...' : 'Done',
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w900),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
     );
   }
 }
@@ -1423,15 +1258,15 @@ class _AccountActionRow extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
-    this.destructive = false,
     this.busy = false,
+    this.destructive = false,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback? onTap;
-  final bool destructive;
   final bool busy;
+  final bool destructive;
 
   @override
   Widget build(BuildContext context) {
@@ -1476,4 +1311,230 @@ class _AccountActionRow extends StatelessWidget {
       ),
     );
   }
+}
+
+Future<void> openLogBodyMetricsSheet(
+    BuildContext context, AppState state) async {
+  String format(double value) => value == value.roundToDouble()
+      ? value.round().toString()
+      : value.toStringAsFixed(1);
+  final imperial = state.settings.units == 'imperial';
+  final multiplier = imperial ? 2.2046226218 : 1.0;
+  final unit = imperial ? 'lb' : 'kg';
+  final latestWeight = state.bodyMetrics.isNotEmpty
+      ? state.bodyMetrics.first.weight
+      : (state.currentUser?.currentWeightKg ?? 70.0);
+  double weightVal = latestWeight * multiplier;
+  final weightCtrl = TextEditingController(text: format(weightVal));
+  final bfCtrl = TextEditingController(
+    text: state.currentUser?.bodyFatPercentage != null
+        ? format(state.currentUser!.bodyFatPercentage!)
+        : '',
+  );
+  final notesCtrl = TextEditingController();
+  final formKey = GlobalKey<FormState>();
+  bool saving = false;
+
+  await showGlassSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Theme.of(context).colorScheme.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+    ),
+    builder: (ctx) {
+      return StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final inset = MediaQuery.of(ctx).viewInsets.bottom;
+          void adjust(double delta) {
+            final cur = double.tryParse(weightCtrl.text.trim()) ?? weightVal;
+            final next = (cur + delta).clamp(20 * multiplier, 350 * multiplier);
+            weightVal = double.parse(next.toStringAsFixed(1));
+            setSheetState(() => weightCtrl.text = format(weightVal));
+          }
+
+          return Padding(
+            padding: EdgeInsets.fromLTRB(16, 14, 16, 20 + inset),
+            child: SingleChildScrollView(
+              child: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 42,
+                        height: 4.5,
+                        decoration: BoxDecoration(
+                          color: Theme.of(ctx).brightness == Brightness.dark
+                              ? GrindColors.darkBorderBright
+                              : GrindColors.lightBorder,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'PROGRESS CHECK-IN',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.1,
+                        color: GrindColors.red,
+                      ),
+                    ),
+                    const Text(
+                      'Log body metrics',
+                      style:
+                          TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      'WEIGHT (${unit.toUpperCase()})',
+                      style: const TextStyle(
+                          fontSize: 11, fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        IconButton.outlined(
+                          onPressed: () => adjust(-0.5),
+                          icon: const Icon(Icons.remove_rounded),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextFormField(
+                            controller: weightCtrl,
+                            textAlign: TextAlign.center,
+                            keyboardType: const TextInputType.numberWithOptions(
+                                decimal: true),
+                            style: const TextStyle(
+                                fontSize: 22, fontWeight: FontWeight.w900),
+                            validator: (v) {
+                              final n = double.tryParse((v ?? '').trim());
+                              if (n == null ||
+                                  !n.isFinite ||
+                                  n < (20 * multiplier).floor() ||
+                                  n > (350 * multiplier).ceil()) {
+                                return '${(20 * multiplier).floor()}–${(350 * multiplier).ceil()} $unit';
+                              }
+                              return null;
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton.outlined(
+                          onPressed: () => adjust(0.5),
+                          icon: const Icon(Icons.add_rounded),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: bfCtrl,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(
+                        labelText: 'Body fat % (optional)',
+                        hintText: 'e.g. 15.5',
+                      ),
+                      validator: (v) {
+                        if (v == null || v.trim().isEmpty) return null;
+                        final n = double.tryParse(v.trim());
+                        if (n == null || !n.isFinite || n < 2 || n > 70) {
+                          return '2 - 70%';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    TextFormField(
+                      controller: notesCtrl,
+                      maxLines: 2,
+                      decoration: const InputDecoration(
+                        labelText: 'Notes (optional)',
+                        hintText: 'Morning fasted weigh-in...',
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        onPressed: saving
+                            ? null
+                            : () async {
+                                if (!(formKey.currentState?.validate() ??
+                                    false)) {
+                                  return;
+                                }
+                                setSheetState(() => saving = true);
+                                final w = double.parse(weightCtrl.text.trim()) /
+                                    multiplier;
+                                final bf = bfCtrl.text.trim().isEmpty
+                                    ? null
+                                    : double.parse(bfCtrl.text.trim());
+                                await state.logBodyMetric(
+                                  BodyMetricRecord(
+                                    localId:
+                                        'bm-${DateTime.now().millisecondsSinceEpoch}',
+                                    weight: w,
+                                    bodyFatPercentage: bf,
+                                    notes: notesCtrl.text.trim(),
+                                    date: DateTime.now(),
+                                  ),
+                                );
+                                final curUser = state.currentUser;
+                                if (curUser != null) {
+                                  await state.updateUserProfile(
+                                    curUser.copyWith(
+                                      currentWeightKg: w,
+                                      bodyFatPercentage:
+                                          bf ?? curUser.bodyFatPercentage,
+                                    ),
+                                  );
+                                }
+                                if (!ctx.mounted) return;
+                                Navigator.of(ctx).pop();
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                      GrindMessage(
+                                          content: Text(
+                                              'Logged ${format(w * multiplier)} $unit')));
+                                }
+                              },
+                        icon: saving
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2, color: Colors.white),
+                              )
+                            : const Icon(Icons.check_circle_outline_rounded,
+                                size: 18),
+                        label: const Text(
+                          'Save measurement',
+                          style: TextStyle(fontWeight: FontWeight.w900),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  weightCtrl.dispose();
+  bfCtrl.dispose();
+  notesCtrl.dispose();
 }

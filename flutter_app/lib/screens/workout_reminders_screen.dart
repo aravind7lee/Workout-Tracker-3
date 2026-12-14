@@ -1,3 +1,4 @@
+import '../services/grind_haptics.dart';
 import '../widgets/glass.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -148,9 +149,9 @@ class _WorkoutRemindersScreenState extends State<WorkoutRemindersScreen> {
                   subtitle:
                       const Text('Repeat on selected days on this device.'),
                   value: _enabled,
-                  onChanged: _saving
+                  onChanged: GrindHaptics.control(_saving
                       ? null
-                      : (enabled) => setState(() => _enabled = enabled),
+                      : (enabled) => setState(() => _enabled = enabled)),
                 ),
               ),
               if (_enabled) ...[
@@ -175,11 +176,14 @@ class _WorkoutRemindersScreenState extends State<WorkoutRemindersScreen> {
                     slot: _slots[index],
                     use24h: use24h,
                     enabled: !_saving,
-                    onDayToggled: (day) => setState(() {
-                      final days = {..._slots[index].weekdays};
-                      if (!days.remove(day)) days.add(day);
-                      _slots[index] = _slots[index].copyWith(weekdays: days);
-                    }),
+                    onDayToggled: (day) {
+                      GrindHaptics.selection();
+                      setState(() {
+                        final days = {..._slots[index].weekdays};
+                        if (!days.remove(day)) days.add(day);
+                        _slots[index] = _slots[index].copyWith(weekdays: days);
+                      });
+                    },
                     onPickTime: () => _pickTime(index),
                     onRemove: _slots.length == 1
                         ? null

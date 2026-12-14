@@ -1,3 +1,7 @@
+import '../widgets/grind_photo.dart';
+import '../widgets/grind_scrub_chart.dart';
+import '../widgets/pull_to_load.dart';
+import '../services/grind_haptics.dart';
 import '../widgets/glass.dart';
 import 'activity_history_screen.dart';
 import 'dart:math' as math;
@@ -249,46 +253,13 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: GrindColors.red.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: const Icon(
-                    Icons.local_fire_department_rounded,
-                    color: GrindColors.red,
-                    size: 28,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '$currentStreak ${currentStreak == 1 ? 'Day' : 'Days'} Active',
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      Text(
-                        checkedInToday
-                            ? 'Daily consistency locked in today'
-                            : 'Check in each day to keep your streak alive',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: _hubMutedColor(context),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            GrindPhotoBanner(
+              photo: GrindPhoto.redGym,
+              title:
+                  '$currentStreak ${currentStreak == 1 ? 'Day' : 'Days'} Active',
+              subtitle: checkedInToday
+                  ? 'Daily consistency locked in today'
+                  : 'Check in each day to keep your streak alive',
             ),
             const SizedBox(height: 14),
             Row(
@@ -530,7 +501,8 @@ class _StreakHistoryScreenState extends State<StreakHistoryScreen> {
                 }
 
                 return InkWell(
-                  onTap: () => setState(() => _selectedDayKey = key),
+                  onTap: () => GrindHaptics.select(_selectedDayKey, key,
+                      (next) => setState(() => _selectedDayKey = next)),
                   borderRadius: BorderRadius.circular(10),
                   child: Container(
                     decoration: BoxDecoration(
@@ -813,7 +785,7 @@ class AchievementsScreen extends StatefulWidget {
 class _AchievementsScreenState extends State<AchievementsScreen> {
   static const List<String> _filters = ['All', 'Unlocked', 'Locked'];
   String _selectedFilter = 'All';
-  bool _loading = false;
+  bool _loading = true;
 
   @override
   void initState() {
@@ -872,21 +844,9 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
         title: const Text('Achievements'),
         actions: [
           const HistoryCalendarButton(area: HistoryArea.records),
-          if (_loading)
-            const Padding(
-              padding: EdgeInsets.only(right: 16),
-              child: Center(
-                child: SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
-            ),
         ],
       ),
-      body: RefreshIndicator(
-        color: GrindColors.red,
+      body: PullToLoad(
         onRefresh: _refreshAchievements,
         child: GrindPageContainer(
           child: ListView(
@@ -898,73 +858,81 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
               28,
             ),
             children: [
-              _buildUnlockedBanner(context, all, unlockedCount),
-              const SizedBox(height: 12),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: _filters.map((f) {
-                    final count = f == 'All'
-                        ? all.length
-                        : (f == 'Unlocked' ? unlockedCount : lockedCount);
-                    final selected = _selectedFilter == f;
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text('$f ($count)'),
-                        selected: selected,
-                        onSelected: (_) => setState(() => _selectedFilter = f),
-                        selectedColor: GrindColors.red,
-                        backgroundColor: _hubCardColor(context),
-                        side: BorderSide(
-                          color: selected
-                              ? GrindColors.red
-                              : _hubBorderColor(context),
-                        ),
-                        labelStyle: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: selected
-                              ? Colors.white
-                              : Theme.of(context).colorScheme.onSurface,
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              if (filtered.isEmpty)
-                Card(
-                  margin: EdgeInsets.zero,
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      children: [
-                        Icon(
-                          Icons.emoji_events_outlined,
-                          size: 36,
-                          color: _hubMutedColor(context),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          _selectedFilter == 'Unlocked'
-                              ? 'No unlocked badges yet — log workouts and meals to unlock your first trophy!'
-                              : 'No locked achievements remaining — you conquered them all!',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: _hubMutedColor(context),
+              if (_loading && all.isEmpty)
+                const GrindSkeletonState(
+                  label: 'Loading achievements…',
+                  layout: GrindSkeletonLayout.achievements,
+                )
+              else ...[
+                _buildUnlockedBanner(context, all, unlockedCount),
+                const SizedBox(height: 12),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: _filters.map((f) {
+                      final count = f == 'All'
+                          ? all.length
+                          : (f == 'Unlocked' ? unlockedCount : lockedCount);
+                      final selected = _selectedFilter == f;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text('$f ($count)'),
+                          selected: selected,
+                          onSelected: GrindHaptics.choice(
+                              () => setState(() => _selectedFilter = f)),
+                          selectedColor: GrindColors.red,
+                          backgroundColor: _hubCardColor(context),
+                          side: BorderSide(
+                            color: selected
+                                ? GrindColors.red
+                                : _hubBorderColor(context),
+                          ),
+                          labelStyle: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: selected
+                                ? Colors.white
+                                : Theme.of(context).colorScheme.onSurface,
                           ),
                         ),
-                      ],
-                    ),
+                      );
+                    }).toList(),
                   ),
-                )
-              else
-                ...filtered.map(
-                  (a) => _buildAchievementCard(context, a),
                 ),
+                const SizedBox(height: 12),
+                if (filtered.isEmpty)
+                  Card(
+                    margin: EdgeInsets.zero,
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.emoji_events_outlined,
+                            size: 36,
+                            color: _hubMutedColor(context),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            _selectedFilter == 'Unlocked'
+                                ? 'No unlocked badges yet — log workouts and meals to unlock your first trophy!'
+                                : 'No locked achievements remaining — you conquered them all!',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: _hubMutedColor(context),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else
+                  ...filtered.map(
+                    (a) => _buildAchievementCard(context, a),
+                  ),
+              ],
             ],
           ),
         ),
@@ -1000,44 +968,10 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Container(
-                  width: 46,
-                  height: 46,
-                  decoration: BoxDecoration(
-                    color: GrindColors.neutralMark.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: const Icon(
-                    Icons.emoji_events_rounded,
-                    color: GrindColors.neutralMark,
-                    size: 26,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '$unlockedCount / $total Unlocked',
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      Text(
-                        '$pct% trophy completion • Pull down to sync',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: _hubMutedColor(context),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            GrindPhotoBanner(
+              photo: GrindPhoto.ember,
+              title: '$unlockedCount / $total Unlocked',
+              subtitle: '$pct% trophy completion • Pull down to sync',
             ),
             const SizedBox(height: 12),
             ClipRRect(
@@ -1271,7 +1205,7 @@ class ProgressReportScreen extends StatefulWidget {
 class _ProgressReportScreenState extends State<ProgressReportScreen> {
   String _range = 'week';
   WeeklyProgressReportRecord? _report;
-  bool _loading = false;
+  bool _loading = true;
   bool _sharingToFeed = false;
 
   @override
@@ -1303,7 +1237,47 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
     }
   }
 
-  String _formatVolumeKg(double kg) {
+  Widget _volumeTrend(AppState state, WeeklyProgressReportRecord report) {
+    final now = DateTime.now();
+    final days = report.range == 'month' ? 30 : 7;
+    final imperial = state.settings.units == 'imperial';
+    final unit = imperial ? 'lb' : 'kg';
+    final totals = <DateTime, double>{};
+    final start = DateTime(now.year, now.month, now.day - days + 1);
+    final end = DateTime(now.year, now.month, now.day + 1);
+    for (final workout in state.workouts) {
+      final date = workout.completedAt.toLocal();
+      if (date.isBefore(start) || !date.isBefore(end)) continue;
+      final day = DateTime(date.year, date.month, date.day);
+      totals.update(day, (sum) => sum + workout.totalVolume,
+          ifAbsent: () => workout.totalVolume);
+    }
+    final dates = totals.keys.toList()..sort();
+    return GrindSurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Logged lifting volume', style: GrindText.sectionTitle(context)),
+          GrindScrubChart(
+            label: 'Daily lifting volume',
+            unit: unit,
+            bars: true,
+            points: [
+              for (final day in dates)
+                (
+                  date: day,
+                  value: totals[day]! * (imperial ? 2.20462 : 1),
+                  display:
+                      '${(totals[day]! * (imperial ? 2.20462 : 1)).toStringAsFixed(2)} $unit',
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatVolume(double kg) {
     if (kg >= 100000) {
       return '${(kg / 1000).toStringAsFixed(1)}k';
     }
@@ -1311,16 +1285,19 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
   }
 
   String _buildShareableText(WeeklyProgressReportRecord report) {
+    final imperial = context.read<AppState>().settings.units == 'imperial';
+    final factor = imperial ? 2.20462 : 1.0;
+    final unit = imperial ? 'lb' : 'kg';
     final weightSign = report.weightChange > 0 ? '+' : '';
     final topEx = report.topExercises.isEmpty
         ? 'Varied lifts'
         : report.topExercises.join(', ');
     return 'GRIND-X ${report.period} Progress Report\n'
         '• Workouts: ${report.workoutsCompleted} (${report.deltaWorkouts} vs prev)\n'
-        '• Total Volume: ${_formatVolumeKg(report.totalVolume)} kg (${report.deltaVolume})\n'
+        '• Total Volume: ${_formatVolume(report.totalVolume * factor)} $unit (${report.deltaVolume})\n'
         '• Training Time: ${report.totalDuration} min • Burned: ${report.caloriesBurned} kcal\n'
         '• Nutrition Avg: ${report.avgDailyCalories} kcal/d • ${report.avgDailyProtein}g protein/d (${report.deltaProtein})\n'
-        '• Weight Change: $weightSign${report.weightChange.toStringAsFixed(1)} kg • PRs Set: ${report.prsSet} • Streak: ${report.streakDays}d\n'
+        '• Weight Change: $weightSign${(report.weightChange * factor).toStringAsFixed(1)} $unit • PRs Set: ${report.prsSet} • Streak: ${report.streakDays}d\n'
         '• Top Exercises: $topEx';
   }
 
@@ -1377,21 +1354,9 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
           if (report != null)
             SendToUsersButton(summary: _buildShareableText(report)),
           const HistoryCalendarButton(),
-          if (_loading)
-            const Padding(
-              padding: EdgeInsets.only(right: 16),
-              child: Center(
-                child: SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
-            ),
         ],
       ),
-      body: RefreshIndicator(
-        color: GrindColors.red,
+      body: PullToLoad(
         onRefresh: () => _loadReport(_range),
         child: GrindPageContainer(
           child: ListView(
@@ -1403,16 +1368,30 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
               28,
             ),
             children: [
+              GrindPhotoBanner(
+                photo: GrindPhoto.grip,
+                title: 'Your training',
+                subtitle: report?.period,
+              ),
+              const SizedBox(height: 14),
               _buildRangeToggleCard(context, report),
               const SizedBox(height: 14),
-              if (report == null)
+              if (report == null && _loading)
                 const GrindSkeletonState(
                     label: 'Generating progress report...',
                     layout: GrindSkeletonLayout.report)
+              else if (report == null)
+                OutlinedButton.icon(
+                  onPressed: () => _loadReport(_range),
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Report unavailable. Try again'),
+                )
               else ...[
                 _buildComparisonCard(context, report),
                 const SizedBox(height: 14),
                 _buildStatsGrid(context, report),
+                const SizedBox(height: 14),
+                _volumeTrend(state, report),
                 const SizedBox(height: 14),
                 _buildMuscleDistributionCard(context, report),
                 const SizedBox(height: 14),
@@ -1486,10 +1465,8 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
                 ],
                 selected: {_range},
                 onSelectionChanged: (selection) {
-                  if (selection.isEmpty) return;
-                  final next = selection.first;
-                  if (next != _range) {
-                    _loadReport(next);
+                  if (selection.isNotEmpty) {
+                    GrindHaptics.select(_range, selection.single, _loadReport);
                   }
                 },
                 style: ButtonStyle(
@@ -1615,8 +1592,11 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
     BuildContext context,
     WeeklyProgressReportRecord report,
   ) {
+    final imperial = context.read<AppState>().settings.units == 'imperial';
+    final factor = imperial ? 2.20462 : 1.0;
+    final unit = imperial ? 'lb' : 'kg';
     final weightDeltaStr =
-        '${report.weightChange > 0 ? '+' : ''}${report.weightChange.toStringAsFixed(1)} kg';
+        '${report.weightChange > 0 ? '+' : ''}${(report.weightChange * factor).toStringAsFixed(1)} $unit';
     final stats = [
       (
         label: 'Workouts Completed',
@@ -1626,7 +1606,7 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
       ),
       (
         label: 'Total Volume',
-        value: '${_formatVolumeKg(report.totalVolume)} kg',
+        value: '${_formatVolume(report.totalVolume * factor)} $unit',
         icon: Icons.bar_chart_rounded,
         color: GrindColors.neutralMark,
       ),

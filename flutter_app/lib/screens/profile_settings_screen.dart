@@ -1,3 +1,5 @@
+import 'workout_sound_settings.dart';
+import '../services/grind_haptics.dart';
 import '../widgets/glass.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -8,6 +10,7 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
 import 'data_export_screen.dart';
+import 'gym_arrival_settings.dart';
 import 'explore_extras_screens.dart';
 import 'my_profile_screen.dart';
 import 'privacy_legal_screen.dart';
@@ -589,7 +592,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                               label: Text('$d'),
                               selected: sel,
                               selectedColor: GrindColors.red,
-                              onSelected: (_) => setSheetState(() => wFreq = d),
+                              onSelected: GrindHaptics.choice(
+                                  () => setSheetState(() => wFreq = d)),
                               labelStyle: TextStyle(
                                 color: sel
                                     ? Colors.white
@@ -758,8 +762,12 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               group('Preferences', [
                 link(Icons.tune_rounded, 'Training preferences',
                     const TrainingPreferencesScreen()),
+                link(Icons.volume_up_outlined, 'Sounds',
+                    const WorkoutSoundSettings()),
                 link(Icons.notifications_none_rounded, 'Notifications',
                     const TrainingNotificationsScreen()),
+                link(Icons.location_on_outlined, 'Gym Arrival',
+                    const GymArrivalSettings()),
                 link(Icons.schedule_outlined, 'Reminders',
                     const WorkoutRemindersScreen()),
                 link(
@@ -776,12 +784,36 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 link(Icons.privacy_tip_outlined, 'Privacy & legal',
                     const PrivacyLegalScreen()),
               ]),
-              Center(
-                child: TextButton(
-                  onPressed: () => _handleLogout(state),
-                  child: const Text('Sign out'),
+              group('Account actions', [
+                ListTile(
+                  leading: Icon(state.currentUser?.isOfflineGuest == true
+                      ? Icons.login_rounded
+                      : Icons.logout_rounded),
+                  title: Text(state.currentUser?.isOfflineGuest == true
+                      ? 'Sign in'
+                      : 'Log out'),
+                  onTap: () => _handleLogout(state),
                 ),
-              ),
+                ListTile(
+                  leading: const Icon(Icons.delete_forever_rounded),
+                  title: const Text('Delete account'),
+                  iconColor: GrindColors.redTextOf(context),
+                  textColor: GrindColors.redTextOf(context),
+                  onTap: () async {
+                    final deleted =
+                        await showDeleteAccountDialog(context, state);
+                    if (deleted && context.mounted) {
+                      Navigator.of(context).popUntil((route) => route.isFirst);
+                    }
+                  },
+                ),
+                if (kAccountDeletionUrl.trim().isNotEmpty)
+                  ListTile(
+                    leading: const Icon(Icons.link_rounded),
+                    title: const Text('Web Account Deletion Portal'),
+                    onTap: () => openAccountDeletionPortal(context),
+                  ),
+              ]),
             ],
           ],
         ),
@@ -814,7 +846,11 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(displayName, style: GrindText.sectionTitle(context)),
+                Text(displayName,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    semanticsLabel: displayName,
+                    style: GrindText.sectionTitle(context)),
                 if (displayEmail.isNotEmpty) ...[
                   const SizedBox(height: 2),
                   Text(displayEmail, style: GrindText.caption(context)),
@@ -1054,7 +1090,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                           ? Colors.white
                           : Theme.of(context).colorScheme.onSurface,
                     ),
-                    onSelected: (_) => setState(() => _trainingFrequency = day),
+                    onSelected: GrindHaptics.choice(
+                        () => setState(() => _trainingFrequency = day)),
                   );
                 }),
               ),
@@ -1127,7 +1164,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 style: TextStyle(fontSize: 12, color: _mutedColor(context)),
               ),
               value: state.isDark,
-              onChanged: (_) => state.toggleTheme(),
+              onChanged: GrindHaptics.control((_) => state.toggleTheme()),
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -1135,7 +1172,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               subtitle:
                   const Text('Use solid navigation, controls and surfaces'),
               value: state.reduceTransparency,
-              onChanged: state.setReduceTransparency,
+              onChanged: GrindHaptics.control(state.setReduceTransparency),
             ),
             Divider(height: 1, color: _borderColor(context)),
             const SizedBox(height: 12),
@@ -1164,10 +1201,11 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                           ? Colors.white
                           : Theme.of(context).colorScheme.onSurface,
                     ),
-                    onSelected: (_) => _updateSettingsInstant(
-                      state,
-                      _settingsDraft.copyWith(units: 'metric'),
-                    ),
+                    onSelected:
+                        GrindHaptics.choice(() => _updateSettingsInstant(
+                              state,
+                              _settingsDraft.copyWith(units: 'metric'),
+                            )),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -1189,10 +1227,11 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                           ? Colors.white
                           : Theme.of(context).colorScheme.onSurface,
                     ),
-                    onSelected: (_) => _updateSettingsInstant(
-                      state,
-                      _settingsDraft.copyWith(units: 'imperial'),
-                    ),
+                    onSelected:
+                        GrindHaptics.choice(() => _updateSettingsInstant(
+                              state,
+                              _settingsDraft.copyWith(units: 'imperial'),
+                            )),
                   ),
                 ),
               ],
@@ -1223,10 +1262,11 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                           ? Colors.white
                           : Theme.of(context).colorScheme.onSurface,
                     ),
-                    onSelected: (_) => _updateSettingsInstant(
-                      state,
-                      _settingsDraft.copyWith(timeFormat: '12h'),
-                    ),
+                    onSelected:
+                        GrindHaptics.choice(() => _updateSettingsInstant(
+                              state,
+                              _settingsDraft.copyWith(timeFormat: '12h'),
+                            )),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -1248,10 +1288,11 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                           ? Colors.white
                           : Theme.of(context).colorScheme.onSurface,
                     ),
-                    onSelected: (_) => _updateSettingsInstant(
-                      state,
-                      _settingsDraft.copyWith(timeFormat: '24h'),
-                    ),
+                    onSelected:
+                        GrindHaptics.choice(() => _updateSettingsInstant(
+                              state,
+                              _settingsDraft.copyWith(timeFormat: '24h'),
+                            )),
                   ),
                 ),
               ],
@@ -1283,10 +1324,10 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                         ? Colors.white
                         : Theme.of(context).colorScheme.onSurface,
                   ),
-                  onSelected: (_) => _updateSettingsInstant(
-                    state,
-                    _settingsDraft.copyWith(defaultRestSeconds: secs),
-                  ),
+                  onSelected: GrindHaptics.choice(() => _updateSettingsInstant(
+                        state,
+                        _settingsDraft.copyWith(defaultRestSeconds: secs),
+                      )),
                 );
               }).toList(),
             ),
@@ -1327,10 +1368,10 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 style: TextStyle(fontSize: 12, color: _mutedColor(context)),
               ),
               value: _settingsDraft.pushNotifications,
-              onChanged: (val) => _updateSettingsInstant(
-                state,
-                _settingsDraft.copyWith(pushNotifications: val),
-              ),
+              onChanged: GrindHaptics.control((val) => _updateSettingsInstant(
+                    state,
+                    _settingsDraft.copyWith(pushNotifications: val),
+                  )),
             ),
             _buildFcmStatusBanner(context, state),
             const SizedBox(height: 8),
@@ -1346,10 +1387,10 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 style: TextStyle(fontSize: 12, color: _mutedColor(context)),
               ),
               value: _settingsDraft.workoutReminders,
-              onChanged: (val) => _updateSettingsInstant(
-                state,
-                _settingsDraft.copyWith(workoutReminders: val),
-              ),
+              onChanged: GrindHaptics.control((val) => _updateSettingsInstant(
+                    state,
+                    _settingsDraft.copyWith(workoutReminders: val),
+                  )),
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -1363,10 +1404,10 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 style: TextStyle(fontSize: 12, color: _mutedColor(context)),
               ),
               value: _settingsDraft.mealReminders,
-              onChanged: (val) => _updateSettingsInstant(
-                state,
-                _settingsDraft.copyWith(mealReminders: val),
-              ),
+              onChanged: GrindHaptics.control((val) => _updateSettingsInstant(
+                    state,
+                    _settingsDraft.copyWith(mealReminders: val),
+                  )),
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -1380,10 +1421,10 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 style: TextStyle(fontSize: 12, color: _mutedColor(context)),
               ),
               value: _settingsDraft.achievementAlerts,
-              onChanged: (val) => _updateSettingsInstant(
-                state,
-                _settingsDraft.copyWith(achievementAlerts: val),
-              ),
+              onChanged: GrindHaptics.control((val) => _updateSettingsInstant(
+                    state,
+                    _settingsDraft.copyWith(achievementAlerts: val),
+                  )),
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -1397,10 +1438,10 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 style: TextStyle(fontSize: 12, color: _mutedColor(context)),
               ),
               value: _settingsDraft.autoSync,
-              onChanged: (val) => _updateSettingsInstant(
-                state,
-                _settingsDraft.copyWith(autoSync: val),
-              ),
+              onChanged: GrindHaptics.control((val) => _updateSettingsInstant(
+                    state,
+                    _settingsDraft.copyWith(autoSync: val),
+                  )),
             ),
             const SizedBox(height: 8),
             Container(
@@ -1464,30 +1505,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 icon: const Icon(Icons.calculate_outlined, size: 19),
                 label: const Text(
                   'Fitness Profile / TDEE Setup Wizard',
-                  style: TextStyle(fontWeight: FontWeight.w800),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Container(
-              width: double.infinity,
-              constraints: const BoxConstraints(minHeight: 48),
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: GrindColors.neutralMark,
-                  side: BorderSide(
-                      color: GrindColors.neutralMark.withValues(alpha: 0.5)),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                      builder: (_) => const ContactSupportScreen()),
-                ),
-                icon: const Icon(Icons.help_outline_rounded, size: 19),
-                label: const Text(
-                  'Help, Support & Offline Guide',
                   style: TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),
@@ -1562,27 +1579,29 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 10),
-            Container(
-              width: double.infinity,
-              constraints: const BoxConstraints(minHeight: 48),
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: GrindColors.red,
-                  side: BorderSide(
-                      color: GrindColors.red.withValues(alpha: 0.45)),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+            if (state.currentUser?.isOfflineGuest == true) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                constraints: const BoxConstraints(minHeight: 48),
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: GrindColors.red,
+                    side: BorderSide(
+                        color: GrindColors.red.withValues(alpha: 0.45)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: () => _handleLogout(state),
+                  icon: const Icon(Icons.login_rounded, size: 19),
+                  label: const Text(
+                    'Sign in',
+                    style: TextStyle(fontWeight: FontWeight.w800),
                   ),
                 ),
-                onPressed: () => _handleLogout(state),
-                icon: const Icon(Icons.logout_rounded, size: 19),
-                label: const Text(
-                  'Sign Out / Sign in',
-                  style: TextStyle(fontWeight: FontWeight.w800),
-                ),
               ),
-            ),
+            ],
             const SizedBox(height: 10),
             Container(
               width: double.infinity,
@@ -1604,35 +1623,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 label: const Text(
                   'Privacy Policy, Safety & Health Notice',
                   style: TextStyle(fontWeight: FontWeight.w800),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Container(
-              width: double.infinity,
-              constraints: const BoxConstraints(minHeight: 48),
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: GrindColors.red.withValues(alpha: 0.14),
-                  foregroundColor: GrindColors.red,
-                  side: BorderSide(
-                      color: GrindColors.red.withValues(alpha: 0.55)),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                onPressed: () async {
-                  final deleted = await showDeleteAccountDialog(context, state);
-                  if (deleted && context.mounted) {
-                    Navigator.of(context).popUntil((route) => route.isFirst);
-                  }
-                },
-                icon: const Icon(Icons.delete_forever_rounded, size: 19),
-                label: Text(
-                  state.isCloudUser
-                      ? 'Delete Account & All Data'
-                      : 'Erase Guest Profile & Local Data',
-                  style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),
             ),

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../widgets/grind_photo.dart';
 import '../models/app_models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/grind_scrub_chart.dart';
 import '../widgets/grindx_widgets.dart';
 import 'progress_tools_screens.dart';
 import 'activity_history_screen.dart';
@@ -60,12 +62,16 @@ class StrengthTrendScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
-    final trends = strengthTrends(state.workouts, DateTime.now());
+    final now = DateTime.now();
+    final monday = DateTime(now.year, now.month, now.day - now.weekday + 1);
+    final trends = strengthTrends(state.workouts, now);
     final imperial = state.settings.units == 'imperial';
-    String lift(double kg) =>
-        '${(kg * (imperial ? 2.20462 : 1)).toStringAsFixed(1)} ${imperial ? 'lb' : 'kg'}';
+    final unit = imperial ? 'lb' : 'kg';
+    final factor = imperial ? 2.20462 : 1.0;
     return Scaffold(
-      appBar: AppBar(title: const Text('Strength trends'), actions: const [HistoryCalendarButton(area: HistoryArea.records)]),
+      appBar: AppBar(
+          title: const Text('Strength trends'),
+          actions: const [HistoryCalendarButton(area: HistoryArea.records)]),
       body: GrindPageContainer(
         child: ListView(
           padding: const EdgeInsets.all(16),
@@ -74,6 +80,7 @@ class StrengthTrendScreen extends StatelessWidget {
             if (trends.isEmpty)
               const GrindEmptyState(
                 icon: Icons.show_chart_rounded,
+                photo: GrindPhoto.grip,
                 title: 'More sessions needed',
                 subtitle:
                     'Log weighted working sets for the same exercise in three completed training weeks.',
@@ -95,8 +102,20 @@ class StrengthTrendScreen extends StatelessWidget {
                         Text(trend.exercise,
                             style: GrindText.sectionTitle(context)),
                         const SizedBox(height: 8),
-                        Text(trend.weeklyPeaks.map(lift).join('  ›  '),
-                            style: GrindText.mono(context)),
+                        GrindScrubChart(
+                          label: '${trend.exercise} estimated one-rep max',
+                          unit: unit,
+                          points: [
+                            for (final (i, peak) in trend.weeklyPeaks.indexed)
+                              (
+                                date: DateTime(monday.year, monday.month,
+                                    monday.day - (3 - i) * 7),
+                                value: peak * factor,
+                                display:
+                                    '${(peak * factor).toStringAsFixed(1)} $unit',
+                              ),
+                          ],
+                        ),
                         const SizedBox(height: 8),
                         Text(
                           trend.weeklyPeaks.skip(1).any((peak) =>

@@ -1,3 +1,5 @@
+import '../widgets/grind_photo.dart';
+import '../services/grind_haptics.dart';
 import '../widgets/glass.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -154,7 +156,10 @@ class _AuthScreenState extends State<AuthScreen> {
                       const GrindBrandLogo(height: 25, maxWidth: 112),
                     const Spacer(),
                     IconButton(
-                      onPressed: state.toggleTheme,
+                      onPressed: () {
+                        GrindHaptics.selection();
+                        state.toggleTheme();
+                      },
                       tooltip: 'Switch theme',
                       icon: Icon(state.isDark
                           ? Icons.light_mode_outlined
@@ -162,15 +167,28 @@ class _AuthScreenState extends State<AuthScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 30),
-                Text(authTitle, style: GrindText.heroDisplay(context)),
-                const SizedBox(height: 8),
-                Text(
-                  _isRegister
-                      ? 'Set up your training log.'
-                      : 'Sign in to continue your training.',
-                  style: GrindText.body(context,
-                      color: GrindColors.mutedOf(context)),
+                const SizedBox(height: 14),
+                GrindTrainingHero(
+                  photo:
+                      _isRegister ? GrindPhoto.overhead : GrindPhoto.pulldown,
+                  minimumHeight: 188,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(authTitle,
+                          style: GrindText.heroDisplay(context,
+                              color: Colors.white)),
+                      const SizedBox(height: 6),
+                      Text(
+                        _isRegister
+                            ? 'Set up your training log.'
+                            : 'Sign in to continue your training.',
+                        style: GrindText.body(context,
+                            color: const Color(0xFFE6E1DE)),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 24),
                 if (!state.isOnline) ...[
@@ -241,8 +259,11 @@ class _AuthScreenState extends State<AuthScreen> {
                             suffixIcon: IconButton(
                               onPressed: _isBusy
                                   ? null
-                                  : () => setState(() =>
-                                      _obscurePassword = !_obscurePassword),
+                                  : () {
+                                      GrindHaptics.selection();
+                                      setState(() =>
+                                          _obscurePassword = !_obscurePassword);
+                                    },
                               icon: Icon(_obscurePassword
                                   ? Icons.visibility_outlined
                                   : Icons.visibility_off_outlined),
@@ -327,6 +348,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   void _switchMode() {
     _formKey.currentState?.reset();
+    GrindHaptics.selection();
     setState(() => _isRegister = !_isRegister);
   }
 }

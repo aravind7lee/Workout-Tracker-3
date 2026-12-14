@@ -1,6 +1,10 @@
 package www.arav.grindx
 
 import android.content.Intent
+import android.media.AudioManager
+import android.util.AtomicFile
+import java.io.File
+import java.io.IOException
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -25,6 +29,10 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "grindx/workout")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "workoutSoundsAudible" -> {
+                        val audio = getSystemService(AudioManager::class.java)
+                        result.success(audio?.ringerMode == AudioManager.RINGER_MODE_NORMAL)
+                    }
                     "liveWorkout" -> {
                         WorkoutNotification.update(this, call.arguments as? Map<*, *>)
                         result.success(null)
@@ -46,6 +54,49 @@ class MainActivity : FlutterActivity() {
                         result.success(action)
                     }
                     else -> result.notImplemented()
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "grindx/gym_location")
+            .setMethodCallHandler { call, result ->
+                val key = call.argument<String>("key")
+                if (key == null || !key.matches(Regex("[0-9a-f]{64}"))) {
+                    result.error("gym_location", "Invalid storage key", null)
+                    return@setMethodCallHandler
+                }
+                val storage = AtomicFile(File(noBackupFilesDir, "gym-location-$key"))
+                try {
+                    when (call.method) {
+                        "read" -> result.success(
+                            if (storage.baseFile.exists()) storage.readFully().toString(Charsets.UTF_8)
+                            else null
+                        )
+                        "write" -> {
+                            val location = call.argument<String>("location")
+                            if (location == null || location.length > 128) {
+                                result.error("gym_location", "Invalid location", null)
+                                return@setMethodCallHandler
+                            }
+                            val stream = storage.startWrite()
+                            try {
+                                stream.write(location.toByteArray(Charsets.UTF_8))
+                                storage.finishWrite(stream)
+                            } catch (error: IOException) {
+                                storage.failWrite(stream)
+                                throw error
+                            }
+                            result.success(null)
+                        }
+                        "remove" -> {
+                            storage.delete()
+                            if (storage.baseFile.exists()) {
+                                throw IOException("Could not remove gym location")
+                            }
+                            result.success(null)
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (_: IOException) {
+                    result.error("gym_location", "Gym location storage is unavailable", null)
                 }
             }
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, "grindx/step_events")

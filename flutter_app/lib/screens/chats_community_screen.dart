@@ -1,3 +1,6 @@
+import '../widgets/grind_photo.dart';
+import '../widgets/pull_to_load.dart';
+import '../services/grind_haptics.dart';
 import '../widgets/glass.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -480,24 +483,27 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
           child: Icon(icon, size: 18),
         );
 
-    final tabBar = TabBar(
-      controller: _tabController,
-      indicatorColor: GrindColors.red,
-      indicatorWeight: 3,
-      labelColor: Theme.of(context).colorScheme.onSurface,
-      unselectedLabelColor: GrindColors.mutedOf(context),
-      labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-      tabs: [
-        Tab(
-            icon: badged(Icons.forum_rounded, unreadChannels),
-            text: 'Channels'),
-        const Tab(
-            icon: Icon(Icons.dynamic_feed_rounded, size: 18), text: 'Feed'),
-        Tab(
-            icon: badged(Icons.people_outline_rounded, unreadDirect),
-            text: 'Users'),
-      ],
-    );
+    final tabBar = GrindTabSelection(
+        controller: _tabController,
+        child: TabBar(
+          controller: _tabController,
+          indicatorColor: GrindColors.red,
+          indicatorWeight: 3,
+          labelColor: Theme.of(context).colorScheme.onSurface,
+          unselectedLabelColor: GrindColors.mutedOf(context),
+          labelStyle:
+              const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+          tabs: [
+            Tab(
+                icon: badged(Icons.forum_rounded, unreadChannels),
+                text: 'Channels'),
+            const Tab(
+                icon: Icon(Icons.dynamic_feed_rounded, size: 18), text: 'Feed'),
+            Tab(
+                icon: badged(Icons.people_outline_rounded, unreadDirect),
+                text: 'Users'),
+          ],
+        ));
 
     final tabViews = TabBarView(
       controller: _tabController,
@@ -621,8 +627,7 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
 
     final gutter = GrindLayout.gutter(context);
 
-    return RefreshIndicator(
-      color: GrindColors.red,
+    return PullToLoad(
       onRefresh: () async {
         await state.loadChatRooms();
         await state.loadChatRoomMessages(state.activeChatRoom);
@@ -684,24 +689,27 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                   padding: const EdgeInsets.all(14),
                   child: Row(
                     children: [
-                      Container(
-                        width: 46,
-                        height: 46,
-                        decoration: BoxDecoration(
-                          color: (selected
-                                  ? GrindColors.red
-                                  : GrindColors.neutralMark)
-                              .withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Icon(
-                          _iconForRoom(room.id),
-                          color: selected
-                              ? GrindColors.red
-                              : GrindColors.neutralMark,
-                          size: 22,
-                        ),
-                      ),
+                      if (room.id.startsWith('dm:'))
+                        Container(
+                          width: 46,
+                          height: 46,
+                          decoration: BoxDecoration(
+                            color: (selected
+                                    ? GrindColors.red
+                                    : GrindColors.neutralMark)
+                                .withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(
+                            _iconForRoom(room.id),
+                            color: selected
+                                ? GrindColors.red
+                                : GrindColors.neutralMark,
+                            size: 22,
+                          ),
+                        )
+                      else
+                        GrindPhotoThumb(GrindPhoto.forRoom(room.id), size: 48),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
@@ -798,8 +806,7 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
             .toList();
     final gutter = GrindLayout.gutter(context);
 
-    return RefreshIndicator(
-      color: GrindColors.red,
+    return PullToLoad(
       onRefresh: state.loadCommunityPosts,
       child: GrindPageContainer(
         child: ListView(
@@ -905,8 +912,8 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                           child: ChoiceChip(
                             label: Text(cat),
                             selected: selected,
-                            onSelected: (_) =>
-                                setState(() => _postCategory = cat),
+                            onSelected: GrindHaptics.choice(
+                                () => setState(() => _postCategory = cat)),
                             selectedColor: GrindColors.red,
                             labelStyle: TextStyle(
                               fontSize: 11,
@@ -949,8 +956,8 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                     child: FilterChip(
                       label: Text(cat),
                       selected: selected,
-                      onSelected: (_) =>
-                          setState(() => _selectedFeedCategory = cat),
+                      onSelected: GrindHaptics.choice(
+                          () => setState(() => _selectedFeedCategory = cat)),
                       selectedColor: GrindColors.red,
                       checkmarkColor: Colors.white,
                       labelStyle: TextStyle(
@@ -1625,7 +1632,7 @@ class _ChatConversationBodyState extends State<_ChatConversationBody> {
 
   Future<void> _messageActions(
       AppState state, ChatMessageRecord msg, bool isMe) async {
-    HapticFeedback.selectionClick();
+    GrindHaptics.selection();
     final action = await showGlassSheet<String>(
       context: context,
       showDragHandle: true,
@@ -1822,16 +1829,22 @@ class _ChatConversationBodyState extends State<_ChatConversationBody> {
                         itemCount: items.length + (hasMore ? 1 : 0),
                         itemBuilder: (context, index) {
                           if (index < items.length) return items[index];
-                          return const Padding(
-                            padding: EdgeInsets.all(12),
-                            child: Center(
-                              child: SizedBox(
-                                width: 18,
-                                height: 18,
-                                child:
-                                    CircularProgressIndicator(strokeWidth: 2),
-                              ),
-                            ),
+                          return Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: loadingMore
+                                ? const GrindSkeletonState(
+                                    label: 'Loading earlier messages…',
+                                    layout: GrindSkeletonLayout.olderMessages,
+                                  )
+                                : TextButton(
+                                    onPressed: state.isOnline
+                                        ? () =>
+                                            state.loadOlderChatMessages(roomId)
+                                        : null,
+                                    child: Text(state.isOnline
+                                        ? 'Load earlier messages'
+                                        : 'Earlier messages unavailable offline'),
+                                  ),
                           );
                         },
                       ),
@@ -2354,7 +2367,7 @@ class _ChatUsersListState extends State<ChatUsersList> {
     if (!state.isCloudUser) {
       return const Center(child: Text('Sign in to find and message users.'));
     }
-    return RefreshIndicator(
+    return PullToLoad(
       onRefresh: _load,
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),

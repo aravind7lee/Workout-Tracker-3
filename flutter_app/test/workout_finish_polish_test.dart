@@ -210,7 +210,7 @@ void main() {
       await tester.pumpAndSettle();
       if (width == 390) await capture(tester, key, '390-$mode-forged-plate');
       expect(haptics.where((kind) => kind == 'HapticFeedbackType.heavyImpact'),
-          hasLength(reduced ? 0 : 1));
+          hasLength(1));
       if (dark && width == 390) {
         final replay = find.text('Forge this plate');
         await tester.ensureVisible(replay);
@@ -347,8 +347,7 @@ void main() {
     expect(find.byIcon(Icons.replay_rounded), findsNothing);
   });
 
-  testWidgets(
-      'Workout shatters and vibrates once on a matching working-set win',
+  testWidgets('Workout shatters once and gives one haptic per completion',
       (tester) async {
     await setup(tester, const Size(390, 844));
     final haptics = monitorHaptics(tester);
@@ -396,6 +395,8 @@ void main() {
     await tester.tap(complete);
     await tester.pumpAndSettle();
     expect(tester.widget<Semantics>(complete).properties.checked, isFalse);
+    expect(haptics.where((kind) => kind == 'HapticFeedbackType.mediumImpact'),
+        hasLength(1));
     await Scrollable.ensureVisible(tester.element(complete), alignment: .4);
     await tester.pump();
     await tester.tap(complete);
@@ -404,7 +405,7 @@ void main() {
         find.descendant(of: ghost.first, matching: ghostBarbell), findsNothing);
     expect(tester.widget<Semantics>(complete).properties.checked, isTrue);
     expect(haptics.where((kind) => kind == 'HapticFeedbackType.mediumImpact'),
-        hasLength(1));
+        hasLength(2));
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

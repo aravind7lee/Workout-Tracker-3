@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import '../services/grind_haptics.dart';
 import '../widgets/glass.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -125,6 +128,7 @@ class _SettingsFormState extends State<_SettingsForm> {
     var status = 'Preferences saved.';
     try {
       await context.read<AppState>().updateUserSettings(_draft);
+      unawaited(GrindHaptics.light());
     } catch (_) {
       status = 'Could not save preferences. Try again.';
     }
@@ -153,7 +157,11 @@ class _SettingsFormState extends State<_SettingsForm> {
                     selected: current == option.key,
                     onSelected: _busy
                         ? null
-                        : (_) => setState(() => update(option.key)),
+                        : (selected) {
+                            if (!selected || current == option.key) return;
+                            unawaited(GrindHaptics.selection());
+                            setState(() => update(option.key));
+                          },
                   ),
               ],
             ),
@@ -165,7 +173,12 @@ class _SettingsFormState extends State<_SettingsForm> {
       SwitchListTile(
         title: Text(title),
         value: value,
-        onChanged: _busy ? null : (next) => setState(() => update(next)),
+        onChanged: _busy
+            ? null
+            : (next) {
+                unawaited(GrindHaptics.selection());
+                setState(() => update(next));
+              },
       );
 
   @override
@@ -219,13 +232,21 @@ class _SettingsFormState extends State<_SettingsForm> {
                     SwitchListTile(
                         title: const Text('Dark mode'),
                         value: state.isDark,
-                        onChanged: _busy ? null : (_) => state.toggleTheme()),
+                        onChanged: _busy
+                            ? null
+                            : (_) {
+                                unawaited(GrindHaptics.selection());
+                                state.toggleTheme();
+                              }),
                     SwitchListTile(
                       title: const Text('Reduce transparency'),
                       subtitle: const Text(
                           'Use solid navigation, controls and surfaces'),
                       value: state.reduceTransparency,
-                      onChanged: state.setReduceTransparency,
+                      onChanged: (value) {
+                        unawaited(GrindHaptics.selection());
+                        state.setReduceTransparency(value);
+                      },
                     ),
                     _choice(
                         'Weight units',
@@ -280,7 +301,10 @@ class _SettingsFormState extends State<_SettingsForm> {
                       subtitle: const Text(
                           'Compare working sets with your last session'),
                       value: context.watch<AppState>().ghostLifter,
-                      onChanged: context.read<AppState>().setGhostLifter,
+                      onChanged: (value) {
+                        unawaited(GrindHaptics.selection());
+                        context.read<AppState>().setGhostLifter(value);
+                      },
                     ),
                     ListTile(
                       contentPadding: EdgeInsets.zero,

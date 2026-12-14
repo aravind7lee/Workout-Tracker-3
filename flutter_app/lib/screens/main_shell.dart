@@ -1,13 +1,21 @@
+import 'home_quick_fan.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
 
+import '../widgets/grind_warm_list.dart';
 import '../models/app_models.dart';
 import '../services/fcm_service.dart';
+import '../services/grind_haptics.dart';
+import '../services/gym_arrival.dart';
+import '../state/comeback_workout.dart';
+import 'workout_welcome.dart';
 import '../services/workout_platform.dart';
 import '../state/app_state.dart';
 import '../state/live_workout.dart';
+import '../state/workout_start.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
 import '../widgets/glass.dart';
@@ -43,14 +51,150 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   late int _currentIndex;
   String? _checkedOnboardingForUserId;
   bool _routingNotification = false;
+  bool _quickFanOpen = false;
+  final _homeFanAnchor = GlobalKey();
+  final _quickFanHost = GlobalKey<HomeQuickFanHostState>();
   // One setup flow at a time, across shell rebuilds and remounts.
   static bool _onboardingOpen = false;
   // The workout tab restores an interrupted session, so build it up front.
   final Set<int> _visitedTabs = {2};
+  GrindIdleWork? _warmTabs;
+
+  /// Height of the shared top bar. Profile and Workouts bring their own.
+  static double _toolbarOf(int index) => switch (index) {
+        0 => 56,
+        6 || 7 => 0,
+        _ => 48,
+      };
+
+  void _openMenu() => _scaffoldKey.currentState?.openEndDrawer();
+
+  /// Kept between builds, so switching tabs never rebuilds the other ones.
+  late final _tabs = <int, Widget>{
+    0: HomeDashboardScreen(
+      onNavigateTab: _navigateToTab,
+      onOpenPlans: _openPlans,
+      onOpenAnalytics: _openAnalytics,
+    ),
+    1: const LibraryScreen(),
+    3: const NutritionScreen(),
+    4: const ChatsCommunityScreen(),
+    5: const AnalyticsProfileScreen(),
+    6: MyProfileScreen(onOpenMenu: _openMenu, onOpenSearch: _openGlobalSearch),
+    7: PlansSplitsScreen(
+      onOpenWorkout: () => _navigateToTab(2),
+      onOpenExercises: () => _navigateToTab(1),
+      onOpenSearch: _openGlobalSearch,
+      onOpenMenu: _openMenu,
+    ),
+  };
+
+  /// Builds the other main tabs once Home is at rest, so they open at once.
+  void _startWarming() =>
+      _warmTabs ??= GrindIdleWork(delay: const Duration(milliseconds: 700), () {
+        for (final index in const [7, 5, 3, 6]) {
+          if (_visitedTabs.contains(index)) continue;
+          setState(() => _visitedTabs.add(index));
+          return true;
+        }
+        return false;
+      });
 
   int _workoutLaunch = 0;
   WorkoutPlanRecord? _launchPlan;
   bool _takingLaunch = false;
+  (String, bool)? _welcomeOwner;
+  bool _checkingWelcome = false;
+
+  Future<void> _checkWorkoutWelcome() async {
+    if (!mounted || _checkingWelcome) return;
+    final state = context.read<AppState>();
+    final user = state.currentUser;
+    if (!state.initialized ||
+        !state.isLoggedIn ||
+        user == null ||
+        !user.onboardingCompleted) {
+      return;
+    }
+    bool available() =>
+        mounted &&
+        state.currentUser?.id == user.id &&
+        (ModalRoute.isCurrentOf(context) ?? false) &&
+        !(_scaffoldKey.currentState?.isEndDrawerOpen ?? false) &&
+        state.liveWorkout.value == null &&
+        !state.cardioHasActiveSession;
+    if (!available()) return;
+    _checkingWelcome = true;
+    try {
+      final gym = GymArrival(user.id);
+      final now = DateTime.now();
+      final breakId = ComebackWorkout.breakId(
+        workouts: state.workouts,
+        cardio: state.cardioSessions,
+        now: now,
+      );
+      if (breakId != null && await gym.lastComeback != breakId) {
+        final start = await state.workoutStartFor(now);
+        if (!available() || start.kind == WorkoutStartKind.resume) return;
+        final light = ComebackWorkout.lighten(start,
+            imperial: state.settings.units == 'imperial',
+            catalog: state.exercises);
+        await gym.markComeback(breakId);
+        if (!available()) return;
+        final choice = await showWorkoutWelcome(
+          context,
+          start: start,
+          comeback: true,
+          light: light.kind == WorkoutStartKind.empty ? null : light,
+        );
+        if (choice != null && available()) {
+          await openWorkoutSession(context,
+              start: choice == WorkoutWelcomeChoice.light ? light : start);
+          return;
+        }
+      }
+      bool trainedToday() =>
+          state.workouts.any(
+              (workout) => WorkoutStart.sameDay(workout.completedAt, now)) ||
+          state.cardioSessions
+              .any((session) => WorkoutStart.sameDay(session.completedAt, now));
+      if (!available() ||
+          trainedToday() ||
+          !gym.supported ||
+          !await gym.enabled() ||
+          await gym.shownToday(now)) {
+        return;
+      }
+      final point = await gym.savedPoint();
+      if (point == null || !available()) return;
+      final fix = await gym.currentPoint();
+      if (!GymArrival.withinGym(point, fix)) return;
+      final start = await state.workoutStartFor(now);
+      if (!available() ||
+          trainedToday() ||
+          start.kind == WorkoutStartKind.resume ||
+          !WorkoutStart.sameDay(now, DateTime.now())) {
+        return;
+      }
+      await gym.markShown(now);
+      if (!available() || trainedToday()) return;
+      final choice = await showWorkoutWelcome(context, start: start);
+      if (choice != null && available()) {
+        await openWorkoutSession(context, start: start);
+      }
+    } on GymLocationProblem {
+      // Settings exposes permission and fix issues if the user wants to retry.
+    } catch (error) {
+      debugPrint('Could not show workout welcome: ${error.runtimeType}');
+    } finally {
+      _checkingWelcome = false;
+    }
+  }
+
+  Future<void> _foregroundLaunch() async {
+    await _takeWorkoutLaunch();
+    await _checkWorkoutWelcome();
+  }
 
   Future<void> _takeWorkoutLaunch() async {
     if (!mounted || _takingLaunch || !WorkoutPlatform.supported) return;
@@ -59,7 +203,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     final owner = state.currentUser?.id;
     _takingLaunch = true;
     try {
-      final action = await WorkoutPlatform.invoke<String>('takeWorkoutLaunch');
+      final action = await WorkoutPlatform.invoke<String>('takeWorkoutLaunch')
+          .timeout(const Duration(seconds: 2), onTimeout: () => null);
       if (!mounted || action == null || !state.isLoggedIn) return;
       final draft = await state.loadStrengthDraft();
       final plan =
@@ -91,16 +236,16 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     super.initState();
     _currentIndex = widget.initialIndex.clamp(0, 7);
     WidgetsBinding.instance.addObserver(this);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _takeWorkoutLaunch());
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(_takeWorkoutLaunch());
+    if (state == AppLifecycleState.resumed) unawaited(_foregroundLaunch());
   }
 
   @override
   void dispose() {
+    _warmTabs?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -192,6 +337,12 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     });
   }
 
+  void _selectTab(int index) {
+    if (_currentIndex == index) return;
+    unawaited(GrindHaptics.selection());
+    _navigateToTab(index);
+  }
+
   void _navigateToTab(int tabIndex) {
     final clamped = tabIndex.clamp(0, 7);
     if (_currentIndex == clamped) return;
@@ -216,8 +367,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       MaterialPageRoute<void>(builder: (_) => const CardioStepsScreen()),
     );
   }
-
-  void _openMyProfile() => _navigateToTab(6);
 
   void _openStreakLogs() {
     Navigator.of(context).push(
@@ -318,14 +467,18 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     // Select only what the shell renders; tabs listen for themselves.
     final state = context.read<AppState>();
     final loggedIn = context.select<AppState, bool>((s) => s.isLoggedIn);
-    context.select<AppState, (String?, bool)>((s) =>
-        (s.currentUser?.id, s.currentUser?.onboardingCompleted ?? false));
+    context.select<AppState, (String?, bool, bool)>((s) => (
+          s.currentUser?.id,
+          s.currentUser?.onboardingCompleted ?? false,
+          s.initialized
+        ));
     context.select<AppState, Object?>((s) => s.pendingNotificationRoute);
     final menuBadge = context.select<AppState, bool>(
         (s) => s.totalUnreadChatCount > 0 || s.pendingSyncCount > 0);
 
     if (!loggedIn) {
       _checkedOnboardingForUserId = null;
+      _welcomeOwner = null;
       return AuthScreen(
         onAuthenticated: () {
           if (mounted) {
@@ -336,52 +489,74 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     }
 
     _maybeAutoLaunchOnboarding(state);
+    final user = state.currentUser;
+    if (user != null && state.initialized) {
+      if (user.onboardingCompleted) _startWarming();
+      final launchKey = (user.id, user.onboardingCompleted);
+      if (_welcomeOwner != launchKey) {
+        _welcomeOwner = launchKey;
+        WidgetsBinding.instance
+            .addPostFrameCallback((_) => _foregroundLaunch());
+      }
+    }
     _maybeHandlePendingNotificationRoute(state);
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isTabletRail = GrindLayout.isWideTablet(context);
-    void openMenu() => _scaffoldKey.currentState?.openEndDrawer();
 
     _visitedTabs.add(_currentIndex);
-    Widget tabAt(int index) => switch (index) {
-          0 => HomeDashboardScreen(
-              onNavigateTab: _navigateToTab,
-              onOpenPlans: () => _openPlans(initialTab: 0),
-              onOpenAnalytics: _openAnalytics,
-              onOpenCardioSteps: _openCardioSteps,
-            ),
-          1 => const LibraryScreen(),
-          2 => WorkoutSessionScreen(
-              recoverDraft: true,
-              active: _currentIndex == 2,
-              launchRequest: _workoutLaunch,
-              launchPlan: _launchPlan,
-            ),
-          3 => const NutritionScreen(),
-          4 => const ChatsCommunityScreen(),
-          5 => const AnalyticsProfileScreen(),
-          6 => MyProfileScreen(
-              onOpenMenu: openMenu, onOpenSearch: _openGlobalSearch),
-          _ => PlansSplitsScreen(
-              onOpenWorkout: () => _navigateToTab(2),
-              onOpenExercises: () => _navigateToTab(1),
-              onOpenSearch: _openGlobalSearch,
-              onOpenMenu: openMenu,
-            ),
-        };
-    // Tabs are built the first time they are opened and kept afterwards.
+    Widget tabAt(int index) =>
+        _tabs[index] ??
+        WorkoutSessionScreen(
+          recoverDraft: true,
+          active: _currentIndex == 2,
+          launchRequest: _workoutLaunch,
+          launchPlan: _launchPlan,
+        );
+    // Tabs are built before or when they are first opened, then kept.
     // Hidden tabs stop animating and skip state updates until shown again.
+    final statusBar = MediaQuery.paddingOf(context).top;
     final bodyStack = IndexedStack(
       index: _currentIndex,
       children: [
         for (var index = 0; index < 8; index++)
           _visitedTabs.contains(index)
-              ? _TabGate(active: index == _currentIndex, child: tabAt(index))
+              ? _TabGate(
+                  active: index == _currentIndex,
+                  status: statusBar,
+                  toolbar: _toolbarOf(index),
+                  underToolbar: index == 0 || index == 3,
+                  child: tabAt(index),
+                )
               : const SizedBox.shrink(),
       ],
     );
 
     const tabs = [0, 7, 5, 3, 6];
+    Future<void> openQuickFan({Rect? anchor, HomeFanDrag? drag}) async {
+      if (_quickFanOpen) return;
+      _quickFanOpen = true;
+      final home = _homeFanAnchor.currentContext?.findRenderObject();
+      if (anchor == null && home is RenderBox && home.hasSize) {
+        anchor = home.localToGlobal(Offset.zero) & home.size;
+      }
+      try {
+        await showHomeQuickFan(context, state,
+            anchor: anchor,
+            rail: isTabletRail,
+            drag: drag,
+            host: _quickFanHost.currentState);
+      } finally {
+        _quickFanOpen = false;
+      }
+    }
+
+    void openFromHome(Rect anchor, HomeFanDrag? drag) =>
+        openQuickFan(anchor: anchor, drag: drag);
+    Widget railItem(int index, Widget child, {Key? key}) => index == 0
+        ? HomeRailAction(key: key, onOpen: openFromHome, child: child)
+        : child;
+
     const labels = ['Home', 'Workouts', 'Progress', 'Nutrition', 'Profile'];
     const icons = [
       Icons.home_outlined,
@@ -406,10 +581,13 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     };
     final hasOwnHeader = _currentIndex == 6 || _currentIndex == 7;
 
-    return PopScope(
+    final shell = PopScope(
       canPop: _currentIndex == 0,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _currentIndex != 0) {
+        if (didPop) return;
+        if (_quickFanOpen) {
+          _quickFanHost.currentState?.dismiss();
+        } else if (_currentIndex != 0) {
           setState(() => _currentIndex = 0);
         }
       },
@@ -418,10 +596,12 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         // Scaffold exposes the measured overlay height as bottom MediaQuery
         // padding so scroll views can bring their last item above the bar.
         extendBody: true,
-        extendBodyBehindAppBar: _currentIndex == 0 || _currentIndex == 3,
+        // Every tab gets the full height and keeps its own top space, so
+        // switching tabs never changes the size of the others.
+        extendBodyBehindAppBar: true,
         endDrawer: GrindSideMenuDrawer(
           currentTabIndex: _currentIndex,
-          onNavigateTab: _navigateToTab,
+          onNavigateTab: _selectTab,
           onOpenCardioSteps: _openCardioSteps,
           onOpenBodyFatGuide: () => Navigator.of(context).push(
             MaterialPageRoute<void>(builder: (_) => const BodyFatGuideScreen()),
@@ -430,7 +610,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           onOpenPlanBuilder: () =>
               _openPlans(initialTab: 0, openCreateOnStart: true),
           onOpenSplits: () => _openPlans(initialTab: 1),
-          onOpenAnalytics: _openAnalytics,
+          onOpenAnalytics: () => _selectTab(5),
           onOpenStreakLogs: _openStreakLogs,
           onOpenChamps: _openChamps,
           onOpenOnboarding: _openOnboarding,
@@ -438,13 +618,13 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           onOpenAchievements: _openAchievements,
           onOpenProgressReport: _openProgressReport,
           onOpenSupport: _openSupport,
-          onOpenProfile: _openMyProfile,
+          onOpenProfile: () => _selectTab(6),
           onOpenSettings: _openSettings,
           onOpenActivityHistory: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
                 builder: (_) => const ActivityHistoryScreen()),
           ),
-          onLogout: () => state.logout(),
+          onSignIn: () => state.logout(),
         ),
         appBar: hasOwnHeader
             ? null
@@ -454,8 +634,14 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                 forceMaterialTransparency: true,
                 flexibleSpace: const GlassHeader(),
                 title: const GrindBrandLogo(height: 24, maxWidth: 106),
-                toolbarHeight: _currentIndex == 0 ? 56 : 48,
+                toolbarHeight: _toolbarOf(_currentIndex),
                 actions: [
+                  if (_currentIndex == 0)
+                    IconButton(
+                      onPressed: openQuickFan,
+                      tooltip: 'Quick actions',
+                      icon: const Icon(Icons.bolt_outlined),
+                    ),
                   IconButton(
                     onPressed: _openGlobalSearch,
                     tooltip: 'Search',
@@ -463,7 +649,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                   ),
                   const HistoryCalendarButton(),
                   IconButton(
-                    onPressed: state.toggleTheme,
+                    onPressed: () {
+                      GrindHaptics.selection();
+                      state.toggleTheme();
+                    },
                     tooltip:
                         isDark ? 'Switch to light mode' : 'Switch to dark mode',
                     icon: Icon(isDark
@@ -471,7 +660,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                         : Icons.dark_mode_outlined),
                   ),
                   IconButton(
-                    onPressed: openMenu,
+                    onPressed: _openMenu,
                     tooltip: 'More',
                     icon: Badge(
                       isLabelVisible: menuBadge,
@@ -491,18 +680,21 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                     child: GlassBar(
                         rail: true,
                         child: NavigationRail(
+                          scrollable: true,
                           selectedIndex: tab,
                           onDestinationSelected: (index) =>
-                              _navigateToTab(tabs[index]),
+                              _selectTab(tabs[index]),
                           backgroundColor: Colors.transparent,
                           indicatorColor: GrindColors.cardElevatedOf(context),
                           labelType: NavigationRailLabelType.all,
                           destinations: [
                             for (var index = 0; index < labels.length; index++)
                               NavigationRailDestination(
-                                icon: Icon(icons[index]),
-                                selectedIcon: Icon(selectedIcons[index]),
-                                label: Text(labels[index]),
+                                icon: railItem(index, Icon(icons[index])),
+                                selectedIcon:
+                                    railItem(index, Icon(selectedIcons[index])),
+                                label: railItem(index, Text(labels[index]),
+                                    key: _homeFanAnchor),
                               ),
                           ],
                         )),
@@ -523,7 +715,12 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                           ? const SizedBox.shrink()
                           : _LiveWorkoutBar(
                               workout: workout,
-                              onTap: () => _navigateToTab(2),
+                              onOpen: (dragDistance) => openWorkoutSession(
+                                context,
+                                start: const WorkoutStart(
+                                    draftTitle: 'Workout in progress'),
+                                dragDistance: dragDistance,
+                              ),
                             ),
                     ),
                   if (!isTabletRail)
@@ -532,26 +729,49 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                       icons: icons,
                       selectedIcons: selectedIcons,
                       selected: tab,
-                      onSelect: (index) => _navigateToTab(tabs[index]),
+                      onSelect: (index) => _selectTab(tabs[index]),
+                      onHomeHold: openFromHome,
+                      homeAnchor: _homeFanAnchor,
                     ),
                 ],
               ),
       ),
     );
+    return HomeQuickFanHost(key: _quickFanHost, child: shell);
   }
 }
 
 class _LiveWorkoutBar extends StatefulWidget {
-  const _LiveWorkoutBar({required this.workout, required this.onTap});
+  const _LiveWorkoutBar({required this.workout, required this.onOpen});
 
   final LiveWorkoutSnapshot workout;
-  final VoidCallback onTap;
+  final ValueChanged<double> onOpen;
 
   @override
   State<_LiveWorkoutBar> createState() => _LiveWorkoutBarState();
 }
 
-class _LiveWorkoutBarState extends State<_LiveWorkoutBar> {
+class _LiveWorkoutBarState extends State<_LiveWorkoutBar>
+    with SingleTickerProviderStateMixin {
+  late final _pull = AnimationController.unbounded(vsync: this);
+
+  void _settle(double velocity, {bool canceled = false}) {
+    if (!canceled &&
+        (_pull.value > 84 || (velocity < -550 && _pull.value > 14))) {
+      final distance = _pull.value;
+      _pull.value = 0;
+      widget.onOpen(distance);
+    } else {
+      _pull.animateTo(
+        0,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
   Timer? _ticker;
 
   void _updateTicker() {
@@ -580,6 +800,7 @@ class _LiveWorkoutBarState extends State<_LiveWorkoutBar> {
   @override
   void dispose() {
     _ticker?.cancel();
+    _pull.dispose();
     super.dispose();
   }
 
@@ -587,28 +808,45 @@ class _LiveWorkoutBarState extends State<_LiveWorkoutBar> {
   Widget build(BuildContext context) {
     final workout = widget.workout;
     final remaining = workout.remainingAt(DateTime.now());
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
-        child: GlassSurface(
-          radius: 20,
-          floating: true,
-          child: ListTile(
-            onTap: widget.onTap,
-            leading: const Icon(Icons.fitness_center_rounded),
-            title: Text(workout.exercise ?? 'Workout in progress',
-                maxLines: 1, overflow: TextOverflow.ellipsis),
-            subtitle: Text([
-              if (workout.setNumber != null) 'Set ${workout.setNumber}',
-              if (remaining > 0)
-                'Rest ${remaining ~/ 60}:${(remaining % 60).toString().padLeft(2, '0')}'
-              else if (workout.paused)
-                'Paused'
-              else
-                'Return to workout',
-            ].join(' · ')),
-            trailing: const Icon(Icons.chevron_right_rounded),
+    return GestureDetector(
+      onVerticalDragStart: (_) => _pull.stop(),
+      onVerticalDragUpdate: (details) {
+        _pull.value = (_pull.value - details.delta.dy)
+            .clamp(0.0, MediaQuery.sizeOf(context).height * .65);
+      },
+      onVerticalDragEnd: (details) => _settle(details.primaryVelocity ?? 0),
+      onVerticalDragCancel: () => _settle(0, canceled: true),
+      child: AnimatedBuilder(
+        animation: _pull,
+        builder: (context, child) => Transform.translate(
+          offset: Offset(
+              0, MediaQuery.disableAnimationsOf(context) ? 0 : -_pull.value),
+          child: child,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: GlassSurface(
+              radius: 20,
+              floating: true,
+              child: ListTile(
+                onTap: () => widget.onOpen(0),
+                leading: const Icon(Icons.fitness_center_rounded),
+                title: Text(workout.exercise ?? 'Workout in progress',
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text([
+                  if (workout.setNumber != null) 'Set ${workout.setNumber}',
+                  if (remaining > 0)
+                    'Rest ${remaining ~/ 60}:${(remaining % 60).toString().padLeft(2, '0')}'
+                  else if (workout.paused)
+                    'Paused'
+                  else
+                    'Return to workout',
+                ].join(' · ')),
+                trailing: const Icon(Icons.chevron_right_rounded),
+              ),
+            ),
           ),
         ),
       ),
@@ -619,9 +857,19 @@ class _LiveWorkoutBarState extends State<_LiveWorkoutBar> {
 /// Re-provides [AppState] to one tab, forwarding change notifications only
 /// while the tab is visible. A hidden tab catches up once when shown again.
 class _TabGate extends StatefulWidget {
-  const _TabGate({required this.active, required this.child});
+  const _TabGate({
+    required this.active,
+    required this.status,
+    required this.toolbar,
+    required this.underToolbar,
+    required this.child,
+  });
 
   final bool active;
+  final double status, toolbar;
+
+  /// Scrolls behind the top bar instead of starting below it.
+  final bool underToolbar;
   final Widget child;
 
   @override
@@ -638,12 +886,28 @@ class _TabGateState extends State<_TabGate> {
   bool _dirty = false;
   bool _visible = false;
 
+  Timer? _syncPause;
+  MediaQueryData? _media;
+
   void _onSource() {
-    if (_visible) {
-      _gate.ping();
-    } else {
+    if (!_visible) {
       _dirty = true;
+    } else if (_source!.isSyncing) {
+      // A sync reports every step. Refresh the page a few times a second at
+      // most, then once more when it ends.
+      _dirty = true;
+      _syncPause ??= Timer(const Duration(milliseconds: 400), () {
+        _syncPause = null;
+        if (_visible && _dirty) _refresh();
+      });
+    } else {
+      _refresh();
     }
+  }
+
+  void _refresh() {
+    _dirty = false;
+    _gate.ping();
   }
 
   @override
@@ -657,6 +921,7 @@ class _TabGateState extends State<_TabGate> {
 
   @override
   void dispose() {
+    _syncPause?.cancel();
     _source?.removeListener(_onSource);
     _gate.dispose();
     super.dispose();
@@ -664,6 +929,15 @@ class _TabGateState extends State<_TabGate> {
 
   @override
   Widget build(BuildContext context) {
+    final screen = MediaQuery.of(context);
+    final bar = widget.status + widget.toolbar;
+    final below = widget.toolbar > 0 && !widget.underToolbar;
+    if (widget.active || _media == null) {
+      // Hidden tabs keep the last values, so a keyboard, a top bar or the
+      // workout bar never lays out a page nobody sees.
+      _media = screen.copyWith(
+          padding: screen.padding.copyWith(top: below ? 0 : bar));
+    }
     // Also pause while another screen is pushed on top of the shell.
     final visible = widget.active && (ModalRoute.isCurrentOf(context) ?? true);
     if (visible != _visible) {
@@ -687,10 +961,54 @@ class _TabGateState extends State<_TabGate> {
         builder: (_, opacity, child) => Opacity(opacity: opacity, child: child),
         child: TickerMode(
           enabled: visible,
-          child: RepaintBoundary(child: widget.child),
+          child: _StillWhenHidden(
+            hidden: !widget.active,
+            child: Padding(
+              padding: EdgeInsets.only(top: below ? bar : 0),
+              child: MediaQuery(
+                data: _media!,
+                child: RepaintBoundary(child: widget.child),
+              ),
+            ),
+          ),
         ),
       ),
     );
+  }
+}
+
+/// Keeps the last size of a hidden tab instead of laying it out again.
+class _StillWhenHidden extends SingleChildRenderObjectWidget {
+  const _StillWhenHidden({required this.hidden, super.child});
+
+  final bool hidden;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderStillWhenHidden(hidden);
+
+  @override
+  void updateRenderObject(
+          BuildContext context, _RenderStillWhenHidden renderObject) =>
+      renderObject.hidden = hidden;
+}
+
+class _RenderStillWhenHidden extends RenderProxyBox {
+  _RenderStillWhenHidden(this._hidden);
+
+  BoxConstraints? _last;
+  bool _hidden;
+  set hidden(bool value) {
+    if (_hidden == value) return;
+    _hidden = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    if (!_hidden || _last == null) _last = constraints;
+    child?.layout(_last!);
+    size = constraints.biggest;
   }
 }
 
@@ -702,6 +1020,8 @@ class _FloatingNavBar extends StatelessWidget {
     required this.selectedIcons,
     required this.selected,
     required this.onSelect,
+    required this.onHomeHold,
+    required this.homeAnchor,
   });
 
   final List<String> labels;
@@ -709,6 +1029,21 @@ class _FloatingNavBar extends StatelessWidget {
   final List<IconData> selectedIcons;
   final int selected;
   final ValueChanged<int> onSelect;
+  final OpenHomeFan onHomeHold;
+  final Key homeAnchor;
+
+  Widget _item(int index) {
+    final item = _PillNavItem(
+      label: labels[index],
+      icon: selected == index ? selectedIcons[index] : icons[index],
+      selected: selected == index,
+      centerpiece: index == 2,
+      onTap: () => onSelect(index),
+    );
+    return index == 0
+        ? HomeRailAction(key: homeAnchor, onOpen: onHomeHold, child: item)
+        : item;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -744,15 +1079,7 @@ class _FloatingNavBar extends StatelessWidget {
                           child: SizedBox(
                             width: double.infinity,
                             height: index == 2 ? barHeight + rise : barHeight,
-                            child: _PillNavItem(
-                              label: labels[index],
-                              icon: selected == index
-                                  ? selectedIcons[index]
-                                  : icons[index],
-                              selected: selected == index,
-                              centerpiece: index == 2,
-                              onTap: () => onSelect(index),
-                            ),
+                            child: _item(index),
                           ),
                         ),
                       ),

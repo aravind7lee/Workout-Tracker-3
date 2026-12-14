@@ -7,7 +7,8 @@ class LegendProfile {
   final String era;
   final String quote;
   final List<String> signatureMoves;
-  final List<({String name, int sets, String reps, String muscle})> sampleWorkout;
+  final List<({String name, int sets, String reps, String muscle})>
+      sampleWorkout;
 
   const LegendProfile({
     required this.id,
@@ -30,7 +31,8 @@ const List<LegendProfile> kLegendsCatalog = [
     achievement: '7x Mr. Olympia',
     titleTag: 'The Austrian Oak',
     era: '1970s-1980s',
-    quote: 'The worst thing I can be is the same as everybody else. I hate that.',
+    quote:
+        'The worst thing I can be is the same as everybody else. I hate that.',
     signatureMoves: [
       'Arnold Press',
       'Incline DB Press',
@@ -52,7 +54,8 @@ const List<LegendProfile> kLegendsCatalog = [
     achievement: '8x Mr. Olympia',
     titleTag: 'King of Heavy Weight',
     era: '1990s-2000s',
-    quote: 'Everybody wants to be a bodybuilder, but nobody wants to lift no heavy-ass weights.',
+    quote:
+        'Everybody wants to be a bodybuilder, but nobody wants to lift no heavy-ass weights.',
     signatureMoves: [
       '800lb Deadlift',
       'Barbell Rows',
@@ -116,7 +119,8 @@ const List<LegendProfile> kLegendsCatalog = [
     achievement: '5x Classic Olympia Champ',
     titleTag: 'Classic Physique GOAT',
     era: '2010s-Present',
-    quote: "It's not about being the biggest. It's about building the best version of yourself.",
+    quote:
+        "It's not about being the biggest. It's about building the best version of yourself.",
     signatureMoves: [
       'Incline Smith Press',
       'Preacher Curls',

@@ -8,6 +8,7 @@ import 'package:sensors_plus/sensors_plus.dart';
 import '../data/muscle_focus.dart';
 import '../models/app_models.dart';
 import '../theme/app_theme.dart';
+import 'visual_viewport.dart';
 
 class MuscleFocusDiagram extends StatelessWidget {
   const MuscleFocusDiagram(
@@ -38,25 +39,182 @@ class MuscleFocusDiagram extends StatelessWidget {
   }
 }
 
+enum MuscleSide { front, back }
+
+/// The same bilateral anatomy and coordinate transform used by the painter.
+abstract final class MuscleDiagramGeometry {
+  static Map<MuscleRegion, List<Path>> _paths(MuscleSide side) =>
+      side == MuscleSide.front ? _MusclePainter._front : _MusclePainter._back;
+
+  static Iterable<MuscleRegion> regions(MuscleSide side) => _paths(side).keys;
+
+  static double _scale(Size size) =>
+      math.min(size.width / 84, size.height / 182);
+
+  static Offset _origin(Size size, double scale) =>
+      Offset((size.width - 84 * scale) / 2, (size.height - 182 * scale) / 2);
+
+  static final _hitRegions = {
+    for (final side in MuscleSide.values)
+      side: [
+        for (final entry in _paths(side).entries.toList().reversed)
+          for (final path in entry.value)
+            (region: entry.key, path: path, bounds: path.getBounds()),
+      ],
+  };
+  static final _edges = <Path, List<Offset>>{};
+  static final _positions = <(MuscleSide, MuscleRegion), Offset?>{};
+
+  /// A point inside the painted muscle, in the single figure's logical pixels.
+  /// Returns null when the region is not visible on this side.
+  static Offset? positionFor(
+    MuscleSide side,
+    Size size,
+    MuscleRegion region, {
+    bool rightHalf = false,
+  }) {
+    final scale = _scale(size);
+    if (scale <= 0 || !scale.isFinite) return null;
+    final position = _positions.putIfAbsent((side, region), () {
+      for (final path in _paths(side)[region] ?? const <Path>[]) {
+        final bounds = path.getBounds();
+        final center = bounds.center;
+        const anatomySize = Size(84, 182);
+        if (hitTest(side, anatomySize, center, tolerance: 0) == region) {
+          return center;
+        }
+        // A narrow or concave region can have a bounding-box center outside
+        // its visible fill. Find the closest pixel inside its actual path.
+        Offset? nearest;
+        var distance = double.infinity;
+        for (var y = bounds.top; y < bounds.bottom; y += .5) {
+          for (var x = bounds.left; x < bounds.right; x += .5) {
+            final point = Offset(x, y);
+            final delta = (point - center).distanceSquared;
+            if (delta < distance &&
+                path.contains(point) &&
+                hitTest(side, anatomySize, point, tolerance: 0) == region) {
+              distance = delta;
+              nearest = point;
+            }
+          }
+        }
+        if (nearest != null) return nearest;
+      }
+      return null;
+    });
+    if (position == null) return null;
+    final point = rightHalf ? Offset(84 - position.dx, position.dy) : position;
+    return _origin(size, scale) + point * scale;
+  }
+
+  /// Exact filled paths take precedence over the nearest boundary. Coordinates
+  /// and tolerance are in logical pixels in the single figure's paint box.
+  static MuscleRegion? hitTest(
+    MuscleSide side,
+    Size size,
+    Offset position, {
+    double tolerance = 8,
+  }) {
+    final scale = _scale(size);
+    if (scale <= 0 || !scale.isFinite) return null;
+    final point = (position - _origin(size, scale)) / scale;
+    final folded = Offset(math.min(point.dx, 84 - point.dx), point.dy);
+    var best = tolerance / scale;
+    MuscleRegion? nearest;
+    for (final item in _hitRegions[side]!) {
+      if (item.bounds.contains(folded) && item.path.contains(folded)) {
+        return item.region;
+      }
+      if (best == 0 || !item.bounds.inflate(best).contains(folded)) continue;
+      final edge = _edges.putIfAbsent(
+          item.path,
+          () => [
+                for (final metric in item.path.computeMetrics())
+                  for (double step = 0; step < metric.length; step++)
+                    metric.getTangentForOffset(step)!.position,
+              ]);
+      for (final sample in edge) {
+        final distance = (sample - folded).distance;
+        if (distance < best) {
+          best = distance;
+          nearest = item.region;
+        }
+      }
+    }
+    return nearest;
+  }
+}
+
+/// A single front or back projection. Pair it with labelled muscle controls
+/// when the figure is interactive.
+class MuscleBodyFigure extends StatelessWidget {
+  const MuscleBodyFigure({
+    super.key,
+    required this.side,
+    this.regions = const {},
+    this.earlier = const {},
+    this.selected,
+  });
+
+  final MuscleSide side;
+  final Set<MuscleRegion> regions;
+  final Set<MuscleRegion> earlier;
+  final MuscleRegion? selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = GrindColors.textOf(context);
+    return ExcludeSemantics(
+      child: RepaintBoundary(
+        child: CustomPaint(
+          painter: _MusclePainter(
+            regions,
+            ink.withValues(alpha: .16),
+            ink.withValues(alpha: .36),
+            GrindColors.red,
+            side: side,
+            earlier: earlier,
+            selected: selected,
+          ),
+          child: const SizedBox.expand(),
+        ),
+      ),
+    );
+  }
+}
+
 class LiquidMuscleDiagram extends StatefulWidget {
-  const LiquidMuscleDiagram({super.key, required this.counts});
+  const LiquidMuscleDiagram(
+      {super.key, required this.counts, this.side, this.selected});
 
   final Map<MuscleRegion, int> counts;
+  final MuscleSide? side;
+  final MuscleRegion? selected;
 
   @override
   State<LiquidMuscleDiagram> createState() => _LiquidMuscleDiagramState();
 }
 
 class _LiquidMuscleDiagramState extends State<LiquidMuscleDiagram>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, VisualViewport<LiquidMuscleDiagram> {
   final _tilt = ValueNotifier<double>(0);
   StreamSubscription<AccelerometerEvent>? _subscription;
+  var _sideLaidOut = false;
   bool _motionEnabled = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (widget.side != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _sideLaidOut = true;
+        checkVisualViewport();
+        _updateMotion();
+      });
+    }
   }
 
   @override
@@ -77,6 +235,12 @@ class _LiquidMuscleDiagramState extends State<LiquidMuscleDiagram>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) => _updateMotion();
 
+  @override
+  bool get tracksVisualViewport => widget.side != null;
+
+  @override
+  void visualViewportChanged() => _updateMotion();
+
   void _updateMotion() {
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     final supported = !kIsWeb &&
@@ -84,6 +248,7 @@ class _LiquidMuscleDiagramState extends State<LiquidMuscleDiagram>
             defaultTargetPlatform == TargetPlatform.iOS);
     if (!supported ||
         !_motionEnabled ||
+        (widget.side != null && (!_sideLaidOut || !insideVisualViewport)) ||
         widget.counts.isEmpty ||
         (lifecycle != null && lifecycle != AppLifecycleState.resumed)) {
       unawaited(_subscription?.cancel());
@@ -113,23 +278,26 @@ class _LiquidMuscleDiagramState extends State<LiquidMuscleDiagram>
   @override
   Widget build(BuildContext context) {
     final ink = Theme.of(context).colorScheme.onSurface;
-    return ExcludeSemantics(
+    final figure = ExcludeSemantics(
       child: RepaintBoundary(
-        child: AspectRatio(
-          aspectRatio: 1.12,
-          child: CustomPaint(
-            painter: _MusclePainter(
-              widget.counts.keys.toSet(),
-              ink.withValues(alpha: .12),
-              ink.withValues(alpha: .25),
-              GrindColors.red,
-              counts: widget.counts,
-              tilt: _tilt,
-            ),
+        child: CustomPaint(
+          painter: _MusclePainter(
+            widget.counts.keys.toSet(),
+            ink.withValues(alpha: .12),
+            ink.withValues(alpha: .25),
+            GrindColors.red,
+            counts: widget.counts,
+            tilt: _tilt,
+            side: widget.side,
+            selected: widget.selected,
           ),
+          child: widget.side == null ? null : const SizedBox.expand(),
         ),
       ),
     );
+    return widget.side == null
+        ? AspectRatio(aspectRatio: 1.12, child: figure)
+        : figure;
   }
 }
 
@@ -271,10 +439,18 @@ class _EquipmentPainter extends CustomPainter {
 // outlined region is mirrored so its position and emphasis stay consistent.
 class _MusclePainter extends CustomPainter {
   _MusclePainter(this.regions, this.muscle, this.line, this.accent,
-      {this.cropped = false, this.counts, this.tilt})
+      {this.cropped = false,
+      this.counts,
+      this.tilt,
+      this.side,
+      this.earlier = const {},
+      this.selected})
       : super(repaint: tilt);
 
   final bool cropped;
+  final MuscleSide? side;
+  final Set<MuscleRegion> earlier;
+  final MuscleRegion? selected;
   final Map<MuscleRegion, int>? counts;
   final ValueListenable<double>? tilt;
 
@@ -422,6 +598,14 @@ class _MusclePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (side case final view?) {
+      final scale = MuscleDiagramGeometry._scale(size);
+      final origin = MuscleDiagramGeometry._origin(size, scale);
+      canvas.translate(origin.dx, origin.dy);
+      canvas.scale(scale);
+      _figure(canvas, MuscleDiagramGeometry._paths(view));
+      return;
+    }
     if (cropped) {
       final frontCount = regions.where(_front.containsKey).length;
       final backCount = regions.where(_back.containsKey).length;
@@ -470,13 +654,30 @@ class _MusclePainter extends CustomPainter {
       canvas.drawPath(_outline, stroke);
       for (final entry in anatomy.entries) {
         final paint = Paint()
-          ..color =
-              counts == null && regions.contains(entry.key) ? accent : muscle;
+          ..color = counts == null && regions.contains(entry.key)
+              ? accent
+              : earlier.contains(entry.key)
+                  ? accent.withValues(alpha: .45)
+                  : muscle;
         for (final path in entry.value) {
-          canvas.drawPath(path, paint);
+          final focused = selected == entry.key;
+          if (focused) {
+            canvas.save();
+            canvas.translate(0, -2);
+            canvas.drawPath(
+              path,
+              Paint()
+                ..color = accent.withValues(alpha: .72)
+                ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+            );
+          }
+          canvas.drawPath(path, focused ? (Paint()..color = accent) : paint);
           final count = counts?[entry.key] ?? 0;
-          if (count > 0) _drawLiquid(canvas, path, count, side == 1);
+          if (count > 0 && !focused) {
+            _drawLiquid(canvas, path, count, side == 1);
+          }
           canvas.drawPath(path, stroke);
+          if (focused) canvas.restore();
         }
       }
       canvas.restore();
@@ -525,6 +726,9 @@ class _MusclePainter extends CustomPainter {
       !mapEquals(oldDelegate.counts, counts) ||
       !setEquals(regions, oldDelegate.regions) ||
       cropped != oldDelegate.cropped ||
+      side != oldDelegate.side ||
+      !setEquals(earlier, oldDelegate.earlier) ||
+      selected != oldDelegate.selected ||
       muscle != oldDelegate.muscle ||
       line != oldDelegate.line ||
       accent != oldDelegate.accent;

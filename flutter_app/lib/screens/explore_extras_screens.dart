@@ -1,3 +1,5 @@
+import '../widgets/grind_photo.dart';
+import '../services/grind_haptics.dart';
 import '../widgets/glass.dart';
 import 'activity_history_screen.dart';
 import 'chats_community_screen.dart' show ChatsCommunityScreen, openChatRoom;
@@ -160,8 +162,8 @@ class _LegendsScreenState extends State<LegendsScreen> {
                                 ? Colors.white
                                 : Theme.of(context).colorScheme.onSurface,
                           ),
-                          onSelected: (_) =>
-                              setState(() => _selectedFilter = f),
+                          onSelected: GrindHaptics.choice(
+                              () => setState(() => _selectedFilter = f)),
                         ),
                       );
                     }),
@@ -264,13 +266,6 @@ class _LegendsScreenState extends State<LegendsScreen> {
     final isClassic = legend.category == 'Classic Legend';
     final catColor = GrindColors.mutedOf(context);
     final cloning = _cloningIds.contains(legend.id);
-    final parts = legend.name.trim().split(RegExp(r'\s+'));
-    final initials = parts.length >= 2
-        ? '${parts.first[0]}${parts[1][0]}'.toUpperCase()
-        : (parts.isNotEmpty && parts.first.isNotEmpty
-            ? parts.first[0].toUpperCase()
-            : 'L');
-
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
@@ -283,46 +278,7 @@ class _LegendsScreenState extends State<LegendsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                CircleAvatar(
-                  radius: 23,
-                  backgroundColor: catColor.withValues(alpha: 0.16),
-                  child: Text(
-                    initials,
-                    style: TextStyle(
-                      color: catColor,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 15,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        legend.name,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        legend.titleTag,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: _mutedColor(context),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+            _LegendGallery(legend: legend),
             const SizedBox(height: 10),
             Wrap(
               spacing: 6,
@@ -569,6 +525,103 @@ class _LegendsScreenState extends State<LegendsScreen> {
             ),
           )),
         ],
+      ),
+    );
+  }
+}
+
+/// Portraits of one champion. Swipe sideways for more.
+class _LegendGallery extends StatefulWidget {
+  const _LegendGallery({required this.legend});
+
+  final LegendProfile legend;
+
+  @override
+  State<_LegendGallery> createState() => _LegendGalleryState();
+}
+
+class _LegendGalleryState extends State<_LegendGallery> {
+  int _page = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final photos = GrindPhoto.forLegend(widget.legend.id);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(GrindRadii.card),
+      child: AspectRatio(
+        aspectRatio: MediaQuery.sizeOf(context).width >= 600 ? 1.5 : 1.06,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            PageView.builder(
+              itemCount: photos.length,
+              onPageChanged: (page) => setState(() => _page = page),
+              itemBuilder: (_, index) => GrindPhotoView(photos[index]),
+            ),
+            const IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.center,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0x00000000), Color(0xE6000000)],
+                  ),
+                ),
+              ),
+            ),
+            IgnorePointer(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // The frame is fixed, so very large text stops growing here.
+                    MediaQuery.withClampedTextScaling(
+                      maxScaleFactor: 1.25,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(widget.legend.name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: GrindText.pageTitle(context,
+                                  color: Colors.white)),
+                          Text(widget.legend.titleTag,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GrindText.caption(context,
+                                  color: const Color(0xFFE6E1DE))),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    ExcludeSemantics(
+                      child: Row(
+                        children: [
+                          for (var i = 0; i < photos.length; i++)
+                            AnimatedContainer(
+                              duration: GrindLayout.motionDuration(
+                                  context, const Duration(milliseconds: 180)),
+                              width: i == _page ? 18 : 6,
+                              height: 4,
+                              margin: const EdgeInsetsDirectional.only(end: 5),
+                              decoration: BoxDecoration(
+                                color: i == _page
+                                    ? GrindColors.red
+                                    : const Color(0x80FFFFFF),
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -903,8 +956,8 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                               ? Colors.white
                               : Theme.of(context).colorScheme.onSurface,
                         ),
-                        onSelected: (_) =>
-                            setState(() => _selectedScope = scope),
+                        onSelected: GrindHaptics.choice(
+                            () => setState(() => _selectedScope = scope)),
                       ),
                     );
                   }).toList(),
@@ -1370,7 +1423,8 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
               margin: EdgeInsets.zero,
               child: InkWell(
                 borderRadius: BorderRadius.circular(18),
-                onTap: () => setState(() => _selectedScope = item.scope),
+                onTap: () => GrindHaptics.select(_selectedScope, item.scope,
+                    (next) => setState(() => _selectedScope = next)),
                 child: Padding(
                   padding: const EdgeInsets.all(12),
                   child: Column(
@@ -1576,8 +1630,10 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                                 ),
                               ),
                               IconButton(
-                                onPressed: () =>
-                                    liveState.toggleFavorite(ex.name),
+                                onPressed: () {
+                                  GrindHaptics.selection();
+                                  liveState.toggleFavorite(ex.name);
+                                },
                                 icon: Icon(
                                   isFav
                                       ? Icons.favorite_rounded
@@ -1891,8 +1947,10 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                           ),
                           if (splitId > 0)
                             IconButton(
-                              onPressed: () =>
-                                  liveState.toggleFavoriteSplit(splitId),
+                              onPressed: () {
+                                GrindHaptics.selection();
+                                liveState.toggleFavoriteSplit(splitId);
+                              },
                               icon: Icon(
                                 isFav
                                     ? Icons.star_rounded
@@ -2164,7 +2222,8 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                         label: Text(mt[0].toUpperCase() + mt.substring(1)),
                         selected: sel,
                         selectedColor: GrindColors.red,
-                        onSelected: (_) => setSheetState(() => mealType = mt),
+                        onSelected: GrindHaptics.choice(
+                            () => setSheetState(() => mealType = mt)),
                         labelStyle: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,

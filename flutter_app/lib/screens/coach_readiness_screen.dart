@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../widgets/grind_photo.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
@@ -87,16 +88,32 @@ class CoachReadinessScreen extends StatelessWidget {
             else if (!hasHistory)
               const GrindEmptyState(
                 icon: Icons.insights_outlined,
+                photo: GrindPhoto.bench,
                 title: 'No recent training logged',
                 subtitle:
                     'Log a workout to see your readiness and suggestions.',
               )
             else ...[
+              if (suggestionsOnly) ...[
+                GrindPhotoBanner(
+                  photo: GrindPhoto.bench,
+                  title:
+                      '${trainingDays.length} training ${trainingDays.length == 1 ? 'day' : 'days'}',
+                  subtitle: 'Last seven days',
+                ),
+                const SizedBox(height: 14),
+              ],
               if (!suggestionsOnly) ...[
                 DecoratedBox(
-                  decoration: const BoxDecoration(
-                    borderRadius: BorderRadius.all(Radius.circular(24)),
-                    gradient: RadialGradient(
+                  decoration: BoxDecoration(
+                    borderRadius: const BorderRadius.all(Radius.circular(24)),
+                    image: DecorationImage(
+                      image: GrindPhoto.bench.image(context),
+                      fit: BoxFit.cover,
+                      alignment: GrindPhoto.bench.focus,
+                      opacity: .42,
+                    ),
+                    gradient: const RadialGradient(
                       center: Alignment(0, 1),
                       radius: 1.15,
                       colors: [

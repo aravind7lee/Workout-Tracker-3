@@ -9,17 +9,72 @@ import 'package:flutter/rendering.dart'
 import 'package:provider/provider.dart';
 
 import '../models/app_models.dart';
+import '../services/grind_haptics.dart';
 import '../state/app_state.dart';
 import '../screens/body_fat_guide_screen.dart';
 import '../theme/app_theme.dart';
+import 'grind_photo.dart';
+
+/// Gives tab changes the same feedback whether tapped or swiped.
+class GrindTabSelection extends StatefulWidget implements PreferredSizeWidget {
+  const GrindTabSelection({super.key, this.controller, required this.child});
+
+  final TabBar child;
+  final TabController? controller;
+
+  @override
+  Size get preferredSize => child.preferredSize;
+
+  @override
+  State<GrindTabSelection> createState() => _GrindTabSelectionState();
+}
+
+class _GrindTabSelectionState extends State<GrindTabSelection> {
+  TabController? _controller;
+  int? _index;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _listen();
+  }
+
+  @override
+  void didUpdateWidget(covariant GrindTabSelection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _listen();
+  }
+
+  void _listen() {
+    final controller = widget.controller ?? DefaultTabController.of(context);
+    if (controller == _controller) return;
+    _controller?.removeListener(_changed);
+    _controller = controller;
+    _index = controller.index;
+    controller.addListener(_changed);
+  }
+
+  void _changed() {
+    final index = _controller!.index;
+    GrindHaptics.select(_index, index, (next) => _index = next);
+  }
+
+  @override
+  void dispose() {
+    _controller?.removeListener(_changed);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
 
 const grindLogoImage =
     ResizeImage(AssetImage('assets/images/logo.png'), width: 640);
 const grindTrainingFloorImage =
-    ResizeImage(AssetImage('assets/images/training-floor.jpg'), width: 1200);
-const grindStrengthImage = ResizeImage(
-    AssetImage('assets/images/strength-equipment.jpg'),
-    width: 1000);
+    ResizeImage(AssetImage('assets/photos/floor.webp'), width: 1280);
+const grindStrengthImage =
+    ResizeImage(AssetImage('assets/photos/dumbbells.webp'), width: 1280);
 
 const grindMonochrome = ColorFilter.matrix(<double>[
   .2126,
@@ -354,16 +409,16 @@ class GrindAdaptiveTiles extends StatelessWidget {
 
 class GrindTrainingHero extends StatelessWidget {
   final Widget child;
-  final String asset;
+  final GrindPhoto photo;
   final double minimumHeight;
-  final Alignment imageAlignment;
+  final Alignment? imageAlignment;
 
   const GrindTrainingHero({
     super.key,
     required this.child,
-    this.asset = 'assets/images/training-floor.jpg',
+    this.photo = GrindPhoto.floor,
     this.minimumHeight = 222,
-    this.imageAlignment = Alignment.center,
+    this.imageAlignment,
   });
 
   @override
@@ -378,23 +433,8 @@ class GrindTrainingHero extends StatelessWidget {
           child: Stack(
             children: [
               Positioned.fill(
-                child: ColorFiltered(
-                  colorFilter: grindMonochrome,
-                  child: Image(
-                    image: switch (asset) {
-                      'assets/images/training-floor.jpg' =>
-                        grindTrainingFloorImage,
-                      'assets/images/strength-equipment.jpg' =>
-                        grindStrengthImage,
-                      _ => AssetImage(asset),
-                    },
-                    fit: BoxFit.cover,
-                    alignment: imageAlignment,
-                    gaplessPlayback: true,
-                    filterQuality: FilterQuality.medium,
-                    excludeFromSemantics: true,
-                  ),
-                ),
+                child: GrindPhotoView(photo,
+                    parallax: true, alignment: imageAlignment),
               ),
               const Positioned.fill(
                 child: DecoratedBox(
@@ -403,11 +443,11 @@ class GrindTrainingHero extends StatelessWidget {
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       colors: [
-                        Color(0x33000000),
-                        Color(0x8C000000),
-                        Color(0xF5000000)
+                        Color(0x73000000),
+                        Color(0x2E000000),
+                        Color(0xE6000000)
                       ],
-                      stops: [0, 0.5, 1],
+                      stops: [0, 0.38, 1],
                     ),
                   ),
                 ),
@@ -949,6 +989,9 @@ class GrindEmptyState extends StatelessWidget {
   final String? actionLabel;
   final VoidCallback? onAction;
 
+  /// Shown in place of the plain icon.
+  final GrindPhoto? photo;
+
   const GrindEmptyState({
     super.key,
     required this.icon,
@@ -956,6 +999,7 @@ class GrindEmptyState extends StatelessWidget {
     required this.subtitle,
     this.actionLabel,
     this.onAction,
+    this.photo,
   });
 
   @override
@@ -966,15 +1010,18 @@ class GrindEmptyState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(
-              color: GrindColors.cardOf(context),
-              shape: BoxShape.circle,
+          if (photo case final photo?)
+            GrindPhotoThumb(photo, size: 112, radius: 56)
+          else
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: GrindColors.cardOf(context),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 24, color: GrindColors.textOf(context)),
             ),
-            child: Icon(icon, size: 24, color: GrindColors.textOf(context)),
-          ),
           const SizedBox(height: 18),
           Text(
             title,
@@ -1076,6 +1123,10 @@ enum GrindSkeletonLayout {
   volume,
   photo,
   report,
+  achievements,
+  olderMessages,
+  barcodeLookup,
+  todayWorkout,
 }
 
 class GrindSkeletonState extends StatefulWidget {
@@ -1281,6 +1332,29 @@ class _SkeletonContent extends StatelessWidget {
             ]),
             _block(44, radius: 22),
           ],
+        GrindSkeletonLayout.todayWorkout => [
+            _line(.56, 18),
+            _line(.83),
+            _line(.55, 48),
+          ],
+        GrindSkeletonLayout.achievements => [
+            _card([_line(.57, 24), _line(.82), _block(6), _tiles(4, 24)]),
+            _tiles(3, 42, radius: 22),
+            for (var i = 0; i < 2; i++)
+              _card([_entry(icon: 40), _line(.34), _block(6)]),
+          ],
+        GrindSkeletonLayout.olderMessages => [
+            FractionallySizedBox(
+              alignment: AlignmentDirectional.centerStart,
+              widthFactor: .61,
+              child: _block(38, radius: 16),
+            ),
+          ],
+        GrindSkeletonLayout.barcodeLookup => [
+            _card([_line(.68, 20), _line(.44), _block(48, radius: 12)]),
+            _tiles(2, 56),
+            _tiles(2, 56),
+          ],
         GrindSkeletonLayout.reminders => [
             _entry(title: .72),
             _card([_line(.36, 13), _line(.22, 30), _tiles(7, 34)]),
@@ -1481,7 +1555,7 @@ class GrindSideMenuDrawer extends StatelessWidget {
   final VoidCallback onOpenProfile;
   final VoidCallback onOpenSettings;
   final VoidCallback? onOpenActivityHistory;
-  final VoidCallback onLogout;
+  final VoidCallback onSignIn;
 
   const GrindSideMenuDrawer({
     super.key,
@@ -1503,7 +1577,7 @@ class GrindSideMenuDrawer extends StatelessWidget {
     required this.onOpenProfile,
     required this.onOpenSettings,
     this.onOpenActivityHistory,
-    required this.onLogout,
+    required this.onSignIn,
   });
 
   @override
@@ -1856,24 +1930,26 @@ class GrindSideMenuDrawer extends StatelessWidget {
                             : GrindColors.red.withValues(alpha: 0.08),
                       ),
                   ],
-                  const SizedBox(height: 18),
-                  OutlinedButton.icon(
-                    onPressed: () => selectAndRun(onLogout),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: GrindColors.redTextOf(context),
-                      side: BorderSide(color: border),
-                      minimumSize: const Size.fromHeight(48),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(GrindRadii.md),
+                  if (user?.isOfflineGuest == true) ...[
+                    const SizedBox(height: 18),
+                    OutlinedButton.icon(
+                      onPressed: () => selectAndRun(onSignIn),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: GrindColors.redTextOf(context),
+                        side: BorderSide(color: border),
+                        minimumSize: const Size.fromHeight(48),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(GrindRadii.md),
+                        ),
+                      ),
+                      icon: const Icon(Icons.login_rounded, size: 18),
+                      label: const Text(
+                        'Sign in',
+                        style: TextStyle(
+                            fontSize: 14, fontWeight: FontWeight.w800),
                       ),
                     ),
-                    icon: const Icon(Icons.logout_rounded, size: 18),
-                    label: const Text(
-                      'Log out',
-                      style:
-                          TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-                    ),
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -2040,21 +2116,127 @@ class GrindBarbell extends StatelessWidget {
   }
 }
 
+/// Displays completed working sets with one plate per side per set.
+class GrindLiveBarbell extends StatefulWidget {
+  const GrindLiveBarbell({super.key, required this.sets, this.addedSet});
+
+  final Map<String, double> sets;
+  final String? addedSet;
+
+  @override
+  State<GrindLiveBarbell> createState() => _GrindLiveBarbellState();
+}
+
+class _GrindLiveBarbellState extends State<GrindLiveBarbell>
+    with SingleTickerProviderStateMixin {
+  late final _slide = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 240), value: 1);
+
+  @override
+  void didUpdateWidget(covariant GrindLiveBarbell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.addedSet != null &&
+        !oldWidget.sets.containsKey(widget.addedSet) &&
+        widget.sets.containsKey(widget.addedSet) &&
+        !MediaQuery.disableAnimationsOf(context) &&
+        TickerMode.of(context)) {
+      _slide.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _slide.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = widget.sets.entries.take(8).toList();
+    final extra = widget.sets.length - visible.length;
+    final maxWeight = widget.sets.values.fold<double>(
+        0, (heaviest, weight) => weight > heaviest ? weight : heaviest);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final barColor = GrindColors.mutedOf(context);
+    final plateColor = GrindColors.redTextOf(context);
+    final barbell = AnimatedBuilder(
+      animation: _slide,
+      builder: (context, _) => CustomPaint(
+        size: const Size(double.infinity, 56),
+        painter: _BarbellPainter(
+          plates: visible.map((set) => set.value).toList(),
+          maxPlate: maxWeight > 0 ? maxWeight : 1,
+          barColor: barColor,
+          plateColor: plateColor,
+          slideIndex: visible.indexWhere((set) => set.key == widget.addedSet),
+          slideProgress:
+              reduceMotion ? 1 : Curves.easeOutCubic.transform(_slide.value),
+          compact: true,
+        ),
+      ),
+    );
+    return Semantics(
+      label: '${widget.sets.length} completed working sets',
+      excludeSemantics: true,
+      child: Align(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 416),
+          child: extra == 0
+              ? barbell
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    final label = '+$extra sets';
+                    final style = GrindText.mono(context);
+                    final measure = TextPainter(
+                      text: TextSpan(text: label, style: style),
+                      textDirection: Directionality.of(context),
+                      textScaler: MediaQuery.textScalerOf(context),
+                    )..layout();
+                    final labelWidth = measure.width.ceilToDouble();
+                    measure.dispose();
+                    final count = Text(label, style: style);
+                    if (constraints.maxWidth < 224 + labelWidth + 8) {
+                      return Column(children: [barbell, count]);
+                    }
+                    return Row(children: [
+                      Expanded(child: barbell),
+                      const SizedBox(width: 8),
+                      count,
+                    ]);
+                  },
+                ),
+        ),
+      ),
+    );
+  }
+}
+
 class _BarbellPainter extends CustomPainter {
   _BarbellPainter({
     required this.plates,
     required this.maxPlate,
     required this.barColor,
     required this.plateColor,
+    this.slideIndex = -1,
+    this.slideProgress = 1,
+    this.compact = false,
   });
 
   final List<double> plates;
   final double maxPlate;
+  final int slideIndex;
+  final double slideProgress;
+  final bool compact;
   final Color barColor;
   final Color plateColor;
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (compact) {
+      _paintCompact(canvas, size);
+      return;
+    }
     final cy = size.height / 2;
     final bar = Paint()
       ..color = barColor
@@ -2080,11 +2262,14 @@ class _BarbellPainter extends CustomPainter {
     const gap = 2.0;
     void drawSide(bool left) {
       var x = left ? innerGap - gap - plateW : size.width - innerGap + gap;
-      for (final p in plates) {
+      for (final (index, p) in plates.indexed) {
+        final shift = index == slideIndex
+            ? (left ? -1 : 1) * (1 - slideProgress) * plateW * 2
+            : 0.0;
         final h = size.height * (0.42 + 0.58 * (p / maxPlate).clamp(0.2, 1.0));
         canvas.drawRRect(
           RRect.fromRectAndRadius(
-            Rect.fromLTWH(x, cy - h / 2, plateW, h),
+            Rect.fromLTWH(x + shift, cy - h / 2, plateW, h),
             const Radius.circular(2),
           ),
           fill,
@@ -2097,8 +2282,58 @@ class _BarbellPainter extends CustomPainter {
     drawSide(false);
   }
 
+  void _paintCompact(Canvas canvas, Size size) {
+    final center = size.width / 2;
+    final cy = size.height / 2;
+    final plateWidth = ((center - 27) / 8 - 2).clamp(9.0, 13.0);
+    const gap = 2.0;
+    const sleeveTip = 16.0;
+    const collarWidth = 5.0;
+    final stack = plates.length * (plateWidth + gap);
+    final collar = (center - stack - sleeveTip - collarWidth).clamp(14.0, 40.0);
+    final end = math.min(center - 4, collar + collarWidth + stack + sleeveTip);
+    final metal = Paint()..color = barColor;
+    final plate = Paint()..color = plateColor;
+    final bevel = Paint()..color = Colors.white.withValues(alpha: .32);
+
+    void block(double x, double width, double height, Paint paint) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x, cy - height / 2, width, height),
+          const Radius.circular(2),
+        ),
+        paint,
+      );
+    }
+
+    block(center - end, end * 2, 4, metal);
+    for (final direction in [-1, 1]) {
+      double x(double distance, double width) =>
+          direction < 0 ? center - distance - width : center + distance;
+
+      final sleeveLength = end - collar;
+      block(x(collar, sleeveLength), sleeveLength, 9, metal);
+      block(x(collar, collarWidth), collarWidth, 19, metal);
+      block(x(end - 3, 3), 3, 12, metal);
+      for (final (i, weight) in plates.indexed) {
+        final travel = i == slideIndex ? 1 - slideProgress : 0.0;
+        final distance = collar + collarWidth + gap + i * (plateWidth + gap);
+        final shift = (end - distance - plateWidth - 2).clamp(0.0, sleeveTip);
+        final edge = x(distance + travel * shift, plateWidth);
+        final height = 17 + 34 * (weight / maxPlate).clamp(0.0, 1.0);
+        block(edge, plateWidth, height, plate);
+        canvas.drawLine(Offset(edge + 2, cy - height / 2 + 3),
+            Offset(edge + 2, cy + height / 2 - 3), bevel);
+      }
+    }
+  }
+
   @override
   bool shouldRepaint(covariant _BarbellPainter old) =>
+      old.slideIndex != slideIndex ||
+      old.slideProgress != slideProgress ||
+      old.maxPlate != maxPlate ||
+      old.compact != compact ||
       old.plates.length != plates.length ||
       old.barColor != barColor ||
       old.plateColor != plateColor ||

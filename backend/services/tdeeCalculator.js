@@ -74,3 +74,5 @@ export function calculateMacros({ tdee, goal, weight }) {
 }
 
 export { ACTIVITY_MULTIPLIERS };
+
+export const nutritionGoalForAge = (age, goal) => age < 18 ? 'maintenance' : goal;

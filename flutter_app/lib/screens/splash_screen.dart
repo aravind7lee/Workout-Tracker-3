@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../widgets/grind_photo.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
@@ -63,15 +64,8 @@ class _SplashScreenState extends State<SplashScreen>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         precacheImage(grindTrainingFloorImage, context, onError: (_, __) {});
-        precacheImage(grindStrengthImage, context, onError: (_, __) {});
+        GrindPhoto.power.warm(context);
         precacheImage(grindLogoImage, context, onError: (_, __) {});
-        // Thumbnails used in lists decode at small sizes; warm them too.
-        precacheImage(
-            const ResizeImage(
-                AssetImage('assets/images/strength-equipment.jpg'),
-                width: 160),
-            context,
-            onError: (_, __) {});
       });
     }
     if (GrindLayout.reduceMotion(context)) {
@@ -96,23 +90,15 @@ class _SplashScreenState extends State<SplashScreen>
       body: Stack(
         fit: StackFit.expand,
         children: [
-          const ColorFiltered(
-            colorFilter: grindMonochrome,
-            child: Image(
-              image: grindStrengthImage,
-              fit: BoxFit.cover,
-              alignment: Alignment(.22, 0),
-              excludeFromSemantics: true,
-            ),
-          ),
+          const GrindPhotoView(GrindPhoto.ember),
           const DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  Color(0x99100D0C),
-                  Color(0xD9100D0C),
+                  Color(0x33100D0C),
+                  Color(0x59100D0C),
                   Color(0xFF100D0C)
                 ],
                 stops: [0, .47, .91],

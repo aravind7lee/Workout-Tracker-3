@@ -97,6 +97,52 @@ import WidgetKit
         }
       }
     }
+    let gymLocation = FlutterMethodChannel(
+      name: "grindx/gym_location", binaryMessenger: registrar.messenger()
+    )
+    gymLocation.setMethodCallHandler { call, result in
+      guard let arguments = call.arguments as? [String: String],
+            let key = arguments["key"],
+            key.range(of: #"^[0-9a-f]{64}$"#, options: .regularExpression) != nil else {
+        result(FlutterError(code: "gym_location", message: "Invalid storage key", details: nil))
+        return
+      }
+      do {
+        let files = FileManager.default
+        var directory = try files.url(
+          for: .applicationSupportDirectory, in: .userDomainMask,
+          appropriateFor: nil, create: true
+        ).appendingPathComponent("GymLocation", isDirectory: true)
+        let url = directory.appendingPathComponent(key, isDirectory: false)
+        switch call.method {
+        case "read":
+          result(files.fileExists(atPath: url.path)
+            ? try String(contentsOf: url, encoding: .utf8) : nil)
+        case "write":
+          guard let location = arguments["location"], location.utf8.count <= 128 else {
+            result(FlutterError(code: "gym_location", message: "Invalid location", details: nil))
+            return
+          }
+          try files.createDirectory(at: directory, withIntermediateDirectories: true)
+          var resources = URLResourceValues()
+          resources.isExcludedFromBackup = true
+          try directory.setResourceValues(resources)
+          try Data(location.utf8).write(to: url, options: [.atomic, .completeFileProtection])
+          result(nil)
+        case "remove":
+          if files.fileExists(atPath: url.path) {
+            try files.removeItem(at: url)
+          }
+          result(nil)
+        default:
+          result(FlutterMethodNotImplemented)
+        }
+      } catch {
+        result(FlutterError(
+          code: "gym_location", message: "Gym location storage is unavailable", details: nil
+        ))
+      }
+    }
     let channel = FlutterMethodChannel(
       name: "grindx/device_clock", binaryMessenger: registrar.messenger()
     )

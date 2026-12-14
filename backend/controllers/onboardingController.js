@@ -2,7 +2,7 @@ import User from '../models/User.js';
 import Plan from '../models/Plan.js';
 import NutritionGoal from '../models/NutritionGoal.js';
 import { recommendSplit } from '../services/splitRecommendationEngine.js';
-import { calculateMacros, calculateTDEE } from '../services/tdeeCalculator.js';
+import { calculateMacros, calculateTDEE, nutritionGoalForAge } from '../services/tdeeCalculator.js';
 import { emitToUser } from '../services/realtimeGateway.js';
 
 const GOALS = ['deficit', 'maintenance', 'bulk', 'strength', 'recomposition'];
@@ -117,7 +117,7 @@ const upsertNutritionGoals = async (userId, profile, macros) => NutritionGoal.fi
       dailyProtein: macros.protein,
       dailyCarbs: macros.carbs,
       dailyFat: macros.fat,
-      goal: profile.goal,
+      goal: nutritionGoalForAge(profile.metrics.age, profile.goal),
       weight: profile.metrics.currentWeight,
       height: profile.metrics.height,
       age: profile.metrics.age,
@@ -151,7 +151,7 @@ export const completeOnboarding = async (req, res) => {
     });
     const macros = calculateMacros({
       tdee,
-      goal: profile.goal,
+      goal: nutritionGoalForAge(profile.metrics.age, profile.goal),
       weight: profile.metrics.currentWeight
     });
 
@@ -290,7 +290,7 @@ export const recalculateTDEE = async (req, res) => {
       gender: profile.metrics.gender,
       activityLevel: profile.activityLevel
     });
-    const macros = calculateMacros({ tdee, goal: profile.goal, weight });
+    const macros = calculateMacros({ tdee, goal: nutritionGoalForAge(profile.metrics.age, profile.goal), weight });
     const nutritionGoals = await upsertNutritionGoals(user._id, profile, macros);
 
     user.metrics.currentWeight = weight;

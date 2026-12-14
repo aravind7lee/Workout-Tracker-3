@@ -2,6 +2,7 @@ import 'activity_history_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../widgets/grind_photo.dart';
 import '../models/app_models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
@@ -88,12 +89,12 @@ class _BodyWeightScreenState extends State<BodyWeightScreen> {
       appBar: AppBar(title: const Text('Log body weight'), actions: [
         if (context.watch<AppState>().bodyMetrics.fold<BodyMetricRecord?>(
                 null,
-                (newest, m) => newest == null || m.date.isAfter(newest.date)
-                    ? m
-                    : newest)
+                (newest, m) =>
+                    newest == null || m.date.isAfter(newest.date) ? m : newest)
             case final latest?)
           SendToUsersButton(
-            summary: 'Body weight · ${MaterialLocalizations.of(context).formatMediumDate(latest.date.toLocal())}\n'
+            summary:
+                'Body weight · ${MaterialLocalizations.of(context).formatMediumDate(latest.date.toLocal())}\n'
                 '${(latest.weight * factor).toStringAsFixed(1)} $unit'
                 '${latest.bodyFatPercentage == null ? '' : ' · ${latest.bodyFatPercentage}% body fat'}',
           ),
@@ -106,6 +107,13 @@ class _BodyWeightScreenState extends State<BodyWeightScreen> {
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
             children: [
               const GrindDataNotice(),
+              GrindPhotoBanner(
+                photo: context.read<AppState>().currentUser?.gender == 'female'
+                    ? GrindPhoto.mirror
+                    : GrindPhoto.silhouette,
+                title: 'Body weight',
+              ),
+              const SizedBox(height: 14),
               GrindSurfaceCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

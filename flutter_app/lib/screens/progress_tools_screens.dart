@@ -2,6 +2,7 @@ import 'activity_history_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../widgets/grind_photo.dart';
 import '../models/app_models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
@@ -174,6 +175,7 @@ class RecordsScreen extends StatelessWidget {
                         else
                           const GrindEmptyState(
                             icon: Icons.emoji_events_outlined,
+                            photo: GrindPhoto.ember,
                             title: 'No records yet',
                             subtitle:
                                 'Log a weighted set to see your best lifts.',

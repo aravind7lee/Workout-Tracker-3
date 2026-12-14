@@ -54,6 +54,11 @@ class GrindColors {
   static const lightDelta = Color(0xFF216853);
   static const darkDelta = Color(0xFF65B99E);
 
+  static Color fuelFatOf(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+          ? const Color(0xFFDDB26C)
+          : const Color(0xFFA66A1C);
+
   static Color deltaOf(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark ? darkDelta : lightDelta;
 

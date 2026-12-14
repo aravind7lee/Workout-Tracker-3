@@ -1,12 +1,15 @@
+import 'nutrition_workbench.dart';
+import '../widgets/grind_warm_list.dart';
+import '../widgets/grind_photo.dart';
+import '../data/nutrition_features.dart';
+import '../widgets/food_barcode_scanner.dart';
 import 'dart:async';
-import 'package:mobile_scanner/mobile_scanner.dart';
-import '../services/barcode_food_lookup.dart';
+import '../services/grind_haptics.dart';
 import '../widgets/glass.dart';
 import 'activity_history_screen.dart';
 import 'dart:math' as math;
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../models/app_models.dart';
 import '../services/api_service.dart';
@@ -15,7 +18,10 @@ import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
 
 class NutritionScreen extends StatefulWidget {
-  const NutritionScreen({super.key});
+  const NutritionScreen(
+      {super.key, this.openTargets = false, this.openCustomMeal = false});
+
+  final bool openTargets, openCustomMeal;
 
   @override
   State<NutritionScreen> createState() => _NutritionScreenState();
@@ -96,6 +102,17 @@ class _NutritionScreenState extends State<NutritionScreen> {
     super.initState();
     _quickMealType = _defaultMealTypeForNow();
     _selectedDate = _dateOnly(DateTime.now());
+    if (widget.openTargets || widget.openCustomMeal) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final state = context.read<AppState>();
+        if (widget.openTargets) {
+          _openEditTargetsDialog(state);
+        } else {
+          _openCustomMealModal(state);
+        }
+      });
+    }
   }
 
   @override
@@ -149,13 +166,17 @@ class _NutritionScreenState extends State<NutritionScreen> {
     final picked = await showDatePicker(
       context: context,
       initialDate: initial,
+      builder: GrindHaptics.confirmedDatePicker,
       firstDate: DateTime(2020),
       lastDate: today,
     );
     if (picked != null && mounted) {
-      setState(() => _selectedDate = _dateOnly(picked));
+      _selectDate(picked);
     }
   }
+
+  void _selectDate(DateTime date) => GrindHaptics.select(_selectedDate,
+      _dateOnly(date), (next) => setState(() => _selectedDate = next));
 
   static const List<({String id, String label, String subtitle, IconData icon})>
       _mealPeriods = [
@@ -262,7 +283,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
       return;
     }
     final food = await Navigator.of(context).push<Object>(
-      MaterialPageRoute(builder: (_) => const _BarcodeFoodScanner()),
+      MaterialPageRoute(builder: (_) => const FoodBarcodeScanner()),
     );
     if (!mounted) return;
     if (food is FoodCatalogItem) {
@@ -1175,8 +1196,11 @@ class _NutritionScreenState extends State<NutritionScreen> {
                           return ChoiceChip(
                             label: Text(e.value),
                             selected: selected,
-                            onSelected: (_) =>
-                                setDialogState(() => selectedGoal = e.key),
+                            onSelected: (_) => GrindHaptics.select(
+                                selectedGoal,
+                                e.key,
+                                (next) =>
+                                    setDialogState(() => selectedGoal = next)),
                             selectedColor: GrindColors.red,
                             backgroundColor: _cardColor(ctx),
                             side: BorderSide(
@@ -1247,6 +1271,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
                       goalType: selectedGoal,
                     );
                     await state.updateNutritionTargets(updated);
+                    unawaited(GrindHaptics.light());
                     if (!ctx.mounted) return;
                     Navigator.of(ctx).pop();
                     _showSnack('Nutrition targets updated');
@@ -1458,6 +1483,8 @@ class _NutritionScreenState extends State<NutritionScreen> {
                               ),
                               selected: gender == g,
                               onSelected: (_) {
+                                if (gender == g) return;
+                                unawaited(GrindHaptics.selection());
                                 setSheetState(() => gender = g);
                                 runCalculation(tryCloud: false);
                               },
@@ -1579,6 +1606,8 @@ class _NutritionScreenState extends State<NutritionScreen> {
                             label: Text(e.value),
                             selected: selected,
                             onSelected: (_) {
+                              if (goal == e.key) return;
+                              unawaited(GrindHaptics.selection());
                               setSheetState(() => goal = e.key);
                               runCalculation(tryCloud: false);
                             },
@@ -1622,34 +1651,25 @@ class _NutritionScreenState extends State<NutritionScreen> {
                                     letterSpacing: 0.7,
                                   ),
                                 ),
-                                if (calculatingOnline)
-                                  const SizedBox(
-                                    width: 14,
-                                    height: 14,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                else
-                                  TextButton(
-                                    onPressed: () =>
-                                        runCalculation(tryCloud: true),
-                                    style: TextButton.styleFrom(
-                                      minimumSize: const Size(48, 48),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      state.isCloudUser && state.isOnline
-                                          ? 'Recalculate'
-                                          : 'Recalculate',
-                                      style: const TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
+                                TextButton(
+                                  onPressed: calculatingOnline
+                                      ? null
+                                      : () => runCalculation(tryCloud: true),
+                                  style: TextButton.styleFrom(
+                                    minimumSize: const Size(48, 48),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10),
                                   ),
+                                  child: calculatingOnline
+                                      ? const SizedBox.square(
+                                          dimension: 14,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            semanticsLabel: 'Recalculating',
+                                          ),
+                                        )
+                                      : const Text('Recalculate'),
+                                ),
                               ],
                             ),
                             const SizedBox(height: 8),
@@ -1743,6 +1763,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
                             }
                             await runCalculation(tryCloud: false);
                             await state.updateNutritionTargets(result.targets);
+                            unawaited(GrindHaptics.light());
                             if (!ctx.mounted) return;
                             Navigator.of(ctx).pop();
                             _showSnack(
@@ -1884,8 +1905,11 @@ class _NutritionScreenState extends State<NutritionScreen> {
                           return ChoiceChip(
                             label: Text(_formatMealType(type)),
                             selected: selected,
-                            onSelected: (_) =>
-                                setSheetState(() => selectedType = type),
+                            onSelected: (_) => GrindHaptics.select(
+                                selectedType,
+                                type,
+                                (next) =>
+                                    setSheetState(() => selectedType = next)),
                             selectedColor: GrindColors.red,
                             backgroundColor: _cardColor(ctx),
                             side: BorderSide(
@@ -2254,10 +2278,14 @@ class _NutritionScreenState extends State<NutritionScreen> {
                               child: ChoiceChip(
                                 label: Text(_formatMealType(type)),
                                 selected: selected,
-                                onSelected: (_) => setSheetState(() {
-                                  modalMealType = type;
-                                  _quickMealType = type;
-                                }),
+                                onSelected: (_) => GrindHaptics.select(
+                                  modalMealType,
+                                  type,
+                                  (next) => setSheetState(() {
+                                    modalMealType = next;
+                                    _quickMealType = next;
+                                  }),
+                                ),
                                 selectedColor: GrindColors.neutralMark,
                                 backgroundColor: _cardColor(ctx),
                                 side: BorderSide(
@@ -2288,8 +2316,9 @@ class _NutritionScreenState extends State<NutritionScreen> {
                               child: FilterChip(
                                 label: Text(entry.value),
                                 selected: selected,
-                                onSelected: (_) => setSheetState(
-                                    () => modalCategory = entry.key),
+                                onSelected: GrindHaptics.choice(() =>
+                                    setSheetState(
+                                        () => modalCategory = entry.key)),
                                 selectedColor: GrindColors.red,
                                 checkmarkColor: Colors.white,
                                 backgroundColor: _cardColor(ctx),
@@ -2442,7 +2471,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
     final dateLabel = _formatDatePill(_selectedDate);
 
     final listContent = GrindPageContainer(
-      child: ListView(
+      child: GrindWarmList(
         padding: EdgeInsets.fromLTRB(
           GrindLayout.gutter(context),
           10 + MediaQuery.paddingOf(context).top,
@@ -2450,36 +2479,31 @@ class _NutritionScreenState extends State<NutritionScreen> {
           24 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
-          ...[
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 12,
-              children: [
-                Text('Nutrition', style: GrindText.pageTitle(context)),
-                Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    IconButton(
-                      tooltip: 'Scan barcode',
-                      onPressed: () => _scanFood(state),
-                      icon: const Icon(Icons.qr_code_scanner_rounded),
-                    ),
-                    TextButton.icon(
-                      onPressed: () => _openCustomMealModal(state),
-                      style: TextButton.styleFrom(
-                        foregroundColor: GrindColors.redTextOf(context),
-                      ),
-                      icon: const Icon(Icons.add_circle_outline_rounded,
-                          size: 18),
-                      label: const Text('Custom Meal'),
-                    ),
-                  ],
+          GrindPhotoBanner(
+            photo: GrindPhoto.bowl,
+            title: 'Nutrition',
+            subtitle:
+                '${(totals['calories'] ?? 0).round()} of ${targets.calories.round()} kcal',
+          ),
+          Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              IconButton(
+                tooltip: 'Scan barcode',
+                onPressed: () => _scanFood(state),
+                icon: const Icon(Icons.qr_code_scanner_rounded),
+              ),
+              TextButton.icon(
+                onPressed: () => _openCustomMealModal(state),
+                style: TextButton.styleFrom(
+                  foregroundColor: GrindColors.redTextOf(context),
                 ),
-              ],
-            ),
-            const SizedBox(height: 12),
-          ],
+                icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
+                label: const Text('Custom Meal'),
+              ),
+            ],
+          ),
           _buildDateSwitcherBar(context),
           if (selectedMeals.isNotEmpty)
             Align(
@@ -2494,6 +2518,15 @@ class _NutritionScreenState extends State<NutritionScreen> {
           GrindDarkPanel(
             builder: (context) =>
                 _buildSummaryCard(context, state, totals, targets),
+          ),
+          const SizedBox(height: 14),
+          MealSuggestionsPanel(
+            state: state,
+            date: _timestampForSelectedDate(),
+            totals: MealMacros(totals['calories'] ?? 0, totals['protein'] ?? 0,
+                totals['carbs'] ?? 0, totals['fat'] ?? 0),
+            targets: targets,
+            mealType: _quickMealType,
           ),
           const SizedBox(height: 14),
           _buildWeeklyConsistencyCard(context, state, targets),
@@ -2583,10 +2616,8 @@ class _NutritionScreenState extends State<NutritionScreen> {
           children: [
             IconButton(
               tooltip: 'Previous day',
-              onPressed: () => setState(
-                () => _selectedDate =
-                    _selectedDate.subtract(const Duration(days: 1)),
-              ),
+              onPressed: () => _selectDate(DateTime(_selectedDate.year,
+                  _selectedDate.month, _selectedDate.day - 1)),
               icon: const Icon(Icons.chevron_left_rounded),
             ),
             Expanded(
@@ -2636,7 +2667,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
             ),
             if (!isToday)
               TextButton(
-                onPressed: () => setState(() => _selectedDate = today),
+                onPressed: () => _selectDate(today),
                 style: TextButton.styleFrom(
                   minimumSize: const Size(48, 48),
                   padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -2654,10 +2685,8 @@ class _NutritionScreenState extends State<NutritionScreen> {
               tooltip: 'Next day',
               onPressed: isToday
                   ? null
-                  : () => setState(
-                        () => _selectedDate =
-                            _selectedDate.add(const Duration(days: 1)),
-                      ),
+                  : () => _selectDate(DateTime(_selectedDate.year,
+                      _selectedDate.month, _selectedDate.day + 1)),
               icon: const Icon(Icons.chevron_right_rounded),
             ),
           ],
@@ -2705,6 +2734,8 @@ class _NutritionScreenState extends State<NutritionScreen> {
               ),
             ],
           ),
+          const SizedBox(height: 12),
+          FuelCore(macros: MealMacros(cal, pro, carb, fat), targets: targets),
           const SizedBox(height: 16),
           Row(
             children: [
@@ -3261,6 +3292,9 @@ class _NutritionScreenState extends State<NutritionScreen> {
                   onPressed: () async {
                     final next = !state.hydrationRemindersEnabled;
                     await state.setHydrationReminders(next);
+                    if (state.hydrationRemindersEnabled == next) {
+                      unawaited(GrindHaptics.selection());
+                    }
                     _showSnack(next
                         ? 'Water reminders every hour from 10 AM until you hit your goal.'
                         : 'Water reminders turned off.');
@@ -3342,7 +3376,6 @@ class _NutritionScreenState extends State<NutritionScreen> {
                       'Cup ${i + 1} of $totalCups, ${filled ? 'full' : 'empty'}',
                   child: InkWell(
                     onTap: () {
-                      HapticFeedback.selectionClick();
                       state.setWaterCups(cups);
                     },
                     borderRadius: BorderRadius.circular(8),
@@ -3953,7 +3986,10 @@ class _NutritionScreenState extends State<NutritionScreen> {
                     child: ChoiceChip(
                       label: Text(_formatMealType(type)),
                       selected: selected,
-                      onSelected: (_) => setState(() => _quickMealType = type),
+                      onSelected: (_) => GrindHaptics.select(
+                          _quickMealType,
+                          type,
+                          (next) => setState(() => _quickMealType = next)),
                       selectedColor: GrindColors.red,
                       backgroundColor: Theme.of(context).colorScheme.surface,
                       side: BorderSide(
@@ -4016,8 +4052,10 @@ class _NutritionScreenState extends State<NutritionScreen> {
                     child: FilterChip(
                       label: Text(entry.value),
                       selected: selected,
-                      onSelected: (_) =>
-                          setState(() => _selectedCategory = entry.key),
+                      onSelected: (_) => GrindHaptics.select(
+                          _selectedCategory,
+                          entry.key,
+                          (next) => setState(() => _selectedCategory = next)),
                       selectedColor: GrindColors.red,
                       checkmarkColor: Colors.white,
                       backgroundColor: Theme.of(context).colorScheme.surface,
@@ -4289,9 +4327,11 @@ class _NutritionScreenState extends State<NutritionScreen> {
             initialMealType: meal.mealType,
           ),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+            padding: const EdgeInsets.fromLTRB(12, 12, 6, 12),
             child: Row(
               children: [
+                GrindPhotoThumb(GrindPhoto.forMeal(meal.mealType), size: 52),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -4508,7 +4548,7 @@ class _PortionStepButton extends StatelessWidget {
           onTap: onPressed == null
               ? null
               : () {
-                  HapticFeedback.selectionClick();
+                  GrindHaptics.selection();
                   onPressed!();
                 },
           child: SizedBox(
@@ -4526,123 +4566,4 @@ class _PortionStepButton extends StatelessWidget {
       ),
     );
   }
-}
-
-class _BarcodeFoodScanner extends StatefulWidget {
-  const _BarcodeFoodScanner();
-
-  @override
-  State<_BarcodeFoodScanner> createState() => _BarcodeFoodScannerState();
-}
-
-class _BarcodeFoodScannerState extends State<_BarcodeFoodScanner> {
-  final _scanner = MobileScannerController(
-    formats: [
-      BarcodeFormat.ean8,
-      BarcodeFormat.ean13,
-      BarcodeFormat.upcA,
-      BarcodeFormat.upcE,
-      BarcodeFormat.itf,
-      BarcodeFormat.code128
-    ],
-    detectionSpeed: DetectionSpeed.noDuplicates,
-  );
-  bool _loading = false;
-  String? _requestError;
-
-  Future<void> _detect(BarcodeCapture capture) async {
-    if (_loading || _requestError != null) return;
-    final code = capture.barcodes
-        .map((barcode) => barcode.rawValue)
-        .whereType<String>()
-        .where(BarcodeFoodLookup.validCode)
-        .firstOrNull;
-    if (code == null) return;
-    setState(() => _loading = true);
-    try {
-      await _scanner.stop();
-      final food = await BarcodeFoodLookup.find(code);
-      if (mounted) Navigator.pop(context, food);
-    } on BarcodeLookupFailure catch (failure) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _requestError = switch (failure) {
-          BarcodeLookupFailure.unknown =>
-            'That barcode wasn’t found in Open Food Facts.',
-          BarcodeLookupFailure.incomplete =>
-            'This product is missing calories or macros.',
-          BarcodeLookupFailure.unavailable =>
-            'Couldn’t reach Open Food Facts. Check your connection.',
-        };
-      });
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          _requestError =
-              'Scan unavailable. Enter the nutrition values manually.';
-        });
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    unawaited(_scanner.dispose());
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Scan a food barcode')),
-        body: SafeArea(
-          child: Column(
-            children: [
-              Expanded(
-                child: _loading
-                    ? const Center(child: CircularProgressIndicator())
-                    : _requestError != null
-                        ? Center(
-                            child: Padding(
-                                padding: const EdgeInsets.all(20),
-                                child: Text(_requestError!)))
-                        : MobileScanner(
-                            controller: _scanner,
-                            onDetect: _detect,
-                            errorBuilder: (_, error) => Center(
-                                child: Padding(
-                              padding: const EdgeInsets.all(20),
-                              child: Text(error.errorCode ==
-                                      MobileScannerErrorCode.permissionDenied
-                                  ? 'Camera access is off. You can enter the label manually.'
-                                  : 'Camera unavailable. Enter the label manually.'),
-                            )),
-                          ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    if (_requestError != null)
-                      OutlinedButton(
-                        onPressed: () {
-                          setState(() => _requestError = null);
-                          unawaited(_scanner.start().catchError((Object _) {}));
-                        },
-                        child: const Text('Scan again'),
-                      ),
-                    FilledButton(
-                        onPressed: () => Navigator.pop(context, true),
-                        child: const Text('Enter manually')),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
 }

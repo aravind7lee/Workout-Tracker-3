@@ -1,3 +1,7 @@
+import 'dart:async';
+import '../widgets/grind_photo.dart';
+import '../widgets/pull_to_load.dart';
+import '../services/grind_haptics.dart';
 import '../widgets/glass.dart';
 import 'activity_history_screen.dart';
 import 'package:fl_chart/fl_chart.dart';
@@ -6,21 +10,29 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../models/app_models.dart';
+import '../data/cardio_feature_metrics.dart';
+import '../data/step_features.dart';
+import '../widgets/step_feature_cards.dart';
+import '../widgets/cardio_route_extras.dart';
 import '../services/gps_tracker_service.dart';
 import '../services/step_tracker_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/cardio_route_map.dart';
+import '../widgets/recorded_route_replay.dart';
 import '../widgets/grindx_widgets.dart';
 
 class CardioStepsScreen extends StatefulWidget {
-  const CardioStepsScreen({super.key});
+  const CardioStepsScreen({super.key, this.startRun = false});
+
+  final bool startRun;
 
   @override
   State<CardioStepsScreen> createState() => _CardioStepsScreenState();
 }
 
-class _CardioStepsScreenState extends State<CardioStepsScreen> {
+class _CardioStepsScreenState extends State<CardioStepsScreen>
+    with WidgetsBindingObserver {
   static const List<({String label, IconData icon})> _activities = [
     (label: 'Running', icon: Icons.directions_run_rounded),
     (label: 'Walking', icon: Icons.directions_walk_rounded),
@@ -50,8 +62,23 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
   int _stepHistoryDays = 7;
   bool _submittingSession = false;
   bool _statsExpanded = false;
+  Timer? _hourBoundary;
   CardioSessionRecord? _referenceRoute;
   CardioRoutePoint? _previewPosition;
+  List<CardioRoutePoint>? _raceGuide;
+  GhostRace? _race;
+
+  RaceFrame? _raceFrame(AppState state) {
+    final points = _referenceRoute?.routePoints;
+    if (points != _raceGuide) {
+      _raceGuide = points;
+      _race = points == null ? null : GhostRace(points);
+    }
+    return _race?.at(
+        state.gpsMovingSeconds.toDouble(),
+        state.gpsLivePosition ?? state.gpsRoutePoints.lastOrNull,
+        state.gpsDistanceKm * 1000);
+  }
 
   bool _canUseGps(String activity) => const {
         'Running',
@@ -63,6 +90,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
       }.contains(activity);
 
   void _selectActivity(AppState state, String activity) {
+    if (activity != state.cardioActivityType) GrindHaptics.selection();
     state.setCardioActivityAndIntensity(activityType: activity);
     state.setCardioTrackGps(state.gpsSupportedPlatform && _canUseGps(activity));
     setState(() {
@@ -75,9 +103,49 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _autoPreview(context.read<AppState>());
+      if (!mounted) return;
+      final state = context.read<AppState>();
+      if (state.initialized) _scheduleHourRefresh();
+      if (widget.startRun &&
+          !state.cardioHasActiveSession &&
+          !state.cardioBusy) {
+        _selectActivity(state, 'Running');
+        _toggleRecording(state);
+      } else {
+        _autoPreview(state);
+      }
     });
+  }
+
+  void _scheduleHourRefresh() {
+    _hourBoundary?.cancel();
+    final now = DateTime.now();
+    final next = DateTime(now.year, now.month, now.day, now.hour + 1);
+    _hourBoundary = Timer(next.difference(now), () {
+      if (!mounted) return;
+      setState(() {});
+      _scheduleHourRefresh();
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _hourBoundary?.cancel();
+    if (state == AppLifecycleState.resumed &&
+        mounted &&
+        context.read<AppState>().initialized) {
+      setState(() {});
+      _scheduleHourRefresh();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _hourBoundary?.cancel();
+    super.dispose();
   }
 
   /// Shows the map straight away from the cached location, then sharpens it
@@ -387,12 +455,12 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                                     fontWeight: FontWeight.w700,
                                     fontSize: 12,
                                   ),
-                                  onSelected: (_) {
+                                  onSelected: GrindHaptics.choice(() {
                                     setSheet(() {
                                       modalActivity = a.label;
                                       titleCtrl.text = '${a.label} Session';
                                     });
-                                  },
+                                  }),
                                 ),
                               );
                             }).toList(),
@@ -482,8 +550,8 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
                               ),
-                              onSelected: (_) =>
-                                  setSheet(() => modalIntensity = level),
+                              onSelected: GrindHaptics.choice(
+                                  () => setSheet(() => modalIntensity = level)),
                             );
                           }).toList(),
                         ),
@@ -612,6 +680,8 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
     showGlassSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
@@ -626,9 +696,9 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
               ),
               const SizedBox(height: 14),
               if (session.routePoints.length >= 2)
-                CardioRouteMap(
-                  points: session.routePoints,
-                  height: 220,
+                RecordedRouteReplay(
+                  session: session,
+                  isImperial: isImperial,
                 )
               else
                 const GrindEmptyState(
@@ -638,26 +708,31 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                       'Fewer than 2 verified GPS coordinates were captured for this session.',
                 ),
               const SizedBox(height: 14),
-              Row(
+              ElevationRibbon(
+                  points: session.routePoints, imperial: isImperial),
+              if (session.routePoints.length >= 2)
+                TextButton.icon(
+                  onPressed: () => showRoutePoster(ctx, session, isImperial),
+                  icon: const Icon(Icons.image_outlined),
+                  label: const Text('Route poster'),
+                ),
+              const SizedBox(height: 14),
+              GrindAdaptiveTiles(
+                minTileWidth: 142,
                 children: [
-                  Expanded(
-                    child: GrindMetricTile(
-                      icon: Icons.straighten_rounded,
-                      accent: GrindColors.neutralMark,
-                      label: session.distanceSource == 'gps_measured'
-                          ? 'GPS Distance'
-                          : 'Distance',
-                      value: '${distVal.toStringAsFixed(2)} $distUnit',
-                    ),
+                  GrindMetricTile(
+                    icon: Icons.straighten_rounded,
+                    accent: GrindColors.neutralMark,
+                    label: session.distanceSource == 'gps_measured'
+                        ? 'GPS Distance'
+                        : 'Distance',
+                    value: '${distVal.toStringAsFixed(2)} $distUnit',
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: GrindMetricTile(
-                      icon: Icons.speed_rounded,
-                      accent: GrindColors.neutralMark,
-                      label: 'Avg Pace',
-                      value: pace,
-                    ),
+                  GrindMetricTile(
+                    icon: Icons.speed_rounded,
+                    accent: GrindColors.neutralMark,
+                    label: 'Avg Pace',
+                    value: pace,
                   ),
                 ],
               ),
@@ -722,6 +797,9 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
             .fold<int>(0, (acc, s) => acc + s.durationSeconds) ~/
         60;
 
+    final rescue = goalRescue(DateTime.now(), today, state.dailySteps,
+        recentSessions: state.cardioSessions);
+
     final filteredSessions = state.cardioSessions.where((s) {
       if (_historyFilter == 'Measured') return s.source == 'measured_timer';
       if (_historyFilter == 'GPS Route') return s.hasGpsRoute;
@@ -771,8 +849,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
         ],
       ),
       body: SafeArea(
-        child: RefreshIndicator(
-          color: GrindColors.red,
+        child: PullToLoad(
           onRefresh: () async {
             if (state.isCloudUser && state.isOnline) {
               await state.loadCardioSummary();
@@ -783,9 +860,48 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 28),
               children: [
+                GrindPhotoBanner(
+                  photo: GrindPhoto.treadmills,
+                  title: '$weekCardioMins min this week',
+                  subtitle: 'Cardio in the last seven days',
+                ),
+                const SizedBox(height: 14),
                 _buildLiveCardioTimerCard(context, state, isImperial),
                 const SizedBox(height: 18),
+                if (rescue != null)
+                  GoalRescueCard(
+                    rescue: rescue,
+                    onStart: !state.cardioBusy
+                        ? () {
+                            if (state.cardioHasActiveSession) return;
+                            _selectActivity(state, 'Walking');
+                            _toggleRecording(state);
+                          }
+                        : null,
+                  ),
                 _buildDailySteps(context, state, today),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                            builder: (_) => ExploredMapScreen(
+                                state: state, imperial: isImperial))),
+                    icon: const Icon(Icons.explore_outlined),
+                    label: const Text('Explored map'),
+                  ),
+                ),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                            builder: (_) =>
+                                VirtualJourneyScreen(state: state))),
+                    icon: const Icon(Icons.hiking),
+                    label: const Text('Virtual journey'),
+                  ),
+                ),
                 const SizedBox(height: 14),
                 _buildStepMetricsGrid(
                   context: context,
@@ -811,13 +927,17 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                     ChoiceChip(
                       label: Text(label),
                       selected: _stepHistoryDays == days,
-                      onSelected: (_) =>
-                          setState(() => _stepHistoryDays = days),
+                      onSelected: GrindHaptics.choice(
+                          () => setState(() => _stepHistoryDays = days)),
                     ),
                 ]),
                 const SizedBox(height: 10),
                 if (_stepHistoryDays == 1)
-                  _buildHourlySteps(context, today)
+                  HourlyStepRing(
+                      day: today,
+                      status: state.stepSensorStatus,
+                      currentHour: DateTime.now().hour,
+                      openSettings: state.openStepSensorSettings)
                 else
                   _buildStepHistoryChart(context, state, _stepHistoryDays),
                 const SizedBox(height: 20),
@@ -846,7 +966,8 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                             fontWeight: FontWeight.w700,
                             fontSize: 12,
                           ),
-                          onSelected: (_) => setState(() => _historyFilter = f),
+                          onSelected: GrindHaptics.choice(
+                              () => setState(() => _historyFilter = f)),
                         ),
                       );
                     }).toList(),
@@ -924,7 +1045,11 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
               onChanged: state.changingDailyStepTracking
                   ? null
                   : (enabled) async {
+                      if (enabled == state.dailyStepTracking) return;
                       final changed = await state.setDailyStepTracking(enabled);
+                      if (state.dailyStepTracking == enabled) {
+                        GrindHaptics.selection();
+                      }
                       if (!changed) {
                         _showSnack(state.stepSensorDetail ??
                             'Step tracking is unavailable.');
@@ -1110,6 +1235,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
         startedAt: state.cardioStartedAt,
         completedAt: DateTime.now(),
       );
+      final race = gps ? _raceFrame(state) : null;
       await state.logCardioSession(recording);
       await state.resetCardioTimer();
       if (mounted) {
@@ -1119,7 +1245,23 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
           _statsExpanded = false;
         });
       }
-      _showSnack('Activity saved.');
+      if (mounted && race != null) {
+        await showDialog<void>(
+          context: context,
+          builder: (context) => GlassAlert(
+            title: const Text('Ghost Race result'),
+            content: Text(
+                raceGapLabel(race.gap, state.settings.units == 'imperial')),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Done')),
+            ],
+          ),
+        );
+      } else {
+        _showSnack('Activity saved.');
+      }
     } catch (_) {
       _showSnack(
           'Unable to save your activity. Try again from the paused recording.');
@@ -1194,6 +1336,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
             : 'Paused';
 
     final reference = trackGps ? _referenceRoute : null;
+    final race = active && reference != null ? _raceFrame(state) : null;
     final theme = Theme.of(context);
     final sportIcon = _activities
         .firstWhere((sport) => sport.label == state.cardioActivityType,
@@ -1339,13 +1482,14 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                           ? 'Map, distance, pace and route'
                           : 'Available on Android and iOS'),
                       value: trackGps,
-                      onChanged: busy || !state.gpsSupportedPlatform
-                          ? null
-                          : (value) {
-                              state.setCardioTrackGps(value);
-                              setState(() => _previewPosition = null);
-                              _autoPreview(state);
-                            },
+                      onChanged: GrindHaptics.control(
+                          busy || !state.gpsSupportedPlatform
+                              ? null
+                              : (value) {
+                                  state.setCardioTrackGps(value);
+                                  setState(() => _previewPosition = null);
+                                  _autoPreview(state);
+                                }),
                     ),
                     if (trackGps) ...[
                       SwitchListTile(
@@ -1355,7 +1499,8 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                         title: const Text('Auto-pause'),
                         subtitle: const Text('Pause the clock when you stop'),
                         value: state.cardioAutoPause,
-                        onChanged: busy ? null : state.setCardioAutoPause,
+                        onChanged: GrindHaptics.control(
+                            busy ? null : state.setCardioAutoPause),
                       ),
                       ListTile(
                         contentPadding: EdgeInsets.zero,
@@ -1454,8 +1599,10 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                 if (trackGps)
                   IconButton(
                     tooltip: _statsExpanded ? 'Show map' : 'Expand metrics',
-                    onPressed: () =>
-                        setState(() => _statsExpanded = !_statsExpanded),
+                    onPressed: () {
+                      GrindHaptics.selection();
+                      setState(() => _statsExpanded = !_statsExpanded);
+                    },
                     icon: Icon(_statsExpanded
                         ? Icons.map_outlined
                         : Icons.open_in_full_rounded),
@@ -1471,6 +1618,14 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
               child: CardioRouteMap(
+                ghost: race?.ghost,
+                ghostSegment: race?.segment ?? 0,
+                animateGhost: state.cardioRunning &&
+                    !state.cardioAutoPaused &&
+                    ModalRoute.isCurrentOf(context) == true &&
+                    (WidgetsBinding.instance.lifecycleState ??
+                            AppLifecycleState.resumed) ==
+                        AppLifecycleState.resumed,
                 // Centre on the latest fix until the first route point lands.
                 points: route.isNotEmpty || state.gpsLivePosition == null
                     ? route
@@ -1486,6 +1641,12 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (reference != null)
+                  GhostRaceStatus(
+                    frame: race,
+                    waiting: route.isEmpty,
+                    imperial: isImperial,
+                  ),
                 Text('TIME',
                     textAlign: TextAlign.center,
                     style: GrindText.eyebrow(GrindColors.mutedOf(context))),
@@ -1649,32 +1810,6 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                   ),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildHourlySteps(BuildContext context, DailyStepRecord record) {
-    if (record.hourlyMeasuredSteps.isEmpty) {
-      return const GrindEmptyState(
-        icon: Icons.schedule_rounded,
-        title: 'No hourly samples',
-        subtitle: 'Hourly totals use steps with individual sensor timestamps.',
-      );
-    }
-    final counts = record.hourlyMeasuredSteps.entries.toList()
-      ..sort((a, b) => a.key.compareTo(b.key));
-    final localizations = MaterialLocalizations.of(context);
-    return GrindSurfaceCard(
-      child: Column(
-        children: [
-          for (final item in counts)
-            ListTile(
-              dense: true,
-              title: Text(localizations
-                  .formatTimeOfDay(TimeOfDay(hour: item.key, minute: 0))),
-              trailing: Text('${_formatInt(item.value)} steps'),
-            ),
-        ],
       ),
     );
   }
@@ -2010,8 +2145,8 @@ class _StatusDotState extends State<_StatusDot>
   );
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     _sync();
   }
 
@@ -2022,7 +2157,10 @@ class _StatusDotState extends State<_StatusDot>
   }
 
   void _sync() {
-    if (widget.pulse) {
+    if (widget.pulse &&
+        !GrindLayout.reduceMotion(context) &&
+        TickerMode.of(context) &&
+        (ModalRoute.isCurrentOf(context) ?? true)) {
       if (!_blink.isAnimating) _blink.repeat(reverse: true);
     } else {
       _blink.value = 1;
@@ -2145,7 +2283,7 @@ class _RoundAction extends StatelessWidget {
           onTap: onTap == null
               ? null
               : () {
-                  HapticFeedback.mediumImpact();
+                  GrindHaptics.medium();
                   onTap!();
                 },
           customBorder: const StadiumBorder(),

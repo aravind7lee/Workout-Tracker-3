@@ -1,7 +1,9 @@
+import '../widgets/pull_to_load.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/app_models.dart';
+import '../services/grind_haptics.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
@@ -113,9 +115,22 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
       firstDate: DateTime(1900),
       lastDate: DateUtils.dateOnly(DateTime.now()),
       helpText: 'Select date',
+      builder: GrindHaptics.confirmedDatePicker,
     );
-    if (date != null && mounted) setState(() => _date = date);
+    if (date != null && mounted) _selectDate(date);
   }
+
+  void _selectDate(DateTime date, {bool? week}) {
+    GrindHaptics.select((_date, _week), (date, week ?? _week), (next) {
+      setState(() {
+        _date = next.$1;
+        _week = next.$2;
+      });
+    });
+  }
+
+  void _selectArea(HistoryArea area) =>
+      GrindHaptics.select(_area, area, (next) => setState(() => _area = next));
 
   /// Every record in [start, end) across all areas, newest first.
   List<_Entry> _collect(
@@ -287,8 +302,7 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
           ),
           body: GrindPageContainer(
             maxWidth: 680,
-            child: RefreshIndicator(
-              color: GrindColors.red,
+            child: PullToLoad(
               onRefresh: () async {
                 setState(() => _history = state.loadActivityHistory());
                 await _history;
@@ -302,17 +316,17 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
                       const GrindDataNotice(),
                       _PeriodToggle(
                         week: _week,
-                        onChanged: (week) => setState(() => _week = week),
+                        onChanged: (week) => _selectDate(_date, week: week),
                       ),
                       const SizedBox(height: 14),
                       _DateNavigator(
                         label: label,
                         sublabel: sublabel,
                         week: _week,
-                        onPrevious: () => setState(
-                            () => _date = _offset(_date, _week ? -7 : -1)),
+                        onPrevious: () =>
+                            _selectDate(_offset(_date, _week ? -7 : -1)),
                         onNext: canGoNext
-                            ? () => setState(() => _date =
+                            ? () => _selectDate(
                                 _clampToToday(_offset(_date, _week ? 7 : 1)))
                             : null,
                         onPick: _pickDate,
@@ -323,17 +337,14 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
                         selected: _week ? null : _date,
                         today: today,
                         activeDays: activeDays,
-                        onSelect: (day) => setState(() {
-                          _date = day;
-                          _week = false;
-                        }),
+                        onSelect: (day) => _selectDate(day, week: false),
                       ),
                       const SizedBox(height: 14),
                       _AreaFilter(
                         selected: _area,
                         counts: counts,
                         total: periodAll.length,
-                        onSelected: (area) => setState(() => _area = area),
+                        onSelected: _selectArea,
                       ),
                       const SizedBox(height: 14),
                       if (periodAll.isNotEmpty)
@@ -379,9 +390,9 @@ class _ActivityHistoryScreenState extends State<ActivityHistoryScreen> {
                                   ? 'Jump to today'
                                   : null,
                           onAction: _area != HistoryArea.all
-                              ? () => setState(() => _area = HistoryArea.all)
+                              ? () => _selectArea(HistoryArea.all)
                               : _date != today
-                                  ? () => setState(() => _date = today)
+                                  ? () => _selectDate(today)
                                   : null,
                         ),
                       ),

@@ -81,7 +81,9 @@ void main() {
                 of: find.byType(HomeDashboardScreen),
                 matching: find.byType(Scrollable))
             .first);
-    await tester.ensureVisible(shortcut);
+    await Scrollable.ensureVisible(tester.element(shortcut), alignment: .55);
+    await tester.pumpAndSettle();
+    expect(shortcut.hitTestable(), findsOneWidget);
     await tester.tap(shortcut);
     await tester.pumpAndSettle();
     expect(find.byType(BodyFatGuideScreen), findsOneWidget);
@@ -356,8 +358,20 @@ void main() {
 
       await tester.tap(find.text('Profile').hitTestable().last);
       await tester.pumpAndSettle();
-      await showLast(
-          MyProfileScreen, find.text('App Settings & Notifications'));
+      await showLast(MyProfileScreen, find.text('Delete account'));
+      final profileSettings = find.text('App Settings & Notifications');
+      await tester.scrollUntilVisible(
+        profileSettings,
+        -140,
+        scrollable: find.descendant(
+          of: find.byType(MyProfileScreen),
+          matching: find.byType(Scrollable),
+        ).first,
+      );
+      await Scrollable.ensureVisible(tester.element(profileSettings),
+          alignment: .4);
+      await tester.pumpAndSettle();
+      expect(profileSettings.hitTestable(), findsOneWidget);
 
       await tester.tap(find.byTooltip('Settings'));
       await tester.pumpAndSettle();
@@ -395,10 +409,12 @@ void main() {
       }
       await tester.tap(find.text('Sync and account data'));
       await tester.pumpAndSettle();
-      await showLast(
-          AppSettingsScreen, find.text('Erase Guest Profile & Local Data'));
+      await showLast(AppSettingsScreen,
+          find.text('Privacy Policy, Safety & Health Notice'));
+      expect(find.text('Delete account'), findsNothing);
       await tester.pageBack();
       await tester.pumpAndSettle();
+      await showLast(AppSettingsScreen, find.text('Delete account'));
 
       await tester.pageBack();
       await tester.pumpAndSettle();

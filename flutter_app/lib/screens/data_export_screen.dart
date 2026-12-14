@@ -1,3 +1,4 @@
+import '../services/grind_haptics.dart';
 import '../widgets/glass.dart';
 import 'dart:convert';
 
@@ -10,10 +11,14 @@ import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
 
 Future<Map<String, Object?>> localBackup(AppState state) async {
-  final cardio = await state.loadCardioBackup();
+  final (cardio, features) = await (
+    state.loadCardioBackup(),
+    state.loadFeatureData(),
+  ).wait;
   return {
     'exportedAt': DateTime.now().toIso8601String(),
     'app': 'GRIND-X',
+    'localFeatures': features,
     'user': state.currentUser?.toJson(),
     'settings': state.settings.toJson(),
     'workouts': [
@@ -134,7 +139,8 @@ class _DataExportScreenState extends State<DataExportScreen> {
                 groupValue: _format,
                 onChanged: (format) {
                   if (format != null && !_copying) {
-                    setState(() => _format = format);
+                    GrindHaptics.select(_format, format,
+                        (next) => setState(() => _format = next));
                   }
                 },
                 child: const Column(
