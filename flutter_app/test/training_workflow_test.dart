@@ -225,8 +225,9 @@ void main() {
         ),
         home: const Scaffold(body: GlassSurface(child: Text('Contrast check'))),
       ));
-      expect(find.byType(BackdropFilter),
-          contrast || transparency ? findsNothing : findsOneWidget);
+      // Live backdrop blur was removed for scroll performance in every mode.
+      expect(find.byType(BackdropFilter), findsNothing);
+      expect(find.text('Contrast check'), findsOneWidget);
     }
   });
 

@@ -1,6 +1,7 @@
 import 'package:crypto/crypto.dart';
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
@@ -246,8 +247,33 @@ class AppState extends ChangeNotifier {
   bool _cardioAutoPause = false;
   bool get cardioTrackGps => _cardioTrackGps;
   bool get cardioAutoPause => _cardioAutoPause;
+  // Auto-pause trusts either signal: GPS movement or recent sensor steps, so
+  // losing the GPS fix (or switching Location off) no longer freezes the
+  // clock and the step count while the athlete keeps moving.
+  DateTime? _cardioLastStepAt;
+  int _cardioMovingMs = 0;
+  DateTime? _cardioLastTickAt;
+  bool get _cardioMovingNow =>
+      _gps.movingNow ||
+      (_cardioLastStepAt != null &&
+          DateTime.now().difference(_cardioLastStepAt!) <
+              const Duration(seconds: 8));
   bool get cardioAutoPaused =>
-      _cardioAutoPause && _cardioTrackGps && _cardioRunning && !_gps.movingNow;
+      _cardioAutoPause && _cardioTrackGps && _cardioRunning && !_cardioMovingNow;
+
+  void _tickCardioMovingTime() {
+    final now = DateTime.now();
+    final last = _cardioLastTickAt;
+    _cardioLastTickAt = now;
+    if (last == null || !_cardioRunning || !_cardioMovingNow) return;
+    final delta = now.difference(last).inMilliseconds;
+    _cardioMovingMs += delta.clamp(0, 5000);
+  }
+
+  CardioRoutePoint? get gpsLivePosition => _gps.livePosition;
+
+  Future<CardioRoutePoint?> lastKnownCardioLocation() =>
+      _gps.lastKnownLocation();
 
   void setCardioAutoPause(bool enabled) {
     if (_cardioHasActiveSession || _cardioBusy) return;
@@ -289,7 +315,9 @@ class AppState extends ChangeNotifier {
           .clamp(0, 86400000);
 
   int get cardioElapsedSeconds => _cardioAutoPause && _cardioTrackGps
-      ? _gps.movingSeconds.floor().clamp(0, 86400)
+      ? math
+          .max(_cardioMovingMs ~/ 1000, _gps.movingSeconds.floor())
+          .clamp(0, _recordedCardioMs ~/ 1000)
       : _recordedCardioMs ~/ 1000;
 
   double get dailyStepProgress =>
@@ -2662,13 +2690,17 @@ class AppState extends ChangeNotifier {
     _steps.onSteps = (count, timestamp, sampleExact) {
       if ((!_dailyStepTracking && !_cardioRunning) || !isLoggedIn) return;
       final segmentStart = _cardioStepSegmentStarted;
+      // A step is itself movement, so steps always count while recording
+      // and they lift auto-pause.
       final inActivity = _cardioRunning &&
           cardioUsesSteps &&
           segmentStart != null &&
-          !timestamp.isBefore(segmentStart) &&
-          !cardioAutoPaused;
+          !timestamp.isBefore(segmentStart);
       if (!inActivity && !_dailyStepTracking) return;
-      if (inActivity) _cardioSteps = (_cardioSteps + count).clamp(0, 250000);
+      if (inActivity) {
+        _cardioSteps = (_cardioSteps + count).clamp(0, 250000);
+        if (count > 0) _cardioLastStepAt = DateTime.now();
+      }
       final key = StepTrackerService.dateKeyFor(timestamp);
       final existing = _dailySteps.firstWhere(
         (record) => record.dateKey == key,
@@ -3035,7 +3067,9 @@ class AppState extends ChangeNotifier {
   void _ensureCardioTicker() {
     _cardioTicker?.cancel();
     if (!_cardioRunning) return;
+    _cardioLastTickAt = DateTime.now();
     _cardioTicker = Timer.periodic(const Duration(seconds: 1), (timer) {
+      _tickCardioMovingTime();
       if (timer.tick % 5 == 0) unawaited(_persistActiveCardioSession());
       notifyListeners();
     });
@@ -3051,6 +3085,7 @@ class AppState extends ChangeNotifier {
             'recordingId': _cardioRecordingId,
             'steps': _cardioSteps,
             'accumulatedMs': _recordedCardioMs,
+            'movingMs': _cardioMovingMs,
             'startedAt': _cardioStartedAt?.toUtc().toIso8601String(),
             'distanceMeters': _gps.totalDistanceMeters,
             'routePoints': _gps.routePoints.map((p) => p.toJson()).toList(),
@@ -3088,6 +3123,7 @@ class AppState extends ChangeNotifier {
       _cardioStartedAt = DateTime.tryParse(map['startedAt']?.toString() ?? '');
       _cardioAutoPause = map['autoPause'] == true;
       _cardioAccumulatedMs = (map['accumulatedMs'] as num?)?.toInt() ?? 0;
+      _cardioMovingMs = (map['movingMs'] as num?)?.toInt() ?? 0;
       _cardioSteps = (map['steps'] as num?)?.toInt() ?? 0;
       _cardioRecordingId =
           recordingId ?? 'cardio-${DateTime.now().microsecondsSinceEpoch}';
@@ -3148,12 +3184,21 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// Fresh fix for the pre-start map without prompting or locking controls.
+  Future<CardioRoutePoint?> refineCardioPreview() async {
+    if (_cardioHasActiveSession || !_cardioTrackGps) return null;
+    return _gps.previewLocation(requestIfNeeded: false);
+  }
+
   Future<bool> toggleCardioTimer() async {
     if (_cardioBusy) return false;
     _cardioBusy = true;
     notifyListeners();
     try {
       if (_cardioRunning) {
+        _tickCardioMovingTime();
+        _cardioLastTickAt = null;
+        _cardioLastStepAt = null;
         _cardioAccumulatedMs = _recordedCardioMs;
         _cardioClock
           ..stop()
@@ -3175,8 +3220,12 @@ class AppState extends ChangeNotifier {
       final motionAllowed = cardioUsesSteps &&
           (_steps.isListening || await _steps.requestPermission());
       if (cardioUsesSteps && !motionAllowed && !_cardioTrackGps) return false;
+      // Without GPS the activity still records time and steps; the service
+      // keeps watching and attaches the route when Location comes back.
       if (_cardioTrackGps &&
-          !await _gps.startTracking(activityType: _cardioActivityType)) {
+          !await _gps.startTracking(activityType: _cardioActivityType) &&
+          !motionAllowed) {
+        await _gps.pauseTracking();
         return false;
       }
 
@@ -3204,6 +3253,9 @@ class AppState extends ChangeNotifier {
       ..stop()
       ..reset();
     _cardioAccumulatedMs = 0;
+    _cardioMovingMs = 0;
+    _cardioLastTickAt = null;
+    _cardioLastStepAt = null;
     _cardioSteps = 0;
     _recentCardioSteps.clear();
     _cardioRecordingId = null;

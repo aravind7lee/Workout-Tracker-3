@@ -1,4 +1,3 @@
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -92,10 +91,13 @@ class GlassSurface extends StatelessWidget {
       ),
     );
     if (!solid) {
-      surface = BackdropFilter(
-        filter: darkAmbient ? _darkAmbientFilter : _filter,
-        child: surface,
-      );
+      // A live BackdropFilter blur on every card and button forced a full
+      // re-blur of the screen on each scroll frame, which froze low-end GPUs.
+      // The surfaces sit on the flat app background, so an opaque base gives
+      // the same look at a fraction of the cost.
+      final base = isDark
+          ? (darkAmbient ? const Color(0xFF050505) : GrindColors.darkBg)
+          : GrindColors.lightBg;
       if (ambient) {
         surface = Stack(
           fit: StackFit.passthrough,
@@ -114,14 +116,16 @@ class GlassSurface extends StatelessWidget {
                               : isDark
                                   ? GrindColors.redDark
                                   : GrindColors.lightBorder)
+                          // The dark glow used to be dimmed by the backdrop
+                          // colour filter, so it is pre-dimmed here.
                           .withValues(
                               alpha: darkAmbient
-                                  ? .95
+                                  ? .37
                                   : isDark
                                       ? .47
                                       : .76),
                       if (darkAmbient)
-                        GrindColors.redDark.withValues(alpha: .53),
+                        GrindColors.redDark.withValues(alpha: .21),
                       Colors.transparent,
                     ],
                   ),
@@ -132,6 +136,10 @@ class GlassSurface extends StatelessWidget {
           ],
         );
       }
+      surface = DecoratedBox(
+        decoration: BoxDecoration(color: base),
+        child: surface,
+      );
     }
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -156,60 +164,6 @@ class GlassSurface extends StatelessWidget {
       child: ClipRRect(borderRadius: corners, child: surface),
     );
   }
-
-  static final _filter = ui.ImageFilter.compose(
-    outer: const ui.ColorFilter.matrix([
-      1.06,
-      -.04,
-      -.02,
-      0,
-      0,
-      -.02,
-      1.04,
-      -.02,
-      0,
-      0,
-      -.02,
-      -.04,
-      1.06,
-      0,
-      0,
-      0,
-      0,
-      0,
-      1,
-      0,
-    ]),
-    inner: ui.ImageFilter.blur(
-        sigmaX: GrindGlassTheme.blurSigma, sigmaY: GrindGlassTheme.blurSigma),
-  );
-  // Limit how much a bright scrolled backdrop can lift the dark text surface.
-  static final _darkAmbientFilter = ui.ImageFilter.compose(
-    outer: const ui.ColorFilter.matrix([
-      .39,
-      -.02,
-      -.01,
-      0,
-      0,
-      -.01,
-      .38,
-      -.01,
-      0,
-      0,
-      -.01,
-      -.02,
-      .39,
-      0,
-      0,
-      0,
-      0,
-      0,
-      1,
-      0,
-    ]),
-    inner: ui.ImageFilter.blur(
-        sigmaX: GrindGlassTheme.blurSigma, sigmaY: GrindGlassTheme.blurSigma),
-  );
 }
 
 class _DarkGlassSheen extends CustomPainter {

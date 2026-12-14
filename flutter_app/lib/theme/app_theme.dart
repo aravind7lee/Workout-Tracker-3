@@ -270,11 +270,10 @@ class _GrindPageTransition extends PageTransitionsBuilder {
       Widget child) {
     if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return child;
     final platform = Theme.of(context).platform;
-    if (platform == TargetPlatform.android) {
-      return const PredictiveBackPageTransitionsBuilder().buildTransitions(
-          route, context, animation, secondaryAnimation, child);
-    }
-    if (platform == TargetPlatform.iOS) {
+    // Android also uses the slide transition: the predictive-back builder
+    // falls back to a near-invisible zoom on button and gesture back, so
+    // leaving a page looked like an instant cut.
+    if (platform == TargetPlatform.android || platform == TargetPlatform.iOS) {
       return const CupertinoPageTransitionsBuilder().buildTransitions(
           route, context, animation, secondaryAnimation, child);
     }

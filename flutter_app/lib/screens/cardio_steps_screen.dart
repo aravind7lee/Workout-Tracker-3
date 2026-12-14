@@ -69,17 +69,49 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
       _referenceRoute = null;
       _previewPosition = null;
     });
+    _autoPreview(state);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _autoPreview(context.read<AppState>());
+    });
+  }
+
+  /// Shows the map straight away from the cached location, then sharpens it
+  /// with a fresh fix. Silent: never prompts and never blocks the controls.
+  Future<void> _autoPreview(AppState state) async {
+    if (!state.cardioTrackGps ||
+        state.cardioHasActiveSession ||
+        !state.gpsSupportedPlatform) {
+      return;
+    }
+    final quick = await state.lastKnownCardioLocation();
+    if (!mounted || state.cardioHasActiveSession) return;
+    if (quick != null && _previewPosition == null) {
+      setState(() => _previewPosition = quick);
+    }
+    try {
+      final precise = await state.refineCardioPreview();
+      if (mounted && precise != null && !state.cardioHasActiveSession) {
+        setState(() => _previewPosition = precise);
+      }
+    } catch (_) {}
   }
 
   Future<void> _previewGps(AppState state) async {
+    final quick = await state.lastKnownCardioLocation();
+    if (mounted && quick != null) setState(() => _previewPosition = quick);
     try {
       final point = await state.previewCardioLocation();
       if (!mounted) return;
-      if (point == null) {
+      if (point == null && _previewPosition == null) {
         _showSnack(
             'No accurate GPS fix yet. Check location access or move outdoors.');
       }
-      setState(() => _previewPosition = point);
+      if (point != null) setState(() => _previewPosition = point);
     } catch (_) {
       _showSnack('Unable to get a GPS fix. Move outdoors and try again.');
     }
@@ -1312,6 +1344,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
                           : (value) {
                               state.setCardioTrackGps(value);
                               setState(() => _previewPosition = null);
+                              _autoPreview(state);
                             },
                     ),
                     if (trackGps) ...[
@@ -1432,11 +1465,16 @@ class _CardioStepsScreenState extends State<CardioStepsScreen> {
           ),
           if (trackGps &&
               !_statsExpanded &&
-              (route.isNotEmpty || reference != null))
+              (route.isNotEmpty ||
+                  reference != null ||
+                  state.gpsLivePosition != null))
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
               child: CardioRouteMap(
-                points: route,
+                // Centre on the latest fix until the first route point lands.
+                points: route.isNotEmpty || state.gpsLivePosition == null
+                    ? route
+                    : [state.gpsLivePosition!],
                 referencePoints: reference?.routePoints ?? const [],
                 height: (MediaQuery.sizeOf(context).height * .34)
                     .clamp(170.0, 330.0),

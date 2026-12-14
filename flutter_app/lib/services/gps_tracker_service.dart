@@ -110,46 +110,155 @@ class GpsTrackerService {
     return true;
   }
 
+  /// Latest usable fix, accepted or not. Only centres the map; it never adds
+  /// distance or route points.
+  CardioRoutePoint? livePosition;
+
+  static bool _validFix(Position p, double maxAccuracy) =>
+      p.latitude.isFinite &&
+      p.latitude.abs() <= 90 &&
+      p.longitude.isFinite &&
+      p.longitude.abs() <= 180 &&
+      p.accuracy.isFinite &&
+      p.accuracy >= 0 &&
+      p.accuracy <= maxAccuracy;
+
+  /// The OS's cached location, returned instantly so the map can appear
+  /// before a fresh satellite fix arrives. Never prompts for permission.
+  Future<CardioRoutePoint?> lastKnownLocation() async {
+    if (!isSupportedPlatform) return null;
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) return null;
+      final permission = await Geolocator.checkPermission();
+      if (permission != LocationPermission.always &&
+          permission != LocationPermission.whileInUse) {
+        return null;
+      }
+      final position = await Geolocator.getLastKnownPosition();
+      if (position == null || !_validFix(position, 500)) return null;
+      return livePosition ??=
+          CardioRoutePoint(lat: position.latitude, lng: position.longitude);
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Gets a map preview without starting a workout or recording a route point.
-  Future<CardioRoutePoint?> previewLocation() async {
-    if (!await checkAvailabilityAndPermission(requestIfNeeded: true)) {
+  Future<CardioRoutePoint?> previewLocation({bool requestIfNeeded = true}) async {
+    if (!await checkAvailabilityAndPermission(
+        requestIfNeeded: requestIfNeeded)) {
       return null;
     }
     final position = await Geolocator.getCurrentPosition(
       locationSettings: const LocationSettings(
         accuracy: LocationAccuracy.high,
-        timeLimit: Duration(seconds: 12),
+        timeLimit: Duration(seconds: 10),
       ),
     );
-    if (!position.latitude.isFinite ||
-        !position.longitude.isFinite ||
-        !position.accuracy.isFinite ||
-        position.accuracy < 0 ||
-        position.accuracy > 35) {
-      return null;
-    }
+    // A preview only centres the map, so a network-assisted fix is fine.
+    if (!_validFix(position, 100)) return null;
+    livePosition =
+        CardioRoutePoint(lat: position.latitude, lng: position.longitude);
     status = GpsTrackerStatus.active;
     statusDetail = 'GPS locked (±${position.accuracy.round()} m)';
     onChanged?.call();
-    return CardioRoutePoint(lat: position.latitude, lng: position.longitude);
+    return livePosition;
   }
+
+  bool _tracking = false;
+  StreamSubscription<ServiceStatus>? _serviceSub;
+  Timer? _watchdog;
+  DateTime? _lastAnyFixAt;
 
   Future<bool> startTracking({String activityType = 'Running'}) async {
     final ok = await checkAvailabilityAndPermission(requestIfNeeded: true);
-    if (!ok) return false;
+    final waitForService = !ok && status == GpsTrackerStatus.disabledService;
+    if (!ok && !waitForService) return false;
 
     _isPaused = false;
+    _tracking = true;
     _segmentStartedAt = _now();
     _maxSpeed = switch (activityType.toLowerCase()) {
       'walking' || 'hiking' => 7,
       'cycling' || 'mountain biking' => 35,
       _ => 16,
     };
+    if (waitForService) {
+      // Recording continues on steps; the route starts once Location is on.
+      _watchServiceAndStalls();
+      return false;
+    }
     status = GpsTrackerStatus.searching;
     statusDetail = 'Searching for a GPS fix';
     onChanged?.call();
+    unawaited(lastKnownLocation().then((_) => onChanged?.call()));
+    _watchServiceAndStalls();
+    return _openStream();
+  }
 
+  /// Location can be switched off and on again mid-activity. The position
+  /// stream dies with it, so reopen it as soon as the service returns, and
+  /// also reopen a stream that has gone silent.
+  void _watchServiceAndStalls() {
+    _serviceSub ??= _serviceStatusStream().listen((service) {
+      if (!_tracking || _isPaused) return;
+      if (service == ServiceStatus.disabled) {
+        _breakSegment();
+        status = GpsTrackerStatus.disabledService;
+        statusDetail = 'Location is off. Turn it on to keep recording the route.';
+        onChanged?.call();
+      } else {
+        status = GpsTrackerStatus.searching;
+        statusDetail = 'Location back on. Searching for a GPS fix';
+        onChanged?.call();
+        unawaited(_openStream());
+      }
+    }, onError: (Object _) {});
+    _watchdog ??= Timer.periodic(const Duration(seconds: 15), (_) async {
+      if (!_tracking || _isPaused) return;
+      final last = _lastAnyFixAt;
+      final stalled = _posSub == null ||
+          last == null ||
+          _now().difference(last) > const Duration(seconds: 30);
+      if (!stalled) return;
+      if (!await checkAvailabilityAndPermission(requestIfNeeded: false)) {
+        return;
+      }
+      if (status != GpsTrackerStatus.searching) {
+        status = GpsTrackerStatus.searching;
+        statusDetail = 'Searching for a GPS fix';
+        onChanged?.call();
+      }
+      await _openStream();
+    });
+  }
+
+  Stream<ServiceStatus> _serviceStatusStream() {
+    try {
+      return Geolocator.getServiceStatusStream();
+    } catch (_) {
+      return const Stream.empty();
+    }
+  }
+
+  void _stopWatching() {
+    _tracking = false;
+    _watchdog?.cancel();
+    _watchdog = null;
+    unawaited(_serviceSub?.cancel());
+    _serviceSub = null;
+  }
+
+  void _breakSegment() {
+    _lastAcceptedPosition = null;
+    lastSpeedMps = null;
+  }
+
+  Future<bool> _openStream() async {
     await _posSub?.cancel();
+    _posSub = null;
+    _lastAnyFixAt = _now();
+    if (!_tracking || _isPaused) return false;
     try {
       final settings = defaultTargetPlatform == TargetPlatform.android
           ? AndroidSettings(
@@ -221,7 +330,11 @@ class GpsTrackerService {
       return;
     }
     _lastFixTimestamp = now;
+    _lastAnyFixAt = _now();
     lastAccuracyMeters = pos.accuracy;
+    if (pos.accuracy <= 150) {
+      livePosition = CardioRoutePoint(lat: pos.latitude, lng: pos.longitude);
+    }
 
     if (pos.accuracy > 35) {
       // The next good fix starts a new segment. The path through the gap
@@ -375,6 +488,7 @@ class GpsTrackerService {
   }
 
   Future<void> pauseTracking() async {
+    _stopWatching();
     _isPaused = true;
     lastMovementAt = null;
     lastSpeedMps = null;
@@ -391,7 +505,9 @@ class GpsTrackerService {
   }
 
   Future<void> stopAndReset() async {
+    _stopWatching();
     _isPaused = false;
+    livePosition = null;
     _lastAcceptedPosition = null;
     _lastFixTimestamp = null;
     lastAccuracyMeters = null;
@@ -429,6 +545,7 @@ class GpsTrackerService {
   }
 
   Future<void> dispose() async {
+    _stopWatching();
     await _posSub?.cancel();
     _posSub = null;
   }
