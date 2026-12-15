@@ -128,7 +128,10 @@ class SocketService {
       'nutrition_updated',
       'meal_updated',
       'profile_updated',
-      'cardio_updated'
+      'cardio_updated',
+      'plan_updated',
+      'metric_updated',
+      'userdata_updated',
     ]) {
       socket.on(
           evt, (data) => onDataSyncSignal?.call(evt, _asMap(data) ?? const {}));

@@ -33,6 +33,7 @@ import postRoutes from './routes/posts.js';
 import chatRoutes from './routes/chat.js';
 import cardioRoutes from './routes/cardio.js';
 import notificationRoutes from './routes/notifications.js';
+import userDataRoutes from './routes/userData.js';
 
 // Import rate limiters
 import { generalLimiter, settingsLimiter, authLimiter } from './middleware/rateLimiter.js';
@@ -132,6 +133,7 @@ app.use('/api/posts', postRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/cardio', cardioRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/user-data', userDataRoutes);
 
 // Enhanced preflight handling
 app.use((req, res, next) => {

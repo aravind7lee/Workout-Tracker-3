@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import Plan from '../models/Plan.js';
 import Workout from '../models/Workout.js';
 import auth from '../middleware/auth.js';
+import { emitToUser } from '../services/realtimeGateway.js';
 
 const router = express.Router();
 
@@ -113,6 +114,8 @@ router.post('/', auth, async (req, res) => {
       });
     }
     
+    emitToUser(req.user._id, 'plan_updated', { action: 'created', planId: plan._id });
+
     // Log activity
     console.log(`✅ Plan created: "${plan.name}" by ${req.user.name || req.user.email}`);
     
@@ -149,6 +152,8 @@ router.put('/:id', auth, async (req, res) => {
       return res.status(404).json({ success: false, message: 'Plan not found' });
     }
     
+    emitToUser(req.user._id, 'plan_updated', { action: 'updated', planId: plan._id });
+
     res.json({ success: true, plan });
   } catch (error) {
     console.error('Error updating plan:', error);
@@ -169,6 +174,8 @@ router.delete('/:id', auth, async (req, res) => {
       return res.status(404).json({ success: false, message: 'Plan not found' });
     }
     
+    emitToUser(req.user._id, 'plan_updated', { action: 'deleted', planId: req.params.id });
+
     res.json({ success: true, message: 'Plan deleted successfully' });
   } catch (error) {
     console.error('Error deleting plan:', error);
@@ -203,6 +210,7 @@ router.post('/:id/duplicate', auth, async (req, res) => {
     });
     
     await duplicatedPlan.save();
+    emitToUser(req.user._id, 'plan_updated', { action: 'created', planId: duplicatedPlan._id });
     
     res.status(201).json({ success: true, plan: duplicatedPlan });
   } catch (error) {

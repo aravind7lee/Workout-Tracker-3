@@ -895,6 +895,29 @@ class LocalDb {
     );
   }
 
+  /// Makes the favourites exactly [names] (used when another device changed them).
+  Future<void> replaceFavorites(Set<String> names) async {
+    final d = await db;
+    await d.transaction((txn) async {
+      await txn.delete('favorites');
+      for (final name in names) {
+        await txn.insert('favorites', {'exercise_name': name},
+            conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+    });
+  }
+
+  /// An older sync saved each weigh-in twice: once under the phone's own id and
+  /// once under the server's. Keeps the phone's copy.
+  Future<void> removeDuplicateBodyMetrics() async {
+    final d = await db;
+    await d.delete('body_metrics',
+        where: '''remote_id IS NOT NULL AND local_id = remote_id AND EXISTS (
+            SELECT 1 FROM body_metrics other
+            WHERE other.remote_id = body_metrics.remote_id
+              AND other.local_id <> body_metrics.local_id)''');
+  }
+
   Future<Set<String>> getFavorites() async {
     final d = await db;
     final rows = await d.query('favorites');
@@ -1312,6 +1335,10 @@ class LocalDb {
     final database = await db;
     await database.transaction((transaction) async {
       if (entityType == 'cardio_steps' ||
+          entityType == 'user_data' ||
+          entityType == 'workout_update' ||
+          entityType == 'workout_delete' ||
+          entityType == 'plan_delete' ||
           entityType == 'profile' ||
           entityType == 'onboarding' ||
           entityType == 'fcm_register') {

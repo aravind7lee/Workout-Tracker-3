@@ -363,10 +363,12 @@ void main() {
       await tester.scrollUntilVisible(
         profileSettings,
         -140,
-        scrollable: find.descendant(
-          of: find.byType(MyProfileScreen),
-          matching: find.byType(Scrollable),
-        ).first,
+        scrollable: find
+            .descendant(
+              of: find.byType(MyProfileScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first,
       );
       await Scrollable.ensureVisible(tester.element(profileSettings),
           alignment: .4);

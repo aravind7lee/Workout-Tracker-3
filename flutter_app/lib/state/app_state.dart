@@ -55,6 +55,13 @@ class AppState extends ChangeNotifier {
   bool _syncHadErrors = false;
   Future<void>? _activeSync;
   Timer? _socketSyncTimer;
+  Timer? _cloudFlushTimer;
+  Timer? _cloudPullTimer;
+  Timer? _syncWatchdog;
+  bool _cloudFlushing = false;
+  bool _foreground = true;
+  DateTime? _lastAccountRefresh;
+  final _cloudApplied = <String>{};
   Timer? _dayRolloverTimer;
   Timer? _stepUploadTimer;
   bool _dailyStepTracking = false;
@@ -554,6 +561,10 @@ class AppState extends ChangeNotifier {
     unawaited(_resumeDailySteps());
     notifyListeners();
     unawaited(syncHydrationReminders());
+    // A second device may have changed things while a message was missed.
+    _syncWatchdog ??= Timer.periodic(const Duration(minutes: 2), (_) {
+      if (_foreground) catchUpWithAccount();
+    });
 
     if (isCloudUser && _isOnline) {
       unawaited(refreshAndSyncAll());
@@ -563,6 +574,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> handleAppResumed() async {
     if (!_initialized) return;
+    _foreground = true;
     _scheduleDayRollover();
     unawaited(refreshWorkoutWidget());
     unawaited(syncHydrationReminders());
@@ -581,11 +593,14 @@ class AppState extends ChangeNotifier {
     if (isCloudUser) {
       unawaited(_syncFcmForCurrentSession(requestPermissionIfNeeded: false));
     }
+    // Whatever other devices changed while this one was closed.
+    catchUpWithAccount();
     notifyListeners();
   }
 
   Future<void> handleAppPaused() async {
     if (!_initialized) return;
+    _foreground = false;
     _stepFlushTimer?.cancel();
     _stepFlushTimer = null;
     if (_pendingStepRecord case final pending?) {
@@ -655,6 +670,8 @@ class AppState extends ChangeNotifier {
     await _db.setKV(key, jsonEncode([for (final item in next) item.toJson()]));
     if (_customExercisesKey != key) return;
     _customExercises = next;
+    unawaited(_cloudSave(
+        'custom_exercise:${_cloudId(exercise.id)}', exercise.toJson()));
     notifyListeners();
   }
 
@@ -813,6 +830,8 @@ class AppState extends ChangeNotifier {
     _socket.onConnectionChanged = (connected) {
       _socketConnected = connected;
       if (connected) {
+        // Changes sent while the connection was down are not replayed.
+        catchUpWithAccount();
         for (final roomInfo in _chatRooms) {
           _socket.joinRoom(roomInfo.id);
         }
@@ -943,6 +962,10 @@ class AppState extends ChangeNotifier {
       }));
     };
     _socket.onDataSyncSignal = (event, payload) {
+      if (event == 'userdata_updated') {
+        _scheduleCloudPull();
+        return;
+      }
       if (event == 'cardio_updated' || payload['action'] == 'deleted') {
         unawaited(_applyLiveActivity(event, payload));
         return;
@@ -992,6 +1015,20 @@ class AppState extends ChangeNotifier {
           _meals =
               _meals.where((item) => item.localId != meal.localId).toList();
           break;
+        case 'plan_updated':
+          final plan = _plans
+              .where((item) => item.remoteId == payload['planId'])
+              .firstOrNull;
+          if (plan == null) return;
+          await _db.deletePlan(plan.localId);
+          if (_currentUser?.id != owner) return;
+          _plans =
+              _plans.where((item) => item.localId != plan.localId).toList();
+          unawaited(refreshWorkoutWidget());
+          break;
+        case 'metric_updated':
+          await refreshAndSyncAll();
+          return;
         case 'workout_updated':
           final workout = _workouts
               .where((item) => item.remoteId == payload['workoutId'])
@@ -1272,6 +1309,7 @@ class AppState extends ChangeNotifier {
     final pushChanged = _settings.pushNotifications != next.pushNotifications;
     _settings = next;
     await _db.setKV('user_settings', jsonEncode(next.toJson()));
+    unawaited(_cloudSave('settings', _settingsForCloud(next)));
     notifyListeners();
 
     if (isCloudUser && _isOnline) {
@@ -1900,14 +1938,31 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> updateWorkoutSession(WorkoutSessionRecord updated) async {
-    await _db.upsertWorkout(updated);
+    final cloud = isCloudUser && updated.remoteId != null;
+    final owner = _currentUser?.id;
+    // Marked as not sent until the server has it, so a refresh never puts the
+    // old version back over this edit.
+    await _db.upsertWorkout(cloud ? updated.copyWith(synced: false) : updated);
     _workouts = await _db.getWorkouts();
-    if (isCloudUser && _isOnline && updated.remoteId != null) {
-      try {
-        await _api.updateWorkout(updated.remoteId!, updated.toApiPayload());
+    if (cloud) {
+      var sent = false;
+      if (_isOnline) {
+        try {
+          await _api.updateWorkout(updated.remoteId!, updated.toApiPayload());
+          sent = true;
+        } catch (_) {}
+      }
+      if (sent) {
         await _db.upsertWorkout(updated.copyWith(synced: true));
-        _workouts = await _db.getWorkouts();
-      } catch (_) {}
+      } else {
+        await _db.enqueueSync('workout_update', updated.localId, {
+          ...updated.toApiPayload(),
+          'remoteId': updated.remoteId,
+          'ownerId': owner,
+        });
+        _pendingSyncCount = await _db.getSyncQueueCount();
+      }
+      _workouts = await _db.getWorkouts();
     }
     _recomputeOfflineDerivedInsights();
     notifyListeners();
@@ -1927,8 +1982,9 @@ class AppState extends ChangeNotifier {
   Future<void> deleteWorkoutSession(WorkoutSessionRecord w) async {
     await _db.deleteWorkout(w.localId);
     _workouts = await _db.getWorkouts();
-    if (isCloudUser && _isOnline && w.remoteId != null) {
-      unawaited(_api.deleteWorkout(w.remoteId!).catchError((_) {}));
+    if (isCloudUser && w.remoteId != null) {
+      unawaited(_deleteRemote('workout_delete', w.localId, w.remoteId!,
+          () => _api.deleteWorkout(w.remoteId!)));
     }
     _recomputeOfflineDerivedInsights();
     notifyListeners();
@@ -2080,6 +2136,10 @@ class AppState extends ChangeNotifier {
           for (final entry in schedule.entries)
             '${entry.key}': entry.value.toList(),
         }));
+    unawaited(_cloudSave('plan_calendar', {
+      for (final entry in schedule.entries)
+        '${entry.key}': entry.value.toList(),
+    }));
     planCalendarRevision++;
     notifyListeners();
     await refreshWorkoutWidget();
@@ -2134,8 +2194,9 @@ class AppState extends ChangeNotifier {
   Future<void> deletePlan(WorkoutPlanRecord plan) async {
     await _db.deletePlan(plan.localId);
     _plans = await _db.getPlans();
-    if (isCloudUser && _isOnline && plan.remoteId != null) {
-      unawaited(_api.deletePlan(plan.remoteId!).catchError((_) {}));
+    if (isCloudUser && plan.remoteId != null) {
+      unawaited(_deleteRemote('plan_delete', plan.localId, plan.remoteId!,
+          () => _api.deletePlan(plan.remoteId!)));
     }
     unawaited(refreshWorkoutWidget());
     notifyListeners();
@@ -2164,12 +2225,16 @@ class AppState extends ChangeNotifier {
   Future<void> saveCustomSplit(CustomSplitRecord split) async {
     await _db.upsertCustomSplit(split);
     unawaited(GrindHaptics.light());
+    unawaited(
+        _cloudSave('custom_split:${_cloudId(split.localId)}', split.toJson()));
     _customSplits = await _db.getCustomSplits();
     notifyListeners();
   }
 
   Future<void> deleteCustomSplit(CustomSplitRecord split) async {
     await _db.deleteCustomSplit(split.localId);
+    unawaited(_cloudSave('custom_split:${_cloudId(split.localId)}', null,
+        deleted: true));
     _customSplits = await _db.getCustomSplits();
     notifyListeners();
   }
@@ -2300,12 +2365,16 @@ class AppState extends ChangeNotifier {
   Future<void> saveMealTemplate(MealTemplateRecord template) async {
     await _db.upsertMealTemplate(template);
     unawaited(GrindHaptics.light());
+    unawaited(_cloudSave(
+        'meal_template:${_cloudId(template.localId)}', template.toJson()));
     _mealTemplates = await _db.getMealTemplates();
     notifyListeners();
   }
 
   Future<void> deleteMealTemplate(MealTemplateRecord template) async {
     await _db.deleteMealTemplate(template.localId);
+    unawaited(_cloudSave('meal_template:${_cloudId(template.localId)}', null,
+        deleted: true));
     _mealTemplates = await _db.getMealTemplates();
     notifyListeners();
   }
@@ -2327,6 +2396,10 @@ class AppState extends ChangeNotifier {
     );
     notifyListeners();
     await _db.upsertHydration(_todayHydration);
+    unawaited(_cloudSave('hydration:$key', {
+      'amountMl': _todayHydration.amountMl,
+      'targetMl': _todayHydration.targetMl,
+    }));
     if (addedWater) unawaited(GrindHaptics.light());
     unawaited(syncHydrationReminders());
   }
@@ -2341,10 +2414,11 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('hydration_reminders', enabled);
+    unawaited(_cloudSave('hydration_reminders', enabled));
     await syncHydrationReminders(force: true, askPermission: enabled);
   }
 
-  /// Reschedules hourly water reminders when the day, goal state or
+  /// Reschedules the two-hourly water reminders when the day, goal state or
   /// target changes. Cheap to call often.
   Future<void> syncHydrationReminders(
       {bool force = false, bool askPermission = false}) async {
@@ -2383,6 +2457,10 @@ class AppState extends ChangeNotifier {
       targetMl: targetMl.clamp(1000, 8000),
     );
     await _db.upsertHydration(_todayHydration);
+    unawaited(_cloudSave('hydration:$key', {
+      'amountMl': _todayHydration.amountMl,
+      'targetMl': _todayHydration.targetMl,
+    }));
     notifyListeners();
     unawaited(syncHydrationReminders());
   }
@@ -2443,6 +2521,7 @@ class AppState extends ChangeNotifier {
     }
     notifyListeners();
     await _db.setFavorite(exerciseName, next);
+    unawaited(_cloudSave('favorite_exercises', (_favorites.toList()..sort())));
   }
 
   // ---- EXERCISE REVIEWS (OFFLINE + ONLINE) ----
@@ -2967,6 +3046,7 @@ class AppState extends ChangeNotifier {
     try {
       await _fcm.applyWorkoutReminderSchedule(next);
       await _db.setKV(_workoutReminderKey, jsonEncode(next.toJson()));
+      unawaited(_cloudSave('workout_reminders', next.toJson()));
     } on WorkoutReminderPermissionException {
       rethrow;
     } catch (_) {
@@ -3452,6 +3532,7 @@ class AppState extends ChangeNotifier {
     _dailyStepGoal = goal.clamp(1000, 100000);
     await Future.wait([
       _db.setKV('daily_step_goal', _dailyStepGoal.toString()),
+      _cloudSave('step_goal', _dailyStepGoal),
       _saveDailyStep(todayStepRecord.copyWith(
         goalSteps: _dailyStepGoal,
         updatedAt: DateTime.now(),
@@ -3542,7 +3623,13 @@ class AppState extends ChangeNotifier {
       }
       return update(current);
     });
-    if (owner == (currentUser?.id ?? 'device')) notifyListeners();
+    if (owner == (currentUser?.id ?? 'device')) {
+      if (_cloudFeatures.contains(feature)) {
+        unawaited(
+            _cloudSave('feature:$feature', saved, deleted: saved == null));
+      }
+      notifyListeners();
+    }
     return saved;
   }
 
@@ -3582,10 +3669,24 @@ class AppState extends ChangeNotifier {
       }
     }
     final sessionsRaw = (res['sessions'] as List?) ?? const [];
+    final onAccount = <String>{};
     for (final raw in sessionsRaw) {
       final sess =
           CardioSessionRecord.fromJson(Map<String, dynamic>.from(raw as Map));
+      if (sess.remoteId case final remoteId?) onAccount.add(remoteId);
       await _db.upsertCardioSession(sess.copyWith(synced: true));
+    }
+    // Removed on another device. Only checked when the server sent the whole
+    // 30 days (it sends at most 80), and not at the very edge of the window.
+    if (sessionsRaw.length < 80) {
+      final edge = DateTime.now().subtract(const Duration(days: 29));
+      for (final row in await _db.getCardioSessions(limit: 100)) {
+        if (row.remoteId == null || !row.synced) continue;
+        if (row.completedAt.isBefore(edge)) continue;
+        if (!onAccount.contains(row.remoteId)) {
+          await _db.deleteCardioSession(row.localId);
+        }
+      }
     }
     _dailySteps = await _db.getDailySteps(limit: 30);
     _cardioSessions = await _db.getCardioSessions(limit: 100);
@@ -4050,6 +4151,359 @@ class AppState extends ChangeNotifier {
   }
 
   // ---- FLUSH SYNC QUEUE & REFRESH FROM CLOUD ----
+
+  // ===========================================================================
+  // SAME ACCOUNT, MANY DEVICES
+  // ===========================================================================
+
+  /// Pieces of data with no table of their own travel through one small store
+  /// on the server. Each item has the time of its last change, and the newest
+  /// change wins on every device.
+  static const _cloudFeatures = {'homeLayout', 'recipes', 'stepJourneys'};
+
+  /// The parts of the settings that follow the account. Push permission and
+  /// background sync belong to each phone.
+  static Map<String, dynamic> _settingsForCloud(UserSettingsRecord settings) =>
+      settings.toJson()
+        ..remove('pushNotifications')
+        ..remove('autoSync');
+
+  /// Ids become part of a key, so only plain characters are kept.
+  static String _cloudId(String id) {
+    final clean = id.replaceAll(RegExp(r'[^A-Za-z0-9_.\-]'), '_');
+    return clean.length > 80 ? clean.substring(0, 80) : clean;
+  }
+
+  String _cloudStampKey(String owner, String key) => 'cloud_ts:$owner:$key';
+
+  /// Brings this device up to date with the account. Cheap to call often: it
+  /// does nothing when a refresh finished a moment ago.
+  void catchUpWithAccount({bool force = false}) {
+    if (!isCloudUser || !_isOnline || !_initialized) return;
+    final last = _lastAccountRefresh;
+    if (!force &&
+        last != null &&
+        DateTime.now().difference(last) < const Duration(seconds: 45)) {
+      return;
+    }
+    unawaited(refreshAndSyncAll());
+  }
+
+  /// Deletes on the server, or keeps the request until there is a connection.
+  Future<void> _deleteRemote(String type, String localId, String remoteId,
+      Future<void> Function() call) async {
+    final owner = _currentUser?.id;
+    if (_isOnline) {
+      try {
+        await call();
+        return;
+      } catch (_) {}
+    }
+    await _db
+        .enqueueSync(type, localId, {'remoteId': remoteId, 'ownerId': owner});
+    _pendingSyncCount = await _db.getSyncQueueCount();
+    notifyListeners();
+  }
+
+  Future<Set<String>> _pendingRemoteDeletes(String type) async {
+    final ids = <String>{};
+    for (final item in await _db.getSyncQueue()) {
+      if (item['entity_type'] != type) continue;
+      try {
+        final payload = jsonDecode(item['payload_json'] as String) as Map;
+        if (payload['remoteId'] != null) ids.add('${payload['remoteId']}');
+      } catch (_) {}
+    }
+    return ids;
+  }
+
+  /// Records a change made on this device and sends it to the account.
+  Future<void> _cloudSave(String key, Object? value,
+      {bool deleted = false}) async {
+    final user = _currentUser;
+    if (user == null || !isCloudUser) return;
+    try {
+      final stampKey = _cloudStampKey(user.id, key);
+      final previous = int.tryParse(await _db.getKV(stampKey) ?? '') ?? 0;
+      // Always later than anything this device has seen for the key, even if
+      // its clock runs behind another device.
+      final now = math.max(DateTime.now().millisecondsSinceEpoch, previous + 1);
+      await _db.setKV(stampKey, '$now');
+      await _db.enqueueSync('user_data', key, {
+        'ownerId': user.id,
+        'key': key,
+        'value': deleted ? null : value,
+        'deleted': deleted,
+        'updatedAt': now,
+      });
+      _scheduleCloudFlush();
+    } catch (error) {
+      debugPrint('Could not queue a synced change: ${error.runtimeType}');
+    }
+  }
+
+  void _scheduleCloudFlush() {
+    _cloudFlushTimer?.cancel();
+    _cloudFlushTimer = Timer(
+        const Duration(milliseconds: 600), () => unawaited(_flushCloud()));
+  }
+
+  /// Sends only the waiting synced changes, without a full refresh.
+  Future<void> _flushCloud() async {
+    if (_cloudFlushing || !isCloudUser || !_isOnline) return;
+    _cloudFlushing = true;
+    final owner = _currentUser?.id;
+    try {
+      for (final item in await _db.getSyncQueue()) {
+        if (item['entity_type'] != 'user_data') continue;
+        if (_currentUser?.id != owner) return;
+        try {
+          final payload = Map<String, dynamic>.from(
+              jsonDecode(item['payload_json'] as String) as Map);
+          if (await _sendCloudItem(payload, owner)) {
+            await _db.removeSyncItem(item['id'] as int);
+          }
+        } catch (_) {}
+      }
+      _pendingSyncCount = await _db.getSyncQueueCount();
+      notifyListeners();
+    } finally {
+      _cloudFlushing = false;
+    }
+  }
+
+  /// Returns true when the item is finished (sent, or no longer wanted).
+  Future<bool> _sendCloudItem(
+      Map<String, dynamic> payload, String? owner) async {
+    if (payload['ownerId'] != owner || owner == null) return false;
+    final key = payload['key'].toString();
+    final reply = await _api.putUserData(
+      key,
+      value: payload['value'],
+      deleted: payload['deleted'] == true,
+      updatedAt: (payload['updatedAt'] as num).toInt(),
+      device: defaultTargetPlatform.name,
+    );
+    // Another device had already saved something newer: take that instead.
+    if (reply['applied'] == false && reply['item'] is Map) {
+      if (await _cloudApplyItem(
+          Map<String, dynamic>.from(reply['item'] as Map), owner)) {
+        await _loadFromLocalDb();
+        _afterCloudApply();
+        notifyListeners();
+      }
+    }
+    return true;
+  }
+
+  void _scheduleCloudPull() {
+    _cloudPullTimer?.cancel();
+    _cloudPullTimer = Timer(const Duration(milliseconds: 400),
+        () => unawaited(_pullCloudAndReload()));
+  }
+
+  Future<void> _pullCloudAndReload() async {
+    final owner = _currentUser?.id;
+    if (!isCloudUser || !_isOnline || owner == null) return;
+    try {
+      final changed = await _cloudPull();
+      if (changed && owner == _currentUser?.id) {
+        await _loadFromLocalDb();
+        _afterCloudApply();
+        notifyListeners();
+      }
+    } catch (error) {
+      debugPrint('Synced data refresh deferred: ${error.runtimeType}');
+    }
+  }
+
+  /// Reads what other devices changed. True when something here changed.
+  Future<bool> _cloudPull() async {
+    final owner = _currentUser?.id;
+    if (owner == null || !isCloudUser) return false;
+    final sinceKey = 'cloud_since:$owner';
+    final since = int.tryParse(await _db.getKV(sinceKey) ?? '') ?? 0;
+    final result = await _api.fetchUserData(since: since > 0 ? since - 1 : 0);
+    if (owner != _currentUser?.id) return false;
+    var changed = false;
+    var newest = since;
+    for (final item in result.items) {
+      final at = (item['updatedAt'] as num?)?.toInt() ?? 0;
+      if (at > newest) newest = at;
+      if (await _cloudApplyItem(item, owner)) changed = true;
+      if (owner != _currentUser?.id) return changed;
+    }
+    // First time on this device: share what it already holds, so the account
+    // has it too. Items the account already has are left alone.
+    if (since == 0 && await _db.getKV('cloud_seeded:$owner') == null) {
+      await _cloudSeed({for (final item in result.items) '${item['key']}'});
+      if (owner != _currentUser?.id) return changed;
+      await _db.setKV('cloud_seeded:$owner', '1');
+    }
+    if (newest > since) await _db.setKV(sinceKey, '$newest');
+    return changed;
+  }
+
+  Future<void> _cloudSeed(Set<String> onAccount) async {
+    Future<void> offer(String key, Object? value) async {
+      if (value == null || onAccount.contains(key)) return;
+      await _cloudSave(key, value);
+    }
+
+    final owner = _currentUser?.id ?? 'device';
+    // Only what the person actually set. A new phone's defaults must never
+    // reach the account, or they would replace the real choices.
+    final mine = _settingsForCloud(_settings);
+    if (jsonEncode(mine) !=
+        jsonEncode(_settingsForCloud(const UserSettingsRecord()))) {
+      await offer('settings', mine);
+    }
+    if (_favorites.isNotEmpty) {
+      await offer('favorite_exercises', _favorites.toList()..sort());
+    }
+    for (final entry in {
+      'plan_calendar': _planCalendarKey,
+      'workout_reminders': _workoutReminderKey,
+    }.entries) {
+      final raw = await _db.getKV(entry.value);
+      if (raw != null) await offer(entry.key, jsonDecode(raw));
+    }
+    final goal = int.tryParse(await _db.getKV('daily_step_goal') ?? '');
+    if (goal != null) await offer('step_goal', goal);
+    for (final day in (await _db.getHydrationHistory()).take(14)) {
+      if (day.amountMl == 0) continue;
+      await offer('hydration:${day.dateKey}',
+          {'amountMl': day.amountMl, 'targetMl': day.targetMl});
+    }
+    for (final item in _mealTemplates) {
+      await offer('meal_template:${_cloudId(item.localId)}', item.toJson());
+    }
+    for (final item in _customSplits) {
+      await offer('custom_split:${_cloudId(item.localId)}', item.toJson());
+    }
+    for (final item in _customExercises) {
+      await offer('custom_exercise:${_cloudId(item.id)}', item.toJson());
+    }
+    for (final entry in (await _db.featureData(owner)).entries) {
+      if (_cloudFeatures.contains(entry.key)) {
+        await offer('feature:${entry.key}', entry.value);
+      }
+    }
+  }
+
+  /// Applies one item from the account if it is newer than what this device
+  /// has. True when it changed anything.
+  Future<bool> _cloudApplyItem(Map<String, dynamic> item, String owner) async {
+    final key = '${item['key']}';
+    final at = (item['updatedAt'] as num?)?.toInt() ?? 0;
+    final stampKey = _cloudStampKey(owner, key);
+    final local = int.tryParse(await _db.getKV(stampKey) ?? '') ?? 0;
+    if (at <= local || _currentUser?.id != owner) return false;
+    try {
+      await _cloudApply(key, item['value'], item['deleted'] == true, owner);
+    } catch (error) {
+      debugPrint('Skipped a synced item ($key): ${error.runtimeType}');
+      return false;
+    }
+    await _db.setKV(stampKey, '$at');
+    _cloudApplied.add(key);
+    return true;
+  }
+
+  Future<void> _cloudApply(
+      String key, Object? value, bool deleted, String owner) async {
+    final colon = key.indexOf(':');
+    final kind = colon < 0 ? key : key.substring(0, colon);
+    final id = colon < 0 ? '' : key.substring(colon + 1);
+    Map<String, dynamic> asMap() => Map<String, dynamic>.from(value as Map);
+    switch (kind) {
+      case 'settings':
+        if (deleted) return;
+        final incoming = UserSettingsRecord.fromJson(asMap());
+        final next = incoming.copyWith(
+            pushNotifications: _settings.pushNotifications,
+            autoSync: _settings.autoSync);
+        await _db.setKV('user_settings', jsonEncode(next.toJson()));
+      case 'favorite_exercises':
+        await _db.replaceFavorites({
+          if (!deleted && value is List)
+            for (final name in value) '$name',
+        });
+      case 'plan_calendar':
+        if (!deleted) await _db.setKV(_planCalendarKey, jsonEncode(value));
+      case 'workout_reminders':
+        if (deleted) return;
+        await _db.setKV(_workoutReminderKey, jsonEncode(value));
+        try {
+          await _fcm.applyWorkoutReminderSchedule(
+              WorkoutReminderSchedule.fromJson(asMap()),
+              requestPermissions: false);
+        } catch (_) {}
+      case 'step_goal':
+        if (value is num) {
+          await _db.setKV('daily_step_goal', '${value.toInt()}');
+        }
+      case 'hydration_reminders':
+        (await SharedPreferences.getInstance())
+            .setBool('hydration_reminders', value != false);
+      case 'hydration':
+        if (deleted) return;
+        final day = asMap();
+        await _db.upsertHydration(HydrationRecord(
+          dateKey: id,
+          amountMl: ((day['amountMl'] as num?)?.toInt() ?? 0).clamp(0, 12000),
+          targetMl:
+              ((day['targetMl'] as num?)?.toInt() ?? 3000).clamp(1000, 8000),
+        ));
+      case 'meal_template':
+        for (final row in await _db.getMealTemplates()) {
+          if (_cloudId(row.localId) == id) {
+            await _db.deleteMealTemplate(row.localId);
+          }
+        }
+        if (!deleted) {
+          await _db.upsertMealTemplate(MealTemplateRecord.fromJson(asMap()));
+        }
+      case 'custom_split':
+        for (final row in await _db.getCustomSplits()) {
+          if (_cloudId(row.localId) == id) {
+            await _db.deleteCustomSplit(row.localId);
+          }
+        }
+        if (!deleted) {
+          await _db.upsertCustomSplit(CustomSplitRecord.fromJson(asMap()));
+        }
+      case 'custom_exercise':
+        final storeKey = _customExercisesKey;
+        final raw = await _db.getKV(storeKey);
+        final rows = [
+          if (raw != null)
+            for (final row in jsonDecode(raw) as List)
+              Map<String, dynamic>.from(row as Map),
+        ]..removeWhere((row) => _cloudId('${row['id']}') == id);
+        if (!deleted && value is Map) rows.add(asMap());
+        await _db.setKV(storeKey, jsonEncode(rows));
+      case 'feature':
+        if (_cloudFeatures.contains(id)) {
+          await _db.updateFeatureData(owner, id, (_) => deleted ? null : value);
+        }
+    }
+  }
+
+  /// Things that must happen once the new values are loaded.
+  void _afterCloudApply() {
+    if (_cloudApplied.isEmpty) return;
+    final keys = {..._cloudApplied};
+    _cloudApplied.clear();
+    if (keys.any((key) => key.startsWith('hydration'))) {
+      unawaited(syncHydrationReminders(force: true));
+    }
+    if (keys.contains('plan_calendar')) {
+      planCalendarRevision++;
+      unawaited(refreshWorkoutWidget());
+    }
+  }
+
   Future<void> refreshAndSyncAll() {
     if (!isCloudUser || !_isOnline) return Future.value();
     return _activeSync ??=
@@ -4222,6 +4676,29 @@ class AppState extends ChangeNotifier {
                 (payload['comment'] ?? '').toString(),
               );
               break;
+            case 'user_data':
+              if (!await _sendCloudItem(payload, owner)) continue;
+              break;
+            case 'workout_delete':
+              if (payload['ownerId'] != owner) continue;
+              await _api.deleteWorkout('${payload['remoteId']}');
+              break;
+            case 'plan_delete':
+              if (payload['ownerId'] != owner) continue;
+              await _api.deletePlan('${payload['remoteId']}');
+              break;
+            case 'workout_update':
+              final updateOwner = payload.remove('ownerId');
+              final remoteId = payload.remove('remoteId');
+              if (updateOwner != owner || remoteId == null) continue;
+              await _api.updateWorkout('$remoteId', payload);
+              final sent = (await _db.getWorkouts())
+                  .where((w) => w.localId == item['local_id'])
+                  .firstOrNull;
+              if (sent != null) {
+                await _db.upsertWorkout(sent.copyWith(synced: true));
+              }
+              break;
             case 'fcm_register':
               final tok = (payload['token'] ?? '').toString();
               if (tok.isNotEmpty && _settings.pushNotifications) {
@@ -4273,23 +4750,32 @@ class AppState extends ChangeNotifier {
           }
         }),
         safely(() async {
-          final remoteWorkouts = await _api.fetchWorkouts();
+          final remoteWorkouts = await _api.fetchAllWorkouts();
           if (owner != _currentUser?.id) return;
+          final pendingDeletes = await _pendingRemoteDeletes('workout_delete');
+          final localRows = await _db.getWorkouts();
           final localById = <String, WorkoutSessionRecord>{};
-          for (final workout in await _db.getWorkouts()) {
+          for (final workout in localRows) {
             if (workout.ownerId != null && workout.ownerId != owner) continue;
             localById[workout.localId] = workout;
             if (workout.remoteId case final remoteId?) {
               localById[remoteId] = workout;
             }
           }
+          final onAccount = <String>{};
           for (final raw in remoteWorkouts) {
             final map = Map<String, dynamic>.from(raw as Map);
             final remote =
                 WorkoutSessionRecord.fromJson(map).copyWith(ownerId: owner);
+            if (remote.remoteId case final remoteId?) onAccount.add(remoteId);
+            if (pendingDeletes.contains(remote.remoteId)) continue;
             final local = localById[map['clientLocalId']?.toString()] ??
                 localById[remote.localId] ??
                 localById[remote.remoteId];
+            // An edit made here that the server has not received yet.
+            if (local != null && local.remoteId != null && !local.synced) {
+              continue;
+            }
             if (owner != _currentUser?.id) return;
             await _db.upsertWorkout(local == null
                 ? remote
@@ -4297,6 +4783,14 @@ class AppState extends ChangeNotifier {
                     localId: local.localId,
                     rating: remote.rating ?? local.rating,
                   ));
+          }
+          // Deleted on another device.
+          for (final row in localRows) {
+            if (row.ownerId != null && row.ownerId != owner) continue;
+            if (row.remoteId == null || !row.synced) continue;
+            if (!onAccount.contains(row.remoteId)) {
+              await _db.deleteWorkout(row.localId);
+            }
           }
         }),
         safely(() async {
@@ -4311,35 +4805,92 @@ class AppState extends ChangeNotifier {
         safely(() async {
           final remotePlans = await _api.fetchPlans();
           if (owner != _currentUser?.id) return;
+          final pendingDeletes = await _pendingRemoteDeletes('plan_delete');
+          final localRows = await _db.getPlans();
+          final onAccount = <String>{};
           for (final raw in remotePlans) {
-            await _db.upsertPlan(WorkoutPlanRecord.fromJson(
-                Map<String, dynamic>.from(raw as Map)));
+            final remote = WorkoutPlanRecord.fromJson(
+                Map<String, dynamic>.from(raw as Map));
+            if (remote.remoteId case final remoteId?) onAccount.add(remoteId);
+            if (pendingDeletes.contains(remote.remoteId)) continue;
+            final local = localRows
+                .where((row) =>
+                    row.localId == remote.localId ||
+                    (remote.remoteId != null &&
+                        row.remoteId == remote.remoteId))
+                .firstOrNull;
+            // An edit made here that the server has not received yet.
+            if (local != null && local.remoteId != null && !local.synced) {
+              continue;
+            }
+            if (owner != _currentUser?.id) return;
+            await _db.upsertPlan(local == null
+                ? remote
+                : remote.copyWith(localId: local.localId));
+          }
+          // Deleted on another device.
+          for (final row in localRows) {
+            if (row.remoteId == null || !row.synced) continue;
+            if (!onAccount.contains(row.remoteId)) {
+              await _db.deletePlan(row.localId);
+            }
           }
         }),
         safely(() async {
-          final remoteMeals = await _api.fetchMeals();
+          final remoteMeals = await _api.fetchAllMeals();
           if (owner != _currentUser?.id) return;
+          final localRows = await _db.getMeals();
           final localIds = {
-            for (final item in await _db.getMeals())
+            for (final item in localRows)
               if (item.remoteId != null) item.remoteId: item.localId,
           };
+          final onAccount = <String>{};
           for (final raw in remoteMeals) {
             if (owner != _currentUser?.id) return;
             final meal = Map<String, dynamic>.from(raw as Map);
-            final localId = localIds[(meal['_id'] ?? meal['id'])?.toString()];
+            final remoteId = (meal['_id'] ?? meal['id'])?.toString();
+            if (remoteId != null) onAccount.add(remoteId);
+            final localId = localIds[remoteId];
             await _db.upsertMeal(MealLogRecord.fromJson({
               ...meal,
               if (localId != null) 'clientLocalId': localId,
             }));
           }
+          // Deleted on another device.
+          for (final row in localRows) {
+            if (row.remoteId == null || !row.synced) continue;
+            if (!onAccount.contains(row.remoteId)) {
+              await _db.deleteMeal(row.localId);
+            }
+          }
         }),
         safely(() async {
-          final remoteMetrics = await _api.fetchBodyMetrics();
+          final remoteMetrics = await _api.fetchAllBodyMetrics();
           if (owner != _currentUser?.id) return;
+          await _db.removeDuplicateBodyMetrics();
+          final localIds = {
+            for (final item in await _db.getBodyMetrics())
+              if (item.remoteId != null) item.remoteId: item.localId,
+          };
           for (final raw in remoteMetrics) {
-            await _db.upsertBodyMetric(BodyMetricRecord.fromJson(
-                Map<String, dynamic>.from(raw as Map)));
+            final metric = BodyMetricRecord.fromJson(
+                Map<String, dynamic>.from(raw as Map));
+            final known = localIds[metric.remoteId];
+            await _db.upsertBodyMetric(known == null
+                ? metric
+                : BodyMetricRecord(
+                    localId: known,
+                    remoteId: metric.remoteId,
+                    weight: metric.weight,
+                    bodyFatPercentage: metric.bodyFatPercentage,
+                    notes: metric.notes,
+                    date: metric.date,
+                    synced: true,
+                  ));
           }
+        }),
+        safely(() async {
+          await _cloudPull();
         }),
         safely(() async {
           final remoteFavSplits = await _api.fetchFavoriteSplits();
@@ -4358,7 +4909,9 @@ class AppState extends ChangeNotifier {
       ]);
       if (owner != _currentUser?.id) return;
       await _loadFromLocalDb();
+      _afterCloudApply();
       _recomputeOfflineDerivedInsights();
+      if (!_syncHadErrors) _lastAccountRefresh = DateTime.now();
       unawaited(_refreshSupplementaryData(owner));
     } catch (error) {
       _syncHadErrors = true;
@@ -4532,6 +5085,9 @@ class AppState extends ChangeNotifier {
     _chatExpiryTimer?.cancel();
     _stepFlushTimer?.cancel();
     _socketSyncTimer?.cancel();
+    _cloudFlushTimer?.cancel();
+    _cloudPullTimer?.cancel();
+    _syncWatchdog?.cancel();
     _dayRolloverTimer?.cancel();
     _stepUploadTimer?.cancel();
     _connSub?.cancel();

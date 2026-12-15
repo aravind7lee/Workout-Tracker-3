@@ -5,6 +5,7 @@ const SetSchema = new mongoose.Schema({
   reps: { type: Number, default: 0 },
   weight: { type: Number, default: 0 },
   rest: { type: Number, default: 60 },
+  completed: { type: Boolean, default: true },
   setType: {
     type: String,
     enum: ['normal', 'warmup', 'dropset', 'failure'],
@@ -56,6 +57,8 @@ const WorkoutSchema = new mongoose.Schema({
   calories: { type: Number, default: 0 },
   totalVolume: { type: Number, default: 0 },
   isPublic: { type: Boolean, default: false },
+  notes: { type: String, default: '', maxlength: 4000 },
+  rating: { type: Number, min: 1, max: 5, default: null },
   reviewStats: {
     averageRating: { type: Number, default: 0 },
     totalReviews: { type: Number, default: 0 }

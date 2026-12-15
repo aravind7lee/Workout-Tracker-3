@@ -155,6 +155,26 @@ router.put('/users/me/targets', auth, async (req, res) => {
 router.get('/meals', auth, async (req, res) => {
   try {
     const { date } = req.query;
+
+    // ?all=true returns the whole history, a page at a time, so a new device
+    // sees every meal and not only today's.
+    if (req.query.all === 'true') {
+      const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+      const limit = Math.min(500, Math.max(1, Number.parseInt(req.query.limit, 10) || 300));
+      const [rows, total] = await Promise.all([
+        Meal.find({ userId: req.user.id })
+          .sort({ consumedAt: -1, _id: -1 })
+          .skip((page - 1) * limit)
+          .limit(limit),
+        Meal.countDocuments({ userId: req.user.id })
+      ]);
+      return res.json({
+        success: true,
+        data: rows.map((meal) => ({ ...meal.toObject(), id: meal._id.toString() })),
+        pagination: { page, limit, total, hasMore: page * limit < total }
+      });
+    }
+
     const targetDate = date ? new Date(date) : new Date();
 
     

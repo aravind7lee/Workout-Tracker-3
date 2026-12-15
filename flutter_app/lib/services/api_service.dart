@@ -6,10 +6,10 @@ class ApiService {
   ApiService._();
   static final ApiService instance = ApiService._();
 
-  static const String baseUrl =
+  // Tests point these at a local stand-in for the server.
+  static String baseUrl =
       'https://workout-tracker-backend-wga7.onrender.com/api';
-  static const String socketUrl =
-      'https://workout-tracker-backend-wga7.onrender.com';
+  static String socketUrl = 'https://workout-tracker-backend-wga7.onrender.com';
 
   String? _token;
   void Function(String newToken)? onTokenRefreshed;
@@ -216,6 +216,82 @@ class ApiService {
     return (res['workouts'] as List?) ?? [];
   }
 
+  /// Every completed workout of the account, a page at a time.
+  Future<List<dynamic>> fetchAllWorkouts() => _allPages(
+        (page) => '/workouts?limit=200&page=$page',
+        (res) => (res['workouts'] as List?) ?? const [],
+      );
+
+  /// Reads each page of a list until the server says there is no more. Any
+  /// failure throws, so a half-read list is never taken for the whole one.
+  Future<List<dynamic>> _allPages(
+    String Function(int page) path,
+    List<dynamic> Function(Map<String, dynamic> response) rows,
+  ) async {
+    final all = <dynamic>[];
+    for (var page = 1; page <= 200; page++) {
+      final res =
+          Map<String, dynamic>.from(await _request('GET', path(page)) as Map);
+      all.addAll(rows(res));
+      final paging = res['pagination'];
+      // An older server ignores the request for the whole list and sends only
+      // part of it, without saying so. That must never pass for the full list.
+      if (paging is! Map) {
+        throw StateError('The server did not send the whole list');
+      }
+      final more = (paging['hasMore'] == true ||
+          (paging['pages'] is num && page < (paging['pages'] as num)) ||
+          (paging['totalPages'] is num &&
+              page < (paging['totalPages'] as num)));
+      if (!more) {
+        // Something changed while the pages were being read: the list may have
+        // gaps or repeats, so it is read again later instead of being trusted.
+        final total = paging['total'];
+        if (total is num && total != all.length) {
+          throw StateError('The list changed while it was being read');
+        }
+        return all;
+      }
+    }
+    throw StateError('Too many pages to read');
+  }
+
+  // ---- DATA THAT HAS NO TABLE OF ITS OWN (settings, water, templates...) ----
+  Future<({List<Map<String, dynamic>> items, int serverTime})> fetchUserData(
+      {int since = 0}) async {
+    final res = Map<String, dynamic>.from(
+        await _request('GET', '/user-data?since=$since') as Map);
+    return (
+      items: [
+        for (final raw in (res['items'] as List? ?? const []))
+          Map<String, dynamic>.from(raw as Map),
+      ],
+      serverTime: (res['serverTime'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  /// Saves one item. The server keeps the newest change, and answers with the
+  /// item it holds, which may be newer than ours.
+  Future<Map<String, dynamic>> putUserData(
+    String key, {
+    Object? value,
+    required int updatedAt,
+    bool deleted = false,
+    String? device,
+  }) async {
+    final res = await _request(
+      'PUT',
+      '/user-data/${Uri.encodeComponent(key)}',
+      body: {
+        if (!deleted) 'value': value,
+        'deleted': deleted,
+        'updatedAt': updatedAt,
+        if (device != null) 'device': device,
+      },
+    );
+    return Map<String, dynamic>.from(res as Map);
+  }
+
   Future<Map<String, dynamic>> createWorkout(
       Map<String, dynamic> payload) async {
     final res = await _request('POST', '/workouts', body: payload);
@@ -234,7 +310,7 @@ class ApiService {
   }
 
   Future<void> deleteWorkout(String id) async {
-    await _request('DELETE', '/workouts/$id');
+    await _request('DELETE', '/workouts/$id', allowNotFound: true);
   }
 
   Future<List<dynamic>> fetchPRs() async {
@@ -280,7 +356,7 @@ class ApiService {
   }
 
   Future<void> deletePlan(String id) async {
-    await _request('DELETE', '/plans/$id');
+    await _request('DELETE', '/plans/$id', allowNotFound: true);
   }
 
   Future<List<dynamic>> fetchWorkoutSplits() async {
@@ -312,6 +388,12 @@ class ApiService {
     final res = await _request('GET', '/nutrition/meals');
     return (res['data'] as List?) ?? [];
   }
+
+  /// The whole meal history, not only today.
+  Future<List<dynamic>> fetchAllMeals() => _allPages(
+        (page) => '/nutrition/meals?all=true&limit=500&page=$page',
+        (res) => (res['data'] as List?) ?? const [],
+      );
 
   Future<Map<String, dynamic>> createMeal(Map<String, dynamic> payload) async {
     final res = await _request('POST', '/nutrition/meals', body: payload);
@@ -348,6 +430,12 @@ class ApiService {
     final res = await _request('GET', '/body-metrics?limit=50');
     return (res['metrics'] as List?) ?? [];
   }
+
+  /// Every weigh-in of the account, a page at a time.
+  Future<List<dynamic>> fetchAllBodyMetrics() => _allPages(
+        (page) => '/body-metrics?limit=100&page=$page',
+        (res) => (res['metrics'] as List?) ?? const [],
+      );
 
   Future<Map<String, dynamic>> createBodyMetric(
       Map<String, dynamic> payload) async {

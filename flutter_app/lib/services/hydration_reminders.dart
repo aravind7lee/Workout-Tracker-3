@@ -3,12 +3,13 @@ import 'package:timezone/timezone.dart' as tz;
 
 import 'workout_reminders.dart';
 
-/// Hourly "drink water" reminders from 10:00 until the evening, scheduled a
+/// "Drink water" reminders every two hours from 11:00 until the evening, scheduled a
 /// week ahead so they arrive even when the app isn't opened. Today's
 /// remaining reminders are dropped as soon as the daily goal is reached.
 class HydrationReminderScheduler {
   static const _baseId = 1941470000;
-  static const firstHour = 10;
+  static const firstHour = 11;
+  static const everyHours = 2;
   static const lastHour = 21;
   static const _daysAhead = 7;
 
@@ -39,7 +40,8 @@ class HydrationReminderScheduler {
       android: AndroidNotificationDetails(
         'grindx_hydration',
         'Hydration reminders',
-        channelDescription: 'Hourly reminders to drink water until your goal',
+        channelDescription:
+            'Reminders every two hours to drink water until your goal',
         icon: '@drawable/ic_stat_grindx',
         importance: Importance.high,
         priority: Priority.high,
@@ -48,7 +50,7 @@ class HydrationReminderScheduler {
       iOS: DarwinNotificationDetails(),
     );
     for (var day = goalMetToday ? 1 : 0; day < _daysAhead; day++) {
-      for (var hour = firstHour; hour <= lastHour; hour++) {
+      for (var hour = firstHour; hour <= lastHour; hour += everyHours) {
         final at =
             tz.TZDateTime(location, now.year, now.month, now.day + day, hour);
         if (!at.isAfter(now)) continue;

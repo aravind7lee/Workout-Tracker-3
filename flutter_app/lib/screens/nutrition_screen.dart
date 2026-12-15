@@ -3286,8 +3286,8 @@ class _NutritionScreenState extends State<NutritionScreen> {
                 ),
                 IconButton(
                   tooltip: state.hydrationRemindersEnabled
-                      ? 'Hourly water reminders on'
-                      : 'Hourly water reminders off',
+                      ? 'Water reminders every 2 hours on'
+                      : 'Water reminders every 2 hours off',
                   isSelected: state.hydrationRemindersEnabled,
                   onPressed: () async {
                     final next = !state.hydrationRemindersEnabled;
@@ -3296,7 +3296,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
                       unawaited(GrindHaptics.selection());
                     }
                     _showSnack(next
-                        ? 'Water reminders every hour from 10 AM until you hit your goal.'
+                        ? 'Water reminders every 2 hours from 11 AM until you hit your goal.'
                         : 'Water reminders turned off.');
                   },
                   icon: Icon(Icons.notifications_off_outlined,

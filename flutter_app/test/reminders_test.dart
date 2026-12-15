@@ -20,8 +20,12 @@ void main() {
     // Fields read by earlier app versions mirror the first reminder.
     expect(schedule.toJson()['hour'], 6);
 
-    final legacy = WorkoutReminderSchedule.fromJson(
-        {'enabled': true, 'weekdays': [5], 'hour': 7, 'minute': 0});
+    final legacy = WorkoutReminderSchedule.fromJson({
+      'enabled': true,
+      'weekdays': [5],
+      'hour': 7,
+      'minute': 0
+    });
     expect(legacy.slots, hasLength(1));
     expect(legacy.weekdays, {5});
     expect(legacy.hour, 7);
@@ -68,9 +72,8 @@ void main() {
       expect(ids, hasLength(7));
       expect(
           scheduled
-              .where((call) =>
-                  (call.arguments['scheduledDateTime'] as String)
-                      .contains('T18:30:00'))
+              .where((call) => (call.arguments['scheduledDateTime'] as String)
+                  .contains('T18:30:00'))
               .length,
           5);
     });
@@ -80,12 +83,13 @@ void main() {
           goalMetToday: true, targetMl: 3000, payload: '{}');
       final scheduled =
           calls.where((call) => call.method == 'zonedSchedule').toList();
-      // Six days ahead, 10:00 to 21:00 each day.
-      expect(scheduled, hasLength(6 * 12));
+      // Six days ahead, every two hours from 11:00 to 21:00 (11, 13, 15, 17, 19, 21).
+      expect(scheduled, hasLength(6 * 6));
       for (final call in scheduled) {
         final at = call.arguments['scheduledDateTime'] as String;
         final hour = int.parse(at.split('T')[1].substring(0, 2));
-        expect(hour, inInclusiveRange(10, 21));
+        expect(hour, inInclusiveRange(11, 21));
+        expect((hour - 11) % 2, 0);
       }
     });
   });

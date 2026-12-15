@@ -380,6 +380,14 @@ class ExerciseItem {
       };
 }
 
+/// The server stores some numbers as text (plan sets, weights). Reads either.
+double? _readDouble(Object? value) =>
+    value is num ? value.toDouble() : double.tryParse('${value ?? ''}'.trim());
+
+int? _readInt(Object? value) => value is num
+    ? value.toInt()
+    : int.tryParse('${value ?? ''}'.trim()) ?? _readDouble(value)?.toInt();
+
 class ExerciseSetLog {
   final int reps;
   final double weight;
@@ -590,6 +598,7 @@ class WorkoutSessionRecord {
         'status': 'completed',
         'isPublic': isPublic,
         'notes': notes,
+        if (rating != null) 'rating': rating,
         'date': completedAt.toIso8601String(),
         'exercises': exercises.map((e) => e.toJson()).toList(),
       };
@@ -615,10 +624,10 @@ class PlanExerciseItem {
   factory PlanExerciseItem.fromJson(Map<String, dynamic> json) =>
       PlanExerciseItem(
         name: (json['name'] ?? '').toString(),
-        sets: (json['sets'] as num?)?.toInt() ?? 3,
+        sets: _readInt(json['sets']) ?? 3,
         reps: (json['reps'] ?? '10').toString(),
-        weight: (json['weight'] as num?)?.toDouble() ?? 0,
-        rest: (json['rest'] as num?)?.toInt() ?? 60,
+        weight: _readDouble(json['weight']) ?? 0,
+        rest: _readInt(json['rest']) ?? 60,
         muscle: (json['muscle'] ?? 'Strength').toString(),
       );
 
@@ -1050,8 +1059,8 @@ class BodyMetricRecord {
                 DateTime.now().millisecondsSinceEpoch)
             .toString(),
         remoteId: (json['_id'] ?? json['id'])?.toString(),
-        weight: (json['weight'] as num?)?.toDouble() ?? 70.0,
-        bodyFatPercentage: (json['bodyFatPercentage'] as num?)?.toDouble(),
+        weight: _readDouble(json['weight']) ?? 70.0,
+        bodyFatPercentage: _readDouble(json['bodyFatPercentage']),
         notes: (json['notes'] ?? '').toString(),
         date: DateTime.tryParse(
                 (json['date'] ?? json['createdAt'] ?? '').toString()) ??

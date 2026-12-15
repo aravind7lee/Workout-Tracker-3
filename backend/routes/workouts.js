@@ -265,10 +265,31 @@ const inferMuscleGroup = (name = '', cat = '') => {
 };
 
 // POST /api/workouts - Create a new workout
+const SET_TYPES = ['normal', 'warmup', 'dropset', 'failure'];
+
+// Keeps everything a set carries, so another device sees the same workout
+// (warm-ups stay warm-ups, effort ratings and unfinished sets survive).
+const cleanSet = (set) => {
+  const rpe = Number(set?.rpe);
+  return {
+    reps: Math.max(0, parseInt(set?.reps, 10) || 0),
+    weight: Math.max(0, parseFloat(set?.weight) || 0),
+    rest: Math.max(0, parseInt(set?.rest, 10) || 60),
+    completed: set?.completed !== false,
+    setType: SET_TYPES.includes(set?.setType) ? set.setType : 'normal',
+    rpe: Number.isFinite(rpe) && rpe >= 5 && rpe <= 10 ? rpe : null
+  };
+};
+
+const cleanRating = (value) => {
+  const rating = Number(value);
+  return Number.isInteger(rating) && rating >= 1 && rating <= 5 ? rating : null;
+};
+
 router.post('/', auth, async (req, res) => {
   try {
     const userId = getUserId(req.user);
-    const { title, category, muscle, exercises, durationMinutes, calories, date, isPublic, status, startedAt, clientLocalId } = req.body;
+    const { title, category, muscle, exercises, durationMinutes, calories, date, isPublic, status, startedAt, clientLocalId, notes, rating } = req.body;
     
     // Validation
     if (!title || typeof title !== 'string' || title.trim() === '') {
@@ -313,11 +334,7 @@ router.post('/', auth, async (req, res) => {
         exerciseName: String(exerciseName).trim(),
         category: exCategory,
         muscle: exCategory,
-        sets: (Array.isArray(ex.sets) ? ex.sets : []).map(set => ({
-          reps: Math.max(0, parseInt(set.reps, 10) || 0),
-          weight: Math.max(0, parseFloat(set.weight) || 0),
-          rest: Math.max(0, parseInt(set.rest, 10) || 60)
-        })),
+        sets: (Array.isArray(ex.sets) ? ex.sets : []).map(cleanSet),
         notes: ex.notes ? String(ex.notes).trim() : ''
       };
     });
@@ -344,7 +361,9 @@ router.post('/', auth, async (req, res) => {
       durationMinutes: Math.max(0, Number(durationMinutes) || 0),
       calories: Math.max(0, Number(calories) || 0),
       date: date ? new Date(date) : new Date(),
-      isPublic: Boolean(isPublic)
+      isPublic: Boolean(isPublic),
+      notes: typeof notes === 'string' ? notes.trim().slice(0, 4000) : '',
+      rating: cleanRating(rating)
     };
     
     const workout = new Workout(workoutData);
@@ -456,12 +475,20 @@ router.put('/:id', auth, async (req, res) => {
     }
     
     // Explicit field whitelist against mass assignment
-    const { title, exercises, durationMinutes, calories, isPublic, status } = req.body;
+    const { title, exercises, durationMinutes, calories, isPublic, status, notes, rating, category, muscle } = req.body;
     
     if (title !== undefined) workout.title = String(title).trim();
     if (durationMinutes !== undefined) workout.durationMinutes = Math.max(0, Number(durationMinutes) || 0);
     if (calories !== undefined) workout.calories = Math.max(0, Number(calories) || 0);
     if (isPublic !== undefined) workout.isPublic = Boolean(isPublic);
+    if (notes !== undefined) workout.notes = String(notes).trim().slice(0, 4000);
+    if (rating !== undefined) workout.rating = cleanRating(rating);
+    if (typeof category === 'string' && category.trim()) workout.category = category.trim();
+    if (typeof muscle === 'string' && muscle.trim()) workout.muscle = muscle.trim();
+    if (req.body.date) {
+      const when = new Date(req.body.date);
+      if (Number.isFinite(when.getTime())) workout.date = when;
+    }
     if (status !== undefined && ['in-progress', 'completed', 'abandoned'].includes(status)) {
       workout.status = status;
       workout.completed = status === 'completed';
@@ -489,11 +516,7 @@ router.put('/:id', auth, async (req, res) => {
           exerciseName: String(exerciseName).trim(),
           category: exCategory,
           muscle: exCategory,
-          sets: (Array.isArray(ex.sets) ? ex.sets : []).map(set => ({
-            reps: Math.max(0, parseInt(set.reps, 10) || 0),
-            weight: Math.max(0, parseFloat(set.weight) || 0),
-            rest: Math.max(0, parseInt(set.rest, 10) || 60)
-          })),
+          sets: (Array.isArray(ex.sets) ? ex.sets : []).map(cleanSet),
           notes: ex.notes ? String(ex.notes).trim() : ''
         };
       });
