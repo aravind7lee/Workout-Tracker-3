@@ -292,6 +292,11 @@ class AppState extends ChangeNotifier {
   Future<CardioRoutePoint?> lastKnownCardioLocation() =>
       _gps.lastKnownLocation();
 
+  /// Device Location switched on (`true`) or off (`false`).
+  Stream<bool> get gpsServiceChanges => _gps.serviceChanges;
+
+  void markGpsServiceDisabled() => _gps.markServiceDisabled();
+
   void setCardioAutoPause(bool enabled) {
     if (_cardioHasActiveSession || _cardioBusy) return;
     _cardioAutoPause = enabled;
@@ -692,12 +697,12 @@ class AppState extends ChangeNotifier {
     _communityPosts = await _db.getCommunityPosts();
     _dailySteps = await _db.getDailySteps(limit: 30);
     _cardioSessions = await _db.getCardioSessions(limit: 100);
-    final goalRaw = await _db.getKV('daily_step_goal');
-    if (goalRaw != null) {
-      final parsedGoal = int.tryParse(goalRaw);
-      if (parsedGoal != null && parsedGoal >= 1000 && parsedGoal <= 100000) {
-        _dailyStepGoal = parsedGoal;
-      }
+    // The preference copy survives anything that touches the database.
+    final savedGoal =
+        (await SharedPreferences.getInstance()).getInt('daily_step_goal') ??
+            int.tryParse(await _db.getKV('daily_step_goal') ?? '');
+    if (savedGoal != null && savedGoal >= 1000 && savedGoal <= 100000) {
+      _dailyStepGoal = savedGoal;
     }
     await _db.pruneExpiredChats();
     _chatExpiryTimer ??= Timer.periodic(
@@ -3528,10 +3533,17 @@ class AppState extends ChangeNotifier {
 
   Future<void> openStepSensorSettings() => _steps.openSystemSettings();
 
+  Future<void> _storeStepGoal(int goal) async {
+    await (await SharedPreferences.getInstance())
+        .setInt('daily_step_goal', goal);
+    await _db.setKV('daily_step_goal', '$goal');
+  }
+
   Future<void> setDailyStepGoal(int goal) async {
     _dailyStepGoal = goal.clamp(1000, 100000);
+    notifyListeners();
     await Future.wait([
-      _db.setKV('daily_step_goal', _dailyStepGoal.toString()),
+      _storeStepGoal(_dailyStepGoal),
       _cloudSave('step_goal', _dailyStepGoal),
       _saveDailyStep(todayStepRecord.copyWith(
         goalSteps: _dailyStepGoal,
@@ -4440,8 +4452,9 @@ class AppState extends ChangeNotifier {
               requestPermissions: false);
         } catch (_) {}
       case 'step_goal':
-        if (value is num) {
-          await _db.setKV('daily_step_goal', '${value.toInt()}');
+        if (value is num && value >= 1000 && value <= 100000) {
+          _dailyStepGoal = value.toInt();
+          await _storeStepGoal(_dailyStepGoal);
         }
       case 'hydration_reminders':
         (await SharedPreferences.getInstance())

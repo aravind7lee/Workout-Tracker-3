@@ -9,6 +9,7 @@ import 'package:grindx_app/models/app_models.dart';
 import 'package:grindx_app/screens/onboarding_screen.dart';
 import 'package:grindx_app/state/app_state.dart';
 import 'package:grindx_app/theme/app_theme.dart';
+import 'package:grindx_app/widgets/athlete_3d.dart';
 import 'package:grindx_app/widgets/athlete_figure.dart';
 import 'package:provider/provider.dart';
 
@@ -125,6 +126,54 @@ void main() {
         }
       }
     }
+  });
+
+  test('body fat and age change the build and the hair', () {
+    AthleteShape of({double? fat, int? age, double kg = 64}) => AthleteShape.of(
+        gender: 'male', heightCm: 175, weightKg: kg, bodyFat: fat, age: age);
+    // 10% is ripped, 20% is softer, 30% is clearly carrying fat.
+    expect(of(fat: 10).muscular, greaterThan(of(fat: 20).muscular + .3));
+    expect(of(fat: 20).heavy, greaterThan(of(fat: 10).heavy));
+    expect(of(fat: 30, kg: 80).heavy, greaterThan(.6));
+    // From the late thirties the hair greys and the build softens.
+    expect(of(age: 25).grey, 0);
+    expect(of(age: 50).grey, inExclusiveRange(.3, .5));
+    expect(of(age: 70).grey, 1);
+    expect(
+        of(fat: 12, age: 65).muscular, lessThan(of(fat: 12, age: 25).muscular));
+    expect(of(fat: 12, age: 65).heavy, greaterThan(of(fat: 12, age: 25).heavy));
+  });
+
+  testWidgets('without a web view the 3D character falls back to the sculpt',
+      (tester) async {
+    await _pump(
+        tester,
+        const Scaffold(
+          body:
+              Athlete3D(gender: 'female', heightCm: 168, weightKg: 60, age: 30),
+        ),
+        size: const Size(300, 420));
+    expect(find.byType(AthleteFigure), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('older bodies grey and the stage zooms with the button',
+      (tester) async {
+    await _pump(
+        tester,
+        const Scaffold(
+          body: AthleteFigure(
+              gender: 'male', heightCm: 175, weightKg: 72, age: 62),
+        ),
+        size: const Size(300, 420));
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('Zoom in on the face'));
+    await _settle(tester);
+    expect(find.byTooltip('Show the whole body'), findsOneWidget);
+    await tester.tap(find.byTooltip('Show the whole body'));
+    await _settle(tester);
+    expect(find.byTooltip('Zoom in on the face'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('every body renders from all sides and in each build',

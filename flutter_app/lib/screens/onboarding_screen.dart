@@ -7,7 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
-import '../widgets/athlete_figure.dart';
+import '../widgets/athlete_3d.dart';
 import '../widgets/grindx_widgets.dart';
 import 'reminder_setup_screen.dart';
 
@@ -1427,12 +1427,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               child: SizedBox(
                 height: stage,
                 width: double.infinity,
-                child: AthleteFigure(
+                child: Athlete3D(
                   gender: _gender,
                   portrait: !measured,
                   heightCm: _bodyHeight,
                   weightKg: _bodyWeight,
                   bodyFat: fat != null && fat >= 3 && fat <= 65 ? fat : null,
+                  age: switch (int.tryParse(_ageCtrl.text.trim())) {
+                    final age? when age >= 13 && age <= 100 => age,
+                    _ => null,
+                  },
                   heightLabel: !measured || !validHeight
                       ? null
                       : _units == 'metric'
@@ -1527,11 +1531,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             suffixText: 'years',
             hintText: '13 - 100',
           ),
-          onChanged: (_) {
-            if (_validationError.isNotEmpty) {
-              setState(() => _validationError = '');
-            }
-          },
+          // The body ages with the number.
+          onChanged: (_) => setState(() => _validationError = ''),
         ),
       ],
     );

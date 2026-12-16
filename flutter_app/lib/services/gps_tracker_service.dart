@@ -107,7 +107,35 @@ class GpsTrackerService {
       return false;
     }
 
+    // Location came back after being off or blocked: clear the stale state
+    // so the map searches again instead of staying on "Location off".
+    if (const {
+      GpsTrackerStatus.disabledService,
+      GpsTrackerStatus.permissionRequired,
+      GpsTrackerStatus.permissionPermanentlyDenied,
+      GpsTrackerStatus.error,
+    }.contains(status)) {
+      status = GpsTrackerStatus.searching;
+      statusDetail = 'Searching for a GPS fix';
+      onChanged?.call();
+    }
     return true;
+  }
+
+  /// `true` when device Location is switched on, `false` when switched off.
+  Stream<bool> get serviceChanges => isSupportedPlatform
+      ? _serviceStatusStream()
+          .map((service) => service == ServiceStatus.enabled)
+      : const Stream.empty();
+
+  /// Location was switched off while only the map preview was showing.
+  void markServiceDisabled() {
+    if (_tracking) return;
+    livePosition = null;
+    status = GpsTrackerStatus.disabledService;
+    statusDetail =
+        'Device Location (GPS) is turned off. Enable Location Services to record routes.';
+    onChanged?.call();
   }
 
   /// Latest usable fix, accepted or not. Only centres the map; it never adds
@@ -150,12 +178,18 @@ class GpsTrackerService {
         requestIfNeeded: requestIfNeeded)) {
       return null;
     }
-    final position = await Geolocator.getCurrentPosition(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.high,
-        timeLimit: Duration(seconds: 10),
-      ),
-    );
+    final Position position;
+    try {
+      position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 10),
+        ),
+      );
+    } on LocationServiceDisabledException {
+      markServiceDisabled();
+      return null;
+    }
     // A preview only centres the map, so a network-assisted fix is fine.
     if (!_validFix(position, 100)) return null;
     livePosition =

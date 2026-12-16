@@ -1,0 +1,55 @@
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {FBXLoader} from 'three/addons/loaders/FBXLoader.js';
+import {TGALoader} from 'three/addons/loaders/TGALoader.js';
+import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
+const q=new URLSearchParams(location.search), name=q.get('n'), out=q.get('o'), size=+(q.get('s')||1024);
+const m=new THREE.LoadingManager(); m.addHandler(/\.tga$/i,new TGALoader(m));
+const log=[];
+async function post(file,blob){await fetch('/'+file,{method:'POST',body:blob});}
+// draw a texture (DataTexture from TGA) into a canvas of given size, optional alpha texture
+function toCanvas(tex,alphaTex,s){
+  const src=document.createElement('canvas'); const img=tex.image; src.width=img.width; src.height=img.height;
+  const ctx=src.getContext('2d'); const id=ctx.createImageData(img.width,img.height);
+  const d=img.data, ch=d.length/(img.width*img.height);
+  let a=null; if(alphaTex){a=alphaTex.image.data;}
+  const ach=a? a.length/(img.width*img.height):0;
+  for(let i=0;i<img.width*img.height;i++){
+    // TGA DataTexture rows are bottom-up when flipY false; we flip when drawing below
+    id.data[i*4]=d[i*ch]; id.data[i*4+1]=d[i*ch+1]; id.data[i*4+2]=d[i*ch+2]; id.data[i*4+3]=a? a[i*ach]:255;
+  }
+  ctx.putImageData(id,0,0);
+  const c=document.createElement('canvas'); c.width=c.height=s; const g=c.getContext('2d');
+  g.imageSmoothingQuality='high';
+  if(!tex.flipY){g.translate(0,s);g.scale(1,-1);} // match three's UV convention for canvas textures (flipY true)
+  g.drawImage(src,0,0,s,s); return c;
+}
+function canvasTex(c,mime,srgb){const t=new THREE.CanvasTexture(c); t.flipY=true; if(srgb) t.colorSpace=THREE.SRGBColorSpace; t.userData.mimeType=mime; return t;}
+new FBXLoader(m).load(`/rb/${name}/${name}.fbx`,async o=>{
+  try{
+  const ready=()=>{let ok=true;o.traverse(c=>{if(c.isMesh)[].concat(c.material).forEach(p=>{for(const t of [p.map,p.normalMap,p.alphaMap]) if(t&&!(t.image&&t.image.data)) ok=false;});});return ok;};
+  for(let i=0;i<600&&!ready();i++) await new Promise(r=>setTimeout(r,100));
+  const previews=[];
+  o.traverse(c=>{ if(!c.isMesh) return;
+    c.material=[].concat(c.material).map(p=>{
+      const hair=!!p.alphaMap, isHead=/head/.test(p.name);
+      const s= isHead? size : hair? size/2 : size;
+      const map=canvasTex(toCanvas(p.map,hair?p.alphaMap:null,s), hair?'image/png':'image/jpeg', true);
+      previews.push([p.name,map.image]);
+      const mat=new THREE.MeshStandardMaterial({name:p.name,map,roughness:hair?.75:.58,metalness:0,side:hair?THREE.DoubleSide:THREE.FrontSide});
+      if(p.normalMap){mat.normalMap=canvasTex(toCanvas(p.normalMap,null,s),'image/jpeg',false);}
+      if(hair){mat.alphaTest=.35;mat.transparent=false;}
+      return mat;
+    });
+    if(c.material.length===1) c.material=c.material[0];
+  });
+  o.animations=[];
+  for(const [n,c] of previews){await post(`${out}/${n}.png`,await new Promise(r=>c.toBlob(r,'image/png')));}
+  const glb=await new GLTFExporter().parseAsync(o,{binary:true,onlyVisible:false});
+  await post(`${out}/${out}.glb`,new Blob([glb]));
+  log.push('ok '+glb.byteLength);
+  }catch(e){log.push('ERR '+e.stack)}
+  document.title='done'; window.LOG=log.join('\n');
+},undefined,e=>{window.LOG='ERR '+e;document.title='done'});
+</script>

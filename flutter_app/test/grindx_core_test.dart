@@ -354,7 +354,7 @@ void main() {
       await tester.tap(find.text('Nutrition').hitTestable().last);
       await tester.pumpAndSettle();
       await showLast(
-          NutritionScreen, find.textContaining('No meals logged today'));
+          NutritionScreen, find.byKey(const ValueKey('nutrition-quick-add')));
 
       await tester.tap(find.text('Profile').hitTestable().last);
       await tester.pumpAndSettle();

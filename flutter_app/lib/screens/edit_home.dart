@@ -208,108 +208,245 @@ class _HomeEditorState extends State<_HomeEditor> {
     }
   }
 
+  static IconData _icon(HomeCard card) => switch (card) {
+        HomeCard.today => Icons.today_rounded,
+        HomeCard.athlete => Icons.accessibility_new_rounded,
+        HomeCard.week => Icons.calendar_view_week_rounded,
+        HomeCard.routines => Icons.bolt_rounded,
+        HomeCard.setup => Icons.tune_rounded,
+        HomeCard.activity => Icons.directions_run_rounded,
+        HomeCard.focus => Icons.center_focus_strong_rounded,
+        HomeCard.onThisDay => Icons.history_rounded,
+        HomeCard.energy => Icons.battery_charging_full_rounded,
+        HomeCard.overview => Icons.insights_rounded,
+        HomeCard.explore => Icons.explore_rounded,
+        HomeCard.nutrition => Icons.restaurant_rounded,
+        HomeCard.history => Icons.fitness_center_rounded,
+      };
+
+  void _toggle(HomeCard card) {
+    GrindHaptics.selection();
+    setState(() {
+      if (!_hidden.remove(card)) _hidden.add(card);
+    });
+  }
+
+  Widget _tile(BuildContext context, int i, HomeCard card) {
+    final hidden = _hidden.contains(card);
+    final locked = card == HomeCard.today;
+    final text = GrindColors.textOf(context);
+    final muted = GrindColors.mutedOf(context);
+    return Padding(
+      key: ValueKey(card),
+      padding: const EdgeInsets.only(bottom: 8),
+      child: ReorderableDelayedDragStartListener(
+        index: i,
+        enabled: !_saving,
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 180),
+          opacity: hidden ? .55 : 1,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 64),
+            padding: const EdgeInsetsDirectional.fromSTEB(4, 6, 6, 6),
+            decoration: BoxDecoration(
+              color: GrindColors.cardOf(context),
+              borderRadius: BorderRadius.circular(GrindRadii.card),
+              border: Border.all(
+                  color: hidden
+                      ? GrindColors.borderOf(context)
+                      : GrindColors.red.withValues(alpha: .28)),
+            ),
+            child: Row(children: [
+              ReorderableDragStartListener(
+                index: i,
+                enabled: !_saving,
+                child: Tooltip(
+                  message: 'Drag ${card.label} to reorder',
+                  child: SizedBox.square(
+                    dimension: 44,
+                    child: Icon(Icons.drag_indicator_rounded, color: muted),
+                  ),
+                ),
+              ),
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  gradient: hidden ? null : GrindColors.ember,
+                  color: hidden ? GrindColors.cardElevatedOf(context) : null,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(_icon(card),
+                    size: 21, color: hidden ? muted : Colors.white),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(card.label,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: GrindText.body(context, size: 15, color: text)
+                            .copyWith(
+                                fontWeight: FontWeight.w700, height: 1.2)),
+                    const SizedBox(height: 2),
+                    Text(
+                        locked
+                            ? 'Always shown'
+                            : hidden
+                                ? 'Hidden'
+                                : 'Position ${i + 1}',
+                        style: GrindText.caption(context, color: muted)),
+                  ],
+                ),
+              ),
+              if (locked)
+                Tooltip(
+                  message: 'Today is always shown',
+                  child: SizedBox.square(
+                    dimension: 48,
+                    child: Icon(Icons.push_pin_rounded, color: muted, size: 20),
+                  ),
+                )
+              else
+                IconButton(
+                  tooltip: hidden ? 'Show ${card.label}' : 'Hide ${card.label}',
+                  constraints:
+                      const BoxConstraints.tightFor(width: 48, height: 48),
+                  isSelected: !hidden,
+                  icon: Icon(Icons.visibility_off_outlined, color: muted),
+                  selectedIcon: Icon(Icons.visibility_rounded,
+                      color: GrindColors.redTextOf(context)),
+                  onPressed: _saving ? null : () => _toggle(card),
+                ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => FractionallySizedBox(
-        heightFactor: .86,
-        child: SafeArea(
-            child: Column(children: [
+  Widget build(BuildContext context) {
+    final shown = _order.where((card) => !_hidden.contains(card)).length;
+    return FractionallySizedBox(
+      heightFactor: .9,
+      child: SafeArea(
+        child: Column(children: [
           Padding(
-              padding: const EdgeInsets.all(16),
-              child: Wrap(
-                spacing: 12,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text('Edit Home', style: GrindText.pageTitle(context)),
-                  TextButton(
-                      onPressed: _saving
-                          ? null
-                          : () => setState(() {
-                                _order
-                                  ..clear()
-                                  ..addAll(HomeCard.values);
-                                _hidden.clear();
-                              }),
-                      child: const Text('Reset to default')),
-                ],
-              )),
+            padding: const EdgeInsets.fromLTRB(20, 8, 8, 0),
+            child: Row(children: [
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text('Edit Home', style: GrindText.pageTitle(context)),
+                ),
+              ),
+              Tooltip(
+                message: 'Reset to default',
+                child: TextButton.icon(
+                  onPressed: _saving
+                      ? null
+                      : () {
+                          GrindHaptics.selection();
+                          setState(() {
+                            _order
+                              ..clear()
+                              ..addAll(HomeCard.values);
+                            _hidden.clear();
+                          });
+                        },
+                  icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                  label: const Text('Reset'),
+                ),
+              ),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 2, 20, 0),
+            child: Text(
+              'Hold and drag a card to reorder. Tap the eye to show or hide it.',
+              style: GrindText.caption(context),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 6, 20, 10),
+            child: Row(children: [
+              Text('$shown of ${_order.length} cards shown',
+                  style: GrindText.caption(context,
+                      color: GrindColors.textOf(context))),
+              const SizedBox(width: 12),
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: shown / _order.length,
+                    minHeight: 4,
+                    color: GrindColors.red,
+                    backgroundColor: GrindColors.cardElevatedOf(context),
+                  ),
+                ),
+              ),
+            ]),
+          ),
           if (_error case final error?)
-            Semantics(liveRegion: true, child: Text(error)),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Semantics(
+                  liveRegion: true,
+                  child: Text(error,
+                      style: TextStyle(color: GrindColors.redTextOf(context)))),
+            ),
           Expanded(
-              child: ReorderableListView(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            buildDefaultDragHandles: false,
-            onReorder: (from, to) => _move(from, to > from ? to - 1 : to),
-            proxyDecorator: (child, index, animation) =>
-                GrindLayout.reduceMotion(context)
-                    ? child
-                    : AnimatedBuilder(
-                        animation: animation,
-                        child: child,
-                        builder: (context, child) => Material(
-                            elevation: 8 * animation.value,
-                            color: GrindColors.cardOf(context),
-                            borderRadius: BorderRadius.circular(12),
-                            child: child)),
-            children: [
-              for (final (i, card) in _order.indexed)
-                Column(
-                    key: ValueKey(card),
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(card.label, style: GrindText.body(context)),
-                      Wrap(children: [
-                        if (!_saving)
-                          ReorderableDragStartListener(
-                              index: i,
-                              child: const SizedBox.square(
-                                  dimension: 48,
-                                  child: Icon(Icons.drag_indicator))),
-                        IconButton(
-                            tooltip: 'Move ${card.label} up',
-                            constraints: const BoxConstraints.tightFor(
-                                width: 48, height: 48),
-                            onPressed: _saving || i == 0
-                                ? null
-                                : () => _move(i, i - 1),
-                            icon: const Icon(Icons.arrow_upward)),
-                        IconButton(
-                            tooltip: 'Move ${card.label} down',
-                            constraints: const BoxConstraints.tightFor(
-                                width: 48, height: 48),
-                            onPressed: _saving || i == _order.length - 1
-                                ? null
-                                : () => _move(i, i + 1),
-                            icon: const Icon(Icons.arrow_downward)),
-                        if (card != HomeCard.today)
-                          IconButton(
-                            tooltip: _hidden.contains(card)
-                                ? 'Show ${card.label}'
-                                : 'Hide ${card.label}',
-                            constraints: const BoxConstraints.tightFor(
-                                width: 48, height: 48),
-                            icon: Icon(_hidden.contains(card)
-                                ? Icons.visibility_off_outlined
-                                : Icons.visibility_outlined),
-                            onPressed: _saving
-                                ? null
-                                : () {
-                                    GrindHaptics.selection();
-                                    setState(() {
-                                      if (!_hidden.remove(card)) {
-                                        _hidden.add(card);
-                                      }
-                                    });
-                                  },
+            child: ReorderableListView(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              buildDefaultDragHandles: false,
+              onReorder: (from, to) => _move(from, to > from ? to - 1 : to),
+              proxyDecorator: (child, index, animation) =>
+                  GrindLayout.reduceMotion(context)
+                      ? child
+                      : AnimatedBuilder(
+                          animation: animation,
+                          child: child,
+                          builder: (context, child) => Transform.scale(
+                            scale: 1 + .03 * animation.value,
+                            child: Material(
+                              elevation: 12 * animation.value,
+                              color: Colors.transparent,
+                              shadowColor:
+                                  GrindColors.red.withValues(alpha: .5),
+                              borderRadius:
+                                  BorderRadius.circular(GrindRadii.card),
+                              child: child,
+                            ),
                           ),
-                      ]),
-                    ]),
-            ],
-          )),
+                        ),
+              children: [
+                for (final (i, card) in _order.indexed) _tile(context, i, card),
+              ],
+            ),
+          ),
           Padding(
-              padding: const EdgeInsets.all(12),
-              child: FilledButton(
-                  onPressed: _saving ? null : _save,
-                  child: const Text('Save layout'))),
-        ])),
-      );
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: FilledButton.icon(
+                onPressed: _saving ? null : _save,
+                icon: _saving
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.check_rounded),
+                label: const Text('Save layout'),
+              ),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
 }

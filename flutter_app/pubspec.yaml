@@ -39,7 +39,8 @@ dependencies:
   sensors_plus: ^7.1.1
   mobile_scanner: ^7.5.1
   qr_flutter: ^4.1.0
-
+  webview_flutter: ^4.14.1
+  web: ^1.1.2
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -59,6 +60,7 @@ flutter:
     - assets/fonts/Inter-OFL.txt
     - assets/audio/
     - assets/athlete/
+    - assets/athlete3d/
   fonts:
     - family: Inter
       fonts:

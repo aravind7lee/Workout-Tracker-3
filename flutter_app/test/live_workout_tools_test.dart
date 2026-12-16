@@ -196,6 +196,32 @@ void main() {
     );
   });
 
+  test('Barcode lookup tries GTIN variants, skips misreads and fills gaps',
+      () async {
+    expect(BarcodeFoodLookup.checksumOk('3017620422003'), isTrue);
+    expect(BarcodeFoodLookup.checksumOk('3017620422004'), isFalse);
+    expect(BarcodeFoodLookup.checksumOk('04252614'), isTrue); // UPC-E
+    expect(BarcodeFoodLookup.codeVariants('012345678905'),
+        containsAll(['012345678905', '0012345678905']));
+    final asked = <String>[];
+    final food = await BarcodeFoodLookup.find('012345678905',
+        client: MockClient((request) async {
+      asked.add(request.url.pathSegments.last);
+      if (request.url.pathSegments.last != '0012345678905') {
+        return http.Response('{"status":0}', 404);
+      }
+      return http.Response(
+          '{"status":1,"product":{"product_name":"","brands":"Acme","serving_quantity":50,'
+          '"nutriments":{"energy-kcal_serving":50,"proteins_serving":5,"fat_serving":3.33}}}',
+          200);
+    }));
+    expect(asked.first, '012345678905');
+    expect(food.name, 'Acme');
+    expect(food.calories, closeTo(100, .001));
+    expect(food.protein, closeTo(10, .001));
+    expect(food.carbs, 0);
+  });
+
   test('Workout tips can be dismissed individually and replayed', () async {
     SharedPreferences.setMockInitialValues({});
     final state = AppState();

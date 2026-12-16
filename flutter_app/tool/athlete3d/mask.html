@@ -1,0 +1,31 @@
+<script>
+(async()=>{
+const g=new URLSearchParams(location.search).get('g'), src={male:'out/male/m021_head.png',female:'out/female/f013_head.png'}[g];
+const img=new Image(); img.src='/'+src; await img.decode();
+const S=256, c=document.createElement('canvas'); c.width=c.height=S; const x=c.getContext('2d'); x.drawImage(img,0,0,S,S);
+const d=x.getImageData(0,0,S,S).data;
+const at=(u,v)=>{const i=(Math.floor(v*S)*S+Math.floor(u*S))*4;return [d[i],d[i+1],d[i+2]];};
+let ref=[0,0,0],n=0; for(const [u,v] of [[.5,.27],[.44,.3],[.56,.3],[.42,.4],[.58,.4]]){const p=at(u,v);ref=ref.map((r,i)=>r+p[i]);n++;} ref=ref.map(r=>r/n);
+const L=p=>.3*p[0]+.59*p[1]+.11*p[2], Ls=L(ref);
+const m=x.createImageData(S,S);
+for(let j=0;j<S;j++)for(let i=0;i<S;i++){
+  const u=i/S,v=j/S,k=(j*S+i)*4,p=[d[k],d[k+1],d[k+2]];
+  let h=0;
+  if(v<.62){
+    const face=((u-.5)/.15)**2+((v-.36)/.19)**2<1, ear=((Math.abs(u-.5)-.24)/.05)**2+((v-.34)/.07)**2<1;
+    const dark=Math.min(1,Math.max(0,(Ls*.8-L(p))/(Ls*.3)));
+    h=(face||ear)?0:dark;
+    if(p[0]+p[1]+p[2]<20) h=0; // unused black area
+  } else if(u>.5){
+    // the lower right holds the back of long hair; the eye and mouth sit left
+    const dark=Math.min(1,Math.max(0,(Ls*.8-L(p))/(Ls*.3)));
+    h=(p[0]+p[1]+p[2]<12)?0:dark;
+  }
+  m.data[k]=m.data[k+1]=m.data[k+2]=Math.round(h*255); m.data[k+3]=255;
+}
+x.putImageData(m,0,0);
+const o=document.createElement('canvas');o.width=o.height=S;const y=o.getContext('2d');y.filter='blur(2px)';y.drawImage(c,0,0);
+await fetch('/'+g+'_mask.png',{method:'POST',body:await new Promise(r=>o.toBlob(r,'image/png'))});
+document.title='done';window.LOG='ok '+ref.map(Math.round);
+})();
+</script>

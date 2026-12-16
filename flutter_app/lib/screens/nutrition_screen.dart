@@ -2485,25 +2485,13 @@ class _NutritionScreenState extends State<NutritionScreen> {
             subtitle:
                 '${(totals['calories'] ?? 0).round()} of ${targets.calories.round()} kcal',
           ),
-          Wrap(
-            alignment: WrapAlignment.end,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              IconButton(
-                tooltip: 'Scan barcode',
-                onPressed: () => _scanFood(state),
-                icon: const Icon(Icons.qr_code_scanner_rounded),
-              ),
-              TextButton.icon(
-                onPressed: () => _openCustomMealModal(state),
-                style: TextButton.styleFrom(
-                  foregroundColor: GrindColors.redTextOf(context),
-                ),
-                icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
-                label: const Text('Custom Meal'),
-              ),
-            ],
+          const SizedBox(height: 12),
+          _LogFoodActions(
+            onScan: () => _scanFood(state),
+            onSearch: () => _openFullCatalogModal(state),
+            onCustom: () => _openCustomMealModal(state),
           ),
+          const SizedBox(height: 12),
           _buildDateSwitcherBar(context),
           if (selectedMeals.isNotEmpty)
             Align(
@@ -2519,6 +2507,34 @@ class _NutritionScreenState extends State<NutritionScreen> {
             builder: (context) =>
                 _buildSummaryCard(context, state, totals, targets),
           ),
+          const SizedBox(height: 16),
+          _buildMealsHeader(
+            context,
+            title: isToday
+                ? "TODAY'S LOGGED MEALS"
+                : 'LOGGED MEALS • ${dateLabel.toUpperCase()}',
+            count: selectedMeals.length,
+          ),
+          const SizedBox(height: 8),
+          if (selectedMeals.isEmpty)
+            Card(
+              margin: EdgeInsets.zero,
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Center(
+                  child: Text(
+                    isToday
+                        ? 'Nothing logged yet today. Scan a barcode, search foods or add a custom meal.'
+                        : 'Nothing logged on $dateLabel. Scan, search or add a custom meal to log to this day.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 13, color: _mutedColor(context)),
+                  ),
+                ),
+              ),
+            )
+          else
+            ...selectedMeals
+                .map((meal) => _buildMealCard(context, state, meal)),
           const SizedBox(height: 14),
           MealSuggestionsPanel(
             state: state,
@@ -2547,34 +2563,6 @@ class _NutritionScreenState extends State<NutritionScreen> {
             filteredFoods.length,
             inlineFoods,
           ),
-          const SizedBox(height: 18),
-          _buildMealsHeader(
-            context,
-            title: isToday
-                ? "TODAY'S LOGGED MEALS"
-                : 'LOGGED MEALS • ${dateLabel.toUpperCase()}',
-            count: selectedMeals.length,
-          ),
-          const SizedBox(height: 8),
-          if (selectedMeals.isEmpty)
-            Card(
-              margin: EdgeInsets.zero,
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Center(
-                  child: Text(
-                    isToday
-                        ? 'No meals logged today yet. Tap any food above, use a template, or add a Custom Meal.'
-                        : 'No meals logged on $dateLabel. Tap any food or Custom Meal to log to this day.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 13, color: _mutedColor(context)),
-                  ),
-                ),
-              ),
-            )
-          else
-            ...selectedMeals
-                .map((meal) => _buildMealCard(context, state, meal)),
           if (recentMeals.isNotEmpty) ...[
             const SizedBox(height: 18),
             _buildMealsHeader(
@@ -3943,6 +3931,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
     List<FoodCatalogItem> items,
   ) {
     return Card(
+      key: const ValueKey('nutrition-quick-add'),
       margin: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -4561,6 +4550,106 @@ class _PortionStepButton extends StatelessWidget {
                   ? GrindColors.redTextOf(context)
                   : GrindColors.mutedOf(context),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The three ways to log food, labelled so each is obvious at a glance.
+class _LogFoodActions extends StatelessWidget {
+  const _LogFoodActions(
+      {required this.onScan, required this.onSearch, required this.onCustom});
+
+  final VoidCallback onScan;
+  final VoidCallback onSearch;
+  final VoidCallback onCustom;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: _LogFoodTile(
+              icon: Icons.qr_code_scanner_rounded,
+              label: 'Scan barcode',
+              hint: 'Packaged food',
+              primary: true,
+              onTap: onScan,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _LogFoodTile(
+              icon: Icons.manage_search_rounded,
+              label: 'Search foods',
+              hint: 'Food catalog',
+              onTap: onSearch,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _LogFoodTile(
+              icon: Icons.edit_note_rounded,
+              label: 'Custom meal',
+              hint: 'Your own values',
+              onTap: onCustom,
+            ),
+          ),
+        ],
+      );
+}
+
+class _LogFoodTile extends StatelessWidget {
+  const _LogFoodTile(
+      {required this.icon,
+      required this.label,
+      required this.hint,
+      required this.onTap,
+      this.primary = false});
+
+  final IconData icon;
+  final String label;
+  final String hint;
+  final VoidCallback onTap;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = primary ? Colors.white : GrindColors.textOf(context);
+    return Material(
+      color: primary ? GrindColors.red : GrindColors.cardOf(context),
+      borderRadius: BorderRadius.circular(GrindRadii.card),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () {
+          GrindHaptics.selection();
+          onTap();
+        },
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 96),
+          padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
+          decoration: primary
+              ? const BoxDecoration(gradient: GrindColors.ember)
+              : BoxDecoration(
+                  border: Border.all(color: GrindColors.borderOf(context)),
+                  borderRadius: BorderRadius.circular(GrindRadii.card),
+                ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, color: fg, size: 26),
+              const SizedBox(height: 10),
+              Text(label,
+                  style: GrindText.body(context, size: 14, color: fg)
+                      .copyWith(fontWeight: FontWeight.w800, height: 1.2)),
+              Text(hint,
+                  style: GrindText.caption(context,
+                      color: primary
+                          ? Colors.white.withValues(alpha: .82)
+                          : GrindColors.mutedOf(context))),
+            ],
           ),
         ),
       ),

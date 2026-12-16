@@ -65,6 +65,8 @@ class _CardioStepsScreenState extends State<CardioStepsScreen>
   Timer? _hourBoundary;
   CardioSessionRecord? _referenceRoute;
   CardioRoutePoint? _previewPosition;
+  StreamSubscription<bool>? _locationSwitch;
+  int _previewRun = 0;
   List<CardioRoutePoint>? _raceGuide;
   GhostRace? _race;
 
@@ -108,6 +110,16 @@ class _CardioStepsScreenState extends State<CardioStepsScreen>
       if (!mounted) return;
       final state = context.read<AppState>();
       if (state.initialized) _scheduleHourRefresh();
+      _locationSwitch = state.gpsServiceChanges.listen((on) {
+        if (!mounted || state.cardioHasActiveSession) return;
+        if (on) {
+          _autoPreview(state, retries: 4);
+        } else {
+          _previewRun++;
+          state.markGpsServiceDisabled();
+          setState(() => _previewPosition = null);
+        }
+      }, onError: (Object _) {});
       if (widget.startRun &&
           !state.cardioHasActiveSession &&
           !state.cardioBusy) {
@@ -138,6 +150,8 @@ class _CardioStepsScreenState extends State<CardioStepsScreen>
         context.read<AppState>().initialized) {
       setState(() {});
       _scheduleHourRefresh();
+      // Back from system settings: Location or permission may have changed.
+      _autoPreview(context.read<AppState>());
     }
   }
 
@@ -145,28 +159,49 @@ class _CardioStepsScreenState extends State<CardioStepsScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _hourBoundary?.cancel();
+    _locationSwitch?.cancel();
     super.dispose();
   }
 
   /// Shows the map straight away from the cached location, then sharpens it
   /// with a fresh fix. Silent: never prompts and never blocks the controls.
-  Future<void> _autoPreview(AppState state) async {
+  Future<void> _autoPreview(AppState state, {int retries = 1}) async {
     if (!state.cardioTrackGps ||
         state.cardioHasActiveSession ||
         !state.gpsSupportedPlatform) {
       return;
     }
+    final run = ++_previewRun;
+    bool current() =>
+        mounted &&
+        run == _previewRun &&
+        state.cardioTrackGps &&
+        !state.cardioHasActiveSession;
     final quick = await state.lastKnownCardioLocation();
-    if (!mounted || state.cardioHasActiveSession) return;
+    if (!current()) return;
     if (quick != null && _previewPosition == null) {
       setState(() => _previewPosition = quick);
     }
-    try {
-      final precise = await state.refineCardioPreview();
-      if (mounted && precise != null && !state.cardioHasActiveSession) {
-        setState(() => _previewPosition = precise);
-      }
-    } catch (_) {}
+    // A fix right after Location is switched on can take a few tries.
+    for (var attempt = 0; attempt < retries; attempt++) {
+      try {
+        final precise = await state.refineCardioPreview();
+        if (!current()) return;
+        if (precise != null) {
+          setState(() => _previewPosition = precise);
+          return;
+        }
+        if (state.gpsStatus == GpsTrackerStatus.disabledService ||
+            state.gpsStatus == GpsTrackerStatus.permissionRequired ||
+            state.gpsStatus == GpsTrackerStatus.permissionPermanentlyDenied) {
+          setState(() => _previewPosition = null);
+          return;
+        }
+      } catch (_) {}
+      if (attempt == retries - 1) return;
+      await Future<void>.delayed(Duration(seconds: 2 + attempt * 2));
+      if (!current()) return;
+    }
   }
 
   Future<void> _previewGps(AppState state) async {
@@ -1386,12 +1421,39 @@ class _CardioStepsScreenState extends State<CardioStepsScreen>
                     )
                   else
                     _RecordHeroPlaceholder(
-                      icon: sportIcon,
-                      message: trackGps
-                          ? 'Tap the target to find your location'
-                          : _canUseGps(state.cardioActivityType)
+                      icon: trackGps && locationSettings != null
+                          ? Icons.location_off_rounded
+                          : sportIcon,
+                      message: !trackGps
+                          ? _canUseGps(state.cardioActivityType)
                               ? 'Indoor mode · steps and time only'
-                              : 'Time and effort tracking',
+                              : 'Time and effort tracking'
+                          : switch (gpsStatus) {
+                              GpsTrackerStatus.disabledService =>
+                                'Location is off. Turn it on and the map comes back on its own.',
+                              GpsTrackerStatus.permissionRequired =>
+                                'Allow location access to show your map.',
+                              GpsTrackerStatus.permissionPermanentlyDenied =>
+                                'Location access is blocked for GrindX.',
+                              _ => 'Finding your location…',
+                            },
+                      actionLabel: !trackGps
+                          ? null
+                          : switch (gpsStatus) {
+                              GpsTrackerStatus.disabledService =>
+                                'Turn on Location',
+                              GpsTrackerStatus.permissionRequired =>
+                                'Allow location',
+                              GpsTrackerStatus.permissionPermanentlyDenied =>
+                                'Open settings',
+                              _ => null,
+                            },
+                      onAction: busy
+                          ? null
+                          : locationSettings ??
+                              (gpsStatus == GpsTrackerStatus.permissionRequired
+                                  ? () => _previewGps(state)
+                                  : null),
                     ),
                   Positioned(
                     left: 12,
@@ -2055,10 +2117,16 @@ class _CardioStepsScreenState extends State<CardioStepsScreen>
 
 /// Map-shaped placeholder shown before a GPS fix or for indoor sports.
 class _RecordHeroPlaceholder extends StatelessWidget {
-  const _RecordHeroPlaceholder({required this.icon, required this.message});
+  const _RecordHeroPlaceholder(
+      {required this.icon,
+      required this.message,
+      this.actionLabel,
+      this.onAction});
 
   final IconData icon;
   final String message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -2079,6 +2147,18 @@ class _RecordHeroPlaceholder extends StatelessWidget {
                 style: GrindText.body(context,
                     size: 13, color: GrindColors.darkMuted),
               ),
+              if (actionLabel case final label?) ...[
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: GrindColors.red,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: onAction,
+                  icon: const Icon(Icons.my_location_rounded, size: 18),
+                  label: Text(label),
+                ),
+              ],
             ],
           ),
         ),
