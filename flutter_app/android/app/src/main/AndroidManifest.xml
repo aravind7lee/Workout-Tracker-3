@@ -57,6 +57,20 @@
             android:foregroundServiceType="mediaPlayback" />
         <receiver android:name=".RestVoiceReceiver" android:exported="false" />
         <receiver android:name=".WorkoutCountdownReceiver" android:exported="false" />
+        <receiver android:name=".WorkoutActionReceiver" android:exported="false" />
+        <receiver android:name=".WaterWidgetReceiver" android:exported="false" />
+        <receiver android:name=".StepsWidget" android:exported="false" android:label="@string/widget_steps_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/steps_widget" />
+        </receiver>
+        <receiver android:name=".WaterWidget" android:exported="false" android:label="@string/widget_water_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/water_widget" />
+        </receiver>
+        <receiver android:name=".CaloriesWidget" android:exported="false" android:label="@string/widget_calories_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/calories_widget" />
+        </receiver>
         <receiver android:name=".WorkoutHomeWidget" android:exported="false" android:label="@string/widget_today_label">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/workout_home_widget" />

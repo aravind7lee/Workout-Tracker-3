@@ -81,6 +81,7 @@ import WidgetKit
       let state = WorkoutAttributes.ContentState(
         exercise: payload?["exercise"] as? String ?? "Workout in progress",
         setNumber: payload?["set"] as? Int,
+        setCount: payload?["total"] as? Int,
         paused: payload?["paused"] as? Bool ?? false,
         deadline: (payload?["deadline"] as? NSNumber).map {
           Date(timeIntervalSince1970: $0.doubleValue / 1000)

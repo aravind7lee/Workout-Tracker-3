@@ -76,11 +76,12 @@ class _GrindXAppState extends State<GrindXApp> with WidgetsBindingObserver {
       value: _appState,
       // Rebuild the app shell only when theme or clock format change, not on
       // every state update.
-      child: Selector<AppState, (ThemeMode, bool, bool)>(
+      child: Selector<AppState, (ThemeMode, bool, bool, bool?)>(
         selector: (_, state) => (
           state.themeMode,
           state.settings.timeFormat == '24h',
-          state.reduceTransparency
+          state.reduceTransparency,
+          state.reduceMotionOverride,
         ),
         builder: (context, prefs, _) {
           return MaterialApp(
@@ -95,6 +96,9 @@ class _GrindXAppState extends State<GrindXApp> with WidgetsBindingObserver {
             builder: (context, child) => MediaQuery(
               data: MediaQuery.of(context).copyWith(
                 alwaysUse24HourFormat: prefs.$2,
+                // Settings › Reduce motion can override the system choice.
+                disableAnimations:
+                    prefs.$4 ?? MediaQuery.of(context).disableAnimations,
               ),
               child: child ?? const SizedBox.shrink(),
             ),

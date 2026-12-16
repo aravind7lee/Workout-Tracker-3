@@ -53,10 +53,12 @@ class WarmupScreen extends StatelessWidget {
                 photo: GrindPhoto.stretch, title: exercise, height: 150),
             const SizedBox(height: 12),
             if (sets.isEmpty)
-              const GrindEmptyState(
+              GrindEmptyState(
                 icon: Icons.fitness_center_rounded,
                 title: 'No weighted ramp available',
                 subtitle: 'Add a higher working weight to generate a ramp.',
+                actionLabel: 'Back to workout',
+                onAction: () => Navigator.of(context).maybePop(),
               )
             else ...[
               Text('Working weight ${weight(workingKg)}',

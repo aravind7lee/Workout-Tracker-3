@@ -340,7 +340,7 @@ void main() {
     expect(voiceCalls.last.arguments, isNull);
   });
 
-  testWidgets('Set swipe duplicates values and Undo restores a deleted row',
+  testWidgets('Swipe right marks a set done and Undo restores a deleted row',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -363,17 +363,25 @@ void main() {
     await Scrollable.ensureVisible(tester.element(rows.first), alignment: .45);
     await tester.pump();
     final before = rows.evaluate().length;
+    final check = find.bySemanticsLabel('Mark set 1 complete').first;
+    final semantics = tester.ensureSemantics();
+    expect(tester.getSemantics(check), containsSemantics(isChecked: false));
     await tester.drag(rows.first, const Offset(250, 0));
     await tester.pumpAndSettle();
-    expect(rows.evaluate().length, before + 1);
+    expect(rows.evaluate().length, before);
+    expect(tester.getSemantics(check), containsSemantics(isChecked: true));
+    await tester.drag(rows.first, const Offset(250, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getSemantics(check), containsSemantics(isChecked: false));
+    semantics.dispose();
     await Scrollable.ensureVisible(tester.element(rows.last), alignment: .45);
     await tester.pump();
     await tester.drag(rows.last, const Offset(-250, 0));
     await tester.pumpAndSettle();
-    expect(rows.evaluate().length, before);
+    expect(rows.evaluate().length, before - 1);
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
-    expect(rows.evaluate().length, before + 1);
+    expect(rows.evaluate().length, before);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

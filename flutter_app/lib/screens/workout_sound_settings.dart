@@ -39,6 +39,19 @@ class _WorkoutSoundSettingsState extends State<WorkoutSoundSettings> {
     }
   }
 
+  /// Slider position while dragging, before it is saved.
+  double? _volume;
+
+  Future<void> _save(AppState state, String key, Object value) async {
+    GrindHaptics.selection();
+    try {
+      await state.updateFeatureData(key, (_) => value);
+      if (mounted) setState(() {});
+    } catch (_) {
+      if (mounted) _message('Could not save this setting. Try again.');
+    }
+  }
+
   void _message(String text) => ScaffoldMessenger.of(context)
       .showSnackBar(GrindMessage(content: Text(text)));
 
@@ -46,7 +59,7 @@ class _WorkoutSoundSettingsState extends State<WorkoutSoundSettings> {
   Widget build(BuildContext context) {
     final state = context.read<AppState>();
     return Scaffold(
-      appBar: AppBar(title: const Text('Workout sounds')),
+      appBar: AppBar(title: const Text('Sounds and vibration')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -68,16 +81,53 @@ class _WorkoutSoundSettingsState extends State<WorkoutSoundSettings> {
                   );
                 }
                 if (!snapshot.hasData) {
-                  return const ListTile(
-                      title: Text('Loading sound preference'));
+                  return const GrindSkeletonState(
+                      label: 'Loading sound preference',
+                      layout: GrindSkeletonLayout.reminders);
                 }
                 return SwitchListTile(
                   title: const Text('Sounds'),
-                  subtitle: const Text('Play workout and streak feedback.'),
+                  subtitle: const Text(
+                      'Set done, rest countdown, records, finishing and streaks. Silent mode is respected.'),
                   value: snapshot.data!,
                   onChanged: _saving ? null : (value) => _update(state, value),
                 );
               },
+            ),
+          ),
+          const SizedBox(height: 12),
+          GrindSurfaceCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                SwitchListTile(
+                  title: const Text('Vibration'),
+                  subtitle: const Text(
+                      'Taps for set done, rest countdown, records and finishing.'),
+                  value: state.workoutHaptics,
+                  onChanged: _saving
+                      ? null
+                      : (value) => _save(state, GrindHaptics.key, value),
+                ),
+                ListTile(
+                  title: const Text('Volume'),
+                  subtitle: Slider(
+                    value: _volume ?? state.workoutVolume,
+                    divisions: 10,
+                    label:
+                        '${((_volume ?? state.workoutVolume) * 100).round()}%',
+                    semanticFormatterCallback: (value) =>
+                        '${(value * 100).round()} percent',
+                    onChanged: (value) => setState(() => _volume = value),
+                    onChangeEnd: (value) async {
+                      await _save(state, WorkoutSounds.volumeKey, value);
+                      if (mounted) setState(() => _volume = null);
+                      await state.playWorkoutSound(WorkoutSound.set,
+                          preview: true);
+                    },
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 12),

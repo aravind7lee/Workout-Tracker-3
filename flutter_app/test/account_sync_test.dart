@@ -514,6 +514,8 @@ void main() {
     expect(phone.plans.map((p) => p.name), isNot(contains('Plan')));
 
     server.failChanges = false;
+    // Deletes wait out their Undo window before the account hears.
+    await Future<void>.delayed(AppState.undoWindow);
     await _settle(phone);
     expect(server.workouts, isEmpty);
     expect(server.plans, isEmpty);
@@ -583,7 +585,9 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 20));
     await other.deleteMealTemplate(
         other.mealTemplates.firstWhere((t) => t.name == 'A'));
-    await Future<void>.delayed(const Duration(seconds: 1));
+    // The account hears about a delete once its Undo window has passed.
+    await Future<void>.delayed(
+        AppState.undoWindow + const Duration(seconds: 1));
     await _settle(other);
 
     final third = await _signIn();

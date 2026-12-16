@@ -9,6 +9,8 @@ import '../widgets/glass.dart';
 import 'activity_history_screen.dart';
 import 'dart:math' as math;
 import 'package:fl_chart/fl_chart.dart';
+import '../widgets/pull_to_load.dart';
+import 'workout_session_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/app_models.dart';
@@ -140,7 +142,7 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
     final prs = state.personalRecords.values.toList()
       ..sort((a, b) => b.maxWeight.compareTo(a.maxWeight));
 
-    final listContent = GrindPageContainer(
+    final scrollContent = GrindPageContainer(
       child: GrindWarmList(
         padding: EdgeInsets.fromLTRB(
             GrindLayout.gutter(context),
@@ -209,6 +211,18 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
       ),
     );
 
+    // Pull down to sync with the account.
+    final listContent = PullToLoad(
+      isOffline: () => !state.isOnline,
+      refreshSucceeded: () =>
+          !state.isCloudUser || (state.isOnline && state.syncIsCurrent),
+      onRefresh: () async {
+        if (state.isCloudUser && state.isOnline) {
+          await state.refreshAndSyncAll();
+        }
+      },
+      child: scrollContent,
+    );
     if (hasParentScaffold) {
       return Column(
         children: [
@@ -1175,36 +1189,14 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
             ),
             const SizedBox(height: 16),
             if (pts.isEmpty)
-              Container(
-                width: double.infinity,
-                padding:
-                    const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surface,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Column(
-                  children: [
-                    Icon(
-                      Icons.show_chart_rounded,
-                      size: 36,
-                      color: _mutedColor(context),
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'No body weight logs yet',
-                      style:
-                          TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Tap "Log Metric" to plot your weight and body fat trend.',
-                      textAlign: TextAlign.center,
-                      style:
-                          TextStyle(fontSize: 12, color: _mutedColor(context)),
-                    ),
-                  ],
-                ),
+              GrindEmptyState(
+                compact: true,
+                icon: Icons.monitor_weight_outlined,
+                title: 'No body weight logs yet',
+                subtitle:
+                    'Log your weight to plot your weight and body fat trend.',
+                actionLabel: 'Log your weight',
+                onAction: _openLogBodyMetricModal,
               )
             else
               _buildWeightLineChart(context, pts),
@@ -1287,8 +1279,10 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
     final factor = imperial ? 2.20462 : 1.0;
     final unit = imperial ? 'lb' : 'kg';
     return GrindScrubChart(
-      label: 'Body weight trend',
+      label: 'Body weight',
       unit: unit,
+      aggregate: GrindChartAggregate.latest,
+      format: (value) => '${_formatNum(value)} $unit',
       points: [
         for (final point in pts)
           (
@@ -1366,15 +1360,15 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
             ),
             const SizedBox(height: 12),
             if (totalSets == 0)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                child: Center(
-                  child: Text(
-                    'No completed sets logged in the last 7 days.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 13, color: _mutedColor(context)),
-                  ),
-                ),
+              GrindEmptyState(
+                compact: true,
+                icon: Icons.fitness_center_rounded,
+                title: 'No sets this week',
+                subtitle: 'Completed sets from the last 7 days show up here.',
+                actionLabel: 'Start a workout',
+                onAction: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                        builder: (_) => const WorkoutSessionScreen())),
               )
             else
               ...List.generate(groups.length, (i) {
@@ -1543,10 +1537,13 @@ class _AnalyticsProfileScreenState extends State<AnalyticsProfileScreen> {
         ),
         const SizedBox(height: 8),
         if (records.isEmpty)
-          const GrindEmptyState(
+          GrindEmptyState(
             icon: Icons.emoji_events_outlined,
             title: 'No personal records yet',
             subtitle: 'Log a weighted set to start tracking your best lifts.',
+            actionLabel: 'Start a workout',
+            onAction: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => const WorkoutSessionScreen())),
           )
         else
           GrindAdaptiveTiles(

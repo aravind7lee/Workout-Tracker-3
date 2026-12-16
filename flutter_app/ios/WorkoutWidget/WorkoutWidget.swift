@@ -7,6 +7,9 @@ struct GrindXWidgetBundle: WidgetBundle {
     var body: some Widget {
         LiveWorkoutWidget()
         TodayWorkoutWidget()
+        StepsWidget()
+        WaterWidget()
+        CaloriesWidget()
     }
 }
 
@@ -20,7 +23,7 @@ struct LiveWorkoutWidget: Widget {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(context.state.exercise).font(.headline)
                     if let set = context.state.setNumber {
-                        Text("Set \(set)").font(.subheadline)
+                        Text(setLabel(set, of: context.state.setCount)).font(.subheadline)
                     }
                 }
                 Spacer()
@@ -39,7 +42,14 @@ struct LiveWorkoutWidget: Widget {
                     countdown(context.state)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text(context.state.exercise).lineLimit(1)
+                    VStack(spacing: 2) {
+                        Text(context.state.exercise).lineLimit(1)
+                        if let set = context.state.setNumber {
+                            Text(setLabel(set, of: context.state.setCount))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
             } compactLeading: {
                 if let set = context.state.setNumber {
@@ -54,6 +64,11 @@ struct LiveWorkoutWidget: Widget {
             }
             .widgetURL(URL(string: "grindx://workout/resume"))
         }
+    }
+
+    private func setLabel(_ set: Int, of count: Int?) -> String {
+        if let count, count >= set { return "Set \(set) of \(count)" }
+        return "Set \(set)"
     }
 
     @ViewBuilder

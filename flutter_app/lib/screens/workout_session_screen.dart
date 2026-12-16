@@ -1,4 +1,5 @@
 import '../widgets/grind_photo.dart';
+import '../services/workout_platform.dart';
 import '../services/workout_sounds.dart';
 import '../widgets/set_value_ruler.dart';
 import 'chats_community_screen.dart';
@@ -218,6 +219,9 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
     _restPresetSeconds = defaultRest;
     _restRemainingSeconds = defaultRest;
     _restPresets = (<int>{..._baseRestPresets, defaultRest}.toList()..sort());
+    WorkoutPlatform.setActionListener(_onPlatformAction);
+    unawaited(WorkoutPlatform.takeQueuedActions());
+    unawaited(_checkLockScreen());
 
     final plan = widget.initialPlan;
     final initialEx = widget.initialExercise;
@@ -453,7 +457,8 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
   void _publishWorkout() {
     final live = _appState.liveWorkout;
     if (!_workoutStarted || _draftCommitted || !live.isEditing(_editor)) return;
-    final (exercise, set) = LiveWorkoutSnapshot.nextSet(_snapshotExercises());
+    final (exercise, set, count) =
+        LiveWorkoutSnapshot.nextSetOf(_snapshotExercises());
     final deadline = _restEndsAtMs;
     live.publish(
         _editor,
@@ -462,6 +467,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
               'workout-${DateTime.now().microsecondsSinceEpoch}',
           exercise: exercise,
           setNumber: set,
+          setCount: count,
           paused: !_elapsedRunning,
           restDeadline: deadline == null
               ? null
@@ -521,9 +527,55 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
     _scheduleDraftWrite();
   }
 
+  bool _lockScreenBlocked = false;
+  bool _lockScreenHintClosed = false;
+
+  /// Notifications off means no lock-screen timer; say so in the workout.
+  Future<void> _checkLockScreen() async {
+    final allowed = await WorkoutPlatform.invoke<bool>('notificationsAllowed');
+    if (mounted && (allowed == false) != _lockScreenBlocked) {
+      super.setState(() => _lockScreenBlocked = allowed == false);
+    }
+  }
+
+  /// "Skip rest" or "Done set" from the lock-screen notification.
+  void _onPlatformAction(String action) {
+    if (!mounted) return;
+    if (_restoringDraft) {
+      // The saved workout is still loading; apply the tap once it is back.
+      Timer(const Duration(milliseconds: 300), () => _onPlatformAction(action));
+      return;
+    }
+    if (!_workoutStarted || _saving || _draftCommitted) return;
+    if (!_appState.liveWorkout.isEditing(_editor)) return;
+    if (action == 'skip') {
+      if (!_restRunning && _restEndsAtMs == null) return;
+      setState(() {
+        _restEndsAtMs = null;
+        _restRemainingSeconds = 0;
+        _restRunning = false;
+      });
+      _writeStrengthDraft();
+      return;
+    }
+    for (final exercise in _activeExercises) {
+      for (final set in exercise.sets) {
+        if (!set.completed) {
+          _completeSet(exercise, set, true);
+          _writeStrengthDraft();
+          return;
+        }
+      }
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) _updateWakeLock(false);
+    if (state == AppLifecycleState.resumed) {
+      unawaited(WorkoutPlatform.takeQueuedActions());
+      unawaited(_checkLockScreen());
+    }
     if (state == AppLifecycleState.resumed && mounted) super.setState(() {});
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
@@ -569,6 +621,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
 
   @override
   void dispose() {
+    WorkoutPlatform.setActionListener(null);
     _updateWakeLock(false);
     WidgetsBinding.instance.removeObserver(this);
     _draftTimer?.cancel();
@@ -582,6 +635,37 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
     super.dispose();
   }
 
+  int? _lastCountdownCue;
+
+  /// Exercises whose record was already celebrated in this workout.
+  final Set<String> _celebratedLive = {};
+
+  /// Full-screen record moment the moment a set beats the best.
+  Future<void> _celebrateRecord(
+      String name, double weight, int reps, PersonalRecord? previous) async {
+    await Future<void>.delayed(Duration.zero);
+    if (!mounted || !widget.active) return;
+    unawaited(GrindHaptics.heavy());
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    await Navigator.of(context, rootNavigator: true).push(RawDialogRoute<void>(
+      barrierDismissible: false,
+      barrierColor: Colors.black,
+      transitionDuration:
+          reduceMotion ? Duration.zero : const Duration(milliseconds: 260),
+      transitionBuilder: (context, anim, _, child) =>
+          FadeTransition(opacity: anim, child: child),
+      pageBuilder: (_, __, ___) => PrCelebrationScreen(
+        record: PersonalRecord(
+            exerciseName: name,
+            maxWeight: weight,
+            maxReps: reps,
+            achievedAt: DateTime.now()),
+        previousWeight: previous?.maxWeight,
+        previousReps: previous?.maxReps,
+      ),
+    ));
+  }
+
   void _startElapsedTicker() {
     _elapsedTimer?.cancel();
     if (!_elapsedRunning && !_restRunning) return;
@@ -591,21 +675,21 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
         final rem =
             ((_restEndsAtMs! - DateTime.now().millisecondsSinceEpoch) / 1000)
                 .ceil();
+        final foreground =
+            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
         if (rem <= 0) {
           _restEndsAtMs = null;
           _restRemainingSeconds = 0;
           _restRunning = false;
+          _lastCountdownCue = null;
           _publishWorkout();
           _writeStrengthDraft();
-          if (_restAlertStatus == RestAlertStatus.unavailable &&
-              WidgetsBinding.instance.lifecycleState ==
-                  AppLifecycleState.resumed) {
+          if (foreground) unawaited(GrindHaptics.heavy());
+          if (_restAlertStatus == RestAlertStatus.unavailable && foreground) {
             unawaited(FcmService.instance
                 .updateRestAlert(null, owner: _restAlertOwner));
-            if (_appState.restCue != RestCue.off) {
-              unawaited(GrindHaptics.medium());
-              unawaited(SystemSound.play(SystemSoundType.alert));
-            }
+            // No notification will sound, so the app plays the rest-over cue.
+            unawaited(_appState.playRestCue(WorkoutSound.restOver));
           }
           ScaffoldMessenger.of(context).showSnackBar(
             GrindMessage(
@@ -614,6 +698,14 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
           );
         } else {
           _restRemainingSeconds = rem;
+          // 3, 2, 1: a tick and a light tap each second.
+          if (rem <= 3 && rem != _lastCountdownCue && foreground) {
+            _lastCountdownCue = rem;
+            unawaited(GrindHaptics.light());
+            unawaited(_appState.playRestCue(WorkoutSound.tick));
+          } else if (rem > 3) {
+            _lastCountdownCue = null;
+          }
         }
       }
       if (widget.active) super.setState(() {});
@@ -895,6 +987,26 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
       }
     }
     return null;
+  }
+
+  /// "Next: Bench press 3×8 @ 80 kg" for the rest banner.
+  String _restNextLabel(bool imperial) {
+    final next = _nextUpSet;
+    if (next == null) return 'Workout complete · finish when ready';
+    final left = _activeExercises
+        .where((ex) => ex.exerciseName == next.name)
+        .expand((ex) => ex.sets)
+        .where((set) => !set.completed)
+        .length;
+    final unfinished = _activeExercises
+        .expand((ex) => ex.sets)
+        .where((set) => !set.completed)
+        .length;
+    final weight = next.weight <= 0
+        ? 'bodyweight'
+        : '${formatWorkoutWeight(imperial ? next.weight * 2.20462 : next.weight)} ${imperial ? 'lb' : 'kg'}';
+    final lead = unfinished == 1 ? 'Last set' : 'Next';
+    return '$lead: ${next.name} $left×${next.reps} @ $weight';
   }
 
   Widget _buildRestFocus(BuildContext sheet) {
@@ -1370,6 +1482,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
     var restored = false;
     final message = ScaffoldMessenger.of(context).showSnackBar(GrindMessage(
       content: Text(label),
+      duration: AppState.undoWindow,
       action: SnackBarAction(
         label: 'Undo',
         onPressed: () {
@@ -2067,6 +2180,8 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
 
       final unlockedPrs = <PersonalRecord>[];
       for (final name in exerciseLogs.map((ex) => ex.exerciseName).toSet()) {
+        // Already celebrated when the set was done.
+        if (_celebratedLive.contains(name)) continue;
         final latestPr = appState.personalRecords[name];
         final prev = previousPrs[name];
         if (latestPr != null &&
@@ -2085,6 +2200,8 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
             (record.maxWeight == cue.weight && record.maxReps > cue.reps);
       })) {
         unawaited(appState.playWorkoutSound(WorkoutSound.record));
+      } else {
+        unawaited(appState.playWorkoutSound(WorkoutSound.finish));
       }
 
       final reduceMotion = MediaQuery.disableAnimationsOf(context);
@@ -2405,6 +2522,10 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
         isRunning: _restRunning,
         autoRestEnabled: _autoRestOnSet,
         presets: _restPresets,
+        nextLabel: _restRunning
+            ? _restNextLabel(
+                context.read<AppState>().settings.units == 'imperial')
+            : null,
         onToggleAutoRest: (v) {
           unawaited(GrindHaptics.selection());
           setState(() => _autoRestOnSet = v);
@@ -2540,6 +2661,13 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
                 ],
               ],
             ),
+          ),
+        if (_workoutStarted && _lockScreenBlocked && !_lockScreenHintClosed)
+          _LockScreenHint(
+            onAllow: () async {
+              await WorkoutPlatform.invoke<void>('openNotificationSettings');
+            },
+            onClose: () => setState(() => _lockScreenHintClosed = true),
           ),
         if (_workoutStarted && !handMode) restTimer,
         if (_workoutStarted && !handMode && !keyboardOpen) liveBarbell,
@@ -2765,11 +2893,9 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
                           padding: const EdgeInsets.all(24),
                           child: Column(
                             children: [
-                              Icon(
-                                Icons.fitness_center_rounded,
-                                size: 42,
-                                color: muted,
-                              ),
+                              const GrindEmptyArt(
+                                  icon: Icons.fitness_center_rounded,
+                                  size: 104),
                               const SizedBox(height: 10),
                               const Text(
                                 'No exercises added yet',
@@ -2992,10 +3118,15 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
   void _completeSet(
     _ActiveExerciseEntry exercise,
     _EditableSetEntry set,
-    bool completed,
-  ) {
+    bool completed, {
+    bool swiped = false,
+  }) {
     setState(() => set.completed = completed);
-    if (!completed) return;
+    if (!completed) {
+      if (swiped) unawaited(GrindHaptics.light());
+      _writeStrengthDraft();
+      return;
+    }
     if (set.setType != 'warmup') {
       _lastCompletedSet = set.uid;
       final ordinal = exercise.sets
@@ -3041,11 +3172,17 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
       if (record) {
         _recordSoundPeaks[exercise.exerciseName] =
             (weight: set.weight, reps: set.reps);
+        // Only a beaten record, not the first ever set of a new lift.
+        final previous = _appState.personalRecords[exercise.exerciseName];
+        if (previous != null && _celebratedLive.add(exercise.exerciseName)) {
+          unawaited(_celebrateRecord(
+              exercise.exerciseName, set.weight, set.reps, previous));
+        }
       }
       unawaited(_appState
           .playWorkoutSound(record ? WorkoutSound.record : WorkoutSound.set));
     }
-    unawaited(GrindHaptics.medium());
+    unawaited(swiped ? GrindHaptics.light() : GrindHaptics.medium());
     if (_autoRestOnSet) _startRestCountdown(_restPresetSeconds);
     setState(() {});
   }
@@ -3518,6 +3655,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
       onRemoveSet: (setIndex) => _removeSetFromExercise(exIndex, setIndex),
       onSetCompletedChanged: (set, completed) =>
           _completeSet(ex, set, completed),
+      onSetSwiped: (set) => _completeSet(ex, set, !set.completed, swiped: true),
       onChanged: () => setState(() {}),
     );
   }
@@ -3544,6 +3682,49 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
   }
 }
 
+class _LockScreenHint extends StatelessWidget {
+  const _LockScreenHint({required this.onAllow, required this.onClose});
+
+  final VoidCallback onAllow;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: GrindSurfaceCard(
+          padding: const EdgeInsets.fromLTRB(14, 10, 4, 10),
+          child: Row(children: [
+            Icon(Icons.notifications_off_outlined,
+                color: GrindColors.redTextOf(context)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Lock-screen timer is off',
+                      style: GrindText.body(context, size: 14)
+                          .copyWith(fontWeight: FontWeight.w800)),
+                  Text(
+                      'Allow notifications to see your rest countdown and skip rest without unlocking.',
+                      style: GrindText.caption(context)),
+                  const SizedBox(height: 6),
+                  FilledButton.tonal(
+                    onPressed: onAllow,
+                    child: const Text('Allow notifications'),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: 'Hide this tip',
+              onPressed: onClose,
+              icon: const Icon(Icons.close_rounded),
+            ),
+          ]),
+        ),
+      );
+}
+
 class _RestTimerBanner extends StatelessWidget {
   const _RestTimerBanner({
     required this.presetSeconds,
@@ -3556,8 +3737,11 @@ class _RestTimerBanner extends StatelessWidget {
     required this.onToggleRun,
     required this.onReset,
     required this.onOpenFocus,
+    this.nextLabel,
   });
 
+  /// What comes after this rest, shown while it runs.
+  final String? nextLabel;
   final int presetSeconds;
   final int remainingSeconds;
   final bool isRunning;
@@ -3760,6 +3944,24 @@ class _RestTimerBanner extends StatelessWidget {
               valueColor: const AlwaysStoppedAnimation<Color>(GrindColors.red),
             ),
           ),
+          if (nextLabel case final label?) ...[
+            const SizedBox(height: 6),
+            Semantics(
+              liveRegion: true,
+              child: Row(children: [
+                Icon(Icons.east_rounded,
+                    size: 16, color: GrindColors.redTextOf(context)),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: GrindText.body(context, size: 13)
+                          .copyWith(fontWeight: FontWeight.w700)),
+                ),
+              ]),
+            ),
+          ],
         ],
       ),
     );
@@ -4021,6 +4223,7 @@ class _ActiveExerciseCard extends StatelessWidget {
     required this.onRemoveSet,
     required this.onDuplicateSet,
     required this.onSetCompletedChanged,
+    required this.onSetSwiped,
     required this.onChanged,
   });
 
@@ -4044,6 +4247,9 @@ class _ActiveExerciseCard extends StatelessWidget {
   final ValueChanged<int> onRemoveSet;
   final ValueChanged<int> onDuplicateSet;
   final void Function(_EditableSetEntry, bool) onSetCompletedChanged;
+
+  /// Swipe right on a set: done, or undone when it was already done.
+  final ValueChanged<_EditableSetEntry> onSetSwiped;
   final VoidCallback onChanged;
 
   @override
@@ -4380,11 +4586,17 @@ class _ActiveExerciseCard extends StatelessWidget {
               final ghostFocused = focusGhost && setIndex == activeIndex;
               return Dismissible(
                   key: ValueKey(setEntry.uid),
-                  background: const _SetSwipeCue(duplicate: true),
-                  secondaryBackground: const _SetSwipeCue(duplicate: false),
+                  background:
+                      _SetSwipeCue(done: !setEntry.completed, remove: false),
+                  secondaryBackground:
+                      const _SetSwipeCue(done: false, remove: true),
+                  dismissThresholds: const {
+                    DismissDirection.startToEnd: .3,
+                    DismissDirection.endToStart: .45,
+                  },
                   confirmDismiss: (direction) async {
                     if (direction == DismissDirection.startToEnd) {
-                      onDuplicateSet(setIndex);
+                      onSetSwiped(setEntry);
                       return false;
                     }
                     return true;
@@ -4437,18 +4649,39 @@ class _ActiveExerciseCard extends StatelessWidget {
 }
 
 class _SetSwipeCue extends StatelessWidget {
-  const _SetSwipeCue({required this.duplicate});
-  final bool duplicate;
+  const _SetSwipeCue({required this.done, required this.remove});
+
+  /// Swiping right marks the set done ([done]) or undoes it.
+  final bool done;
+  final bool remove;
+
   @override
-  Widget build(BuildContext context) => Container(
-        alignment: duplicate
-            ? AlignmentDirectional.centerStart
-            : AlignmentDirectional.centerEnd,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        color: GrindColors.cardElevatedOf(context),
-        child:
-            Icon(duplicate ? Icons.copy_rounded : Icons.delete_outline_rounded),
-      );
+  Widget build(BuildContext context) {
+    final (icon, label, color) = remove
+        ? (
+            Icons.delete_outline_rounded,
+            'Delete',
+            GrindColors.cardElevatedOf(context)
+          )
+        : done
+            ? (Icons.check_rounded, 'Done', GrindColors.red)
+            : (Icons.undo_rounded, 'Undo', GrindColors.cardElevatedOf(context));
+    final fg = !remove && done ? Colors.white : GrindColors.textOf(context);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      alignment: remove
+          ? AlignmentDirectional.centerEnd
+          : AlignmentDirectional.centerStart,
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      decoration:
+          BoxDecoration(color: color, borderRadius: BorderRadius.circular(14)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, color: fg),
+        const SizedBox(width: 6),
+        Text(label, style: TextStyle(color: fg, fontWeight: FontWeight.w800)),
+      ]),
+    );
+  }
 }
 
 class _SetEditorRow extends StatelessWidget {
@@ -4691,7 +4924,7 @@ class _SetEditorRow extends StatelessWidget {
             borderRadius: BorderRadius.circular(10),
             onTap: onTap,
             child: Container(
-              height: 44,
+              height: 48,
               alignment: Alignment.center,
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: FittedBox(
@@ -4699,7 +4932,7 @@ class _SetEditorRow extends StatelessWidget {
                 child: Text(
                   value,
                   style: GrindText.metric(context,
-                      size: 17, color: done ? muted : text),
+                      size: 20, color: done ? muted : text),
                 ),
               ),
             ),
@@ -5391,12 +5624,18 @@ class _ExercisePickerModalState extends State<_ExercisePickerModal> {
                     if (list.isEmpty) {
                       return ListView(
                         controller: scrollController,
-                        children: const [
+                        children: [
                           GrindEmptyState(
-                              icon: Icons.search_off_rounded,
-                              title: 'No matching exercises',
-                              subtitle:
-                                  'Try another search or add a custom exercise.'),
+                            icon: Icons.search_off_rounded,
+                            title: 'No matching exercises',
+                            subtitle:
+                                'Try another search or add a custom exercise.',
+                            actionLabel: 'Clear search',
+                            onAction: () => setState(() {
+                              _searchCtrl.clear();
+                              _query = '';
+                            }),
+                          ),
                         ],
                       );
                     }

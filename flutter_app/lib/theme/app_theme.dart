@@ -1,5 +1,7 @@
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
+import 'package:animations/animations.dart'
+    show SharedAxisTransition, SharedAxisTransitionType;
 
 @immutable
 class GrindGlassTheme extends ThemeExtension<GrindGlassTheme> {
@@ -264,7 +266,7 @@ class _GrindPageTransition extends PageTransitionsBuilder {
   const _GrindPageTransition();
 
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 240);
+  Duration get transitionDuration => const Duration(milliseconds: 300);
 
   @override
   Widget buildTransitions<T>(
@@ -274,16 +276,17 @@ class _GrindPageTransition extends PageTransitionsBuilder {
       Animation<double> secondaryAnimation,
       Widget child) {
     if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return child;
-    final platform = Theme.of(context).platform;
-    // Android also uses the slide transition: the predictive-back builder
-    // falls back to a near-invisible zoom on button and gesture back, so
-    // leaving a page looked like an instant cut.
-    if (platform == TargetPlatform.android || platform == TargetPlatform.iOS) {
+    // iOS keeps the native slide because it carries the swipe-back gesture.
+    if (Theme.of(context).platform == TargetPlatform.iOS) {
       return const CupertinoPageTransitionsBuilder().buildTransitions(
           route, context, animation, secondaryAnimation, child);
     }
-    return FadeTransition(
-      opacity: animation.drive(CurveTween(curve: Curves.easeOutCubic)),
+    // Everywhere else: one shared-axis slide and fade for every screen.
+    return SharedAxisTransition(
+      animation: animation,
+      secondaryAnimation: secondaryAnimation,
+      transitionType: SharedAxisTransitionType.horizontal,
+      fillColor: Colors.transparent,
       child: child,
     );
   }

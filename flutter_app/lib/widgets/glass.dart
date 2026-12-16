@@ -398,6 +398,8 @@ class GrindMessage extends SnackBar {
     Color? backgroundColor,
     super.duration = const Duration(seconds: 4),
   }) : super(
+          // An Undo bar closes when its window ends instead of staying up.
+          persist: false,
           behavior: SnackBarBehavior.floating,
           backgroundColor: Colors.transparent,
           elevation: 0,

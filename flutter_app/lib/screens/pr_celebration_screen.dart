@@ -26,8 +26,12 @@ class PrCelebrationScreen extends StatefulWidget {
     super.key,
     required this.record,
     this.previousWeight,
+    this.previousReps,
     this.extraRecords = 0,
   });
+
+  /// Reps at the previous best weight, to show the old record in full.
+  final int? previousReps;
 
   final PersonalRecord record;
 
@@ -148,227 +152,248 @@ class _PrCelebrationScreenState extends State<PrCelebrationScreen>
             stops: [0, 0.3, 0.66, 0.95],
           ),
         ),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            IgnorePointer(
-              child: AnimatedBuilder(
-                animation: _burst,
-                builder: (context, _) => CustomPaint(
-                  painter: _ConfettiPainter(_burst.value),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          // Tap the background or swipe up or down to close.
+          onTap: () => Navigator.of(context).maybePop(),
+          onVerticalDragEnd: (details) {
+            if ((details.primaryVelocity ?? 0).abs() > 300) {
+              Navigator.of(context).maybePop();
+            }
+          },
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              IgnorePointer(
+                child: AnimatedBuilder(
+                  animation: _burst,
+                  builder: (context, _) => CustomPaint(
+                    painter: _ConfettiPainter(_burst.value),
+                  ),
                 ),
               ),
-            ),
-            SafeArea(
-              child: LayoutBuilder(
-                builder: (context, box) => SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: box.maxHeight - 28),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: IconButton(
-                            tooltip: 'Close',
-                            onPressed: () => Navigator.of(context).pop(),
-                            style: IconButton.styleFrom(
-                                backgroundColor: Colors.black),
-                            icon: const Icon(Icons.close_rounded,
-                                color: Colors.white, size: 20),
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        Text('NEW PERSONAL RECORD',
-                            textAlign: TextAlign.center,
-                            style:
-                                GrindText.mono(context, size: 11, color: dim)),
-                        const SizedBox(height: 12),
-                        KeyedSubtree(
-                          key: _forgeAnchor,
-                          child: ForgeSequence(
-                            key: ValueKey(_forgeReplay),
-                            record: r,
-                            imperial: imperial,
-                            foreground: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(r.exerciseName,
-                            textAlign: TextAlign.center,
-                            style: GrindText.sectionTitle(context,
-                                color: Colors.white)),
-                        Semantics(
-                          label: '${_fmt(weight)} $unit for ${r.maxReps} reps',
-                          excludeSemantics: true,
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.baseline,
-                            textBaseline: TextBaseline.alphabetic,
-                            children: [
-                              Flexible(
-                                child: FittedBox(
-                                  child: Text(
-                                    _fmt(weight),
-                                    style: GrindText.metric(context,
-                                            size: 96, color: Colors.white)
-                                        .copyWith(height: 1.05),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Text(unit,
-                                  style: GrindText.sectionTitle(context,
-                                      color: Colors.white)),
-                            ],
-                          ),
-                        ),
-                        Text('× ${r.maxReps} reps',
-                            textAlign: TextAlign.center,
-                            style:
-                                GrindText.mono(context, size: 12, color: dim)),
-                        const SizedBox(height: 10),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                                delta != null && delta > 0
-                                    ? Icons.arrow_upward_rounded
-                                    : Icons.auto_awesome_rounded,
-                                color: Colors.white,
-                                size: 16),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(improvement,
-                                  style: GrindText.caption(context,
-                                      color: Colors.white)),
+              SafeArea(
+                child: LayoutBuilder(
+                  builder: (context, box) => SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                    child: ConstrainedBox(
+                      constraints:
+                          BoxConstraints(minHeight: box.maxHeight - 28),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: IconButton(
+                              tooltip: 'Close',
+                              onPressed: () => Navigator.of(context).pop(),
+                              style: IconButton.styleFrom(
+                                  backgroundColor: Colors.black),
+                              icon: const Icon(Icons.close_rounded,
+                                  color: Colors.white, size: 20),
                             ),
-                          ],
-                        ),
-                        const SizedBox(height: 22),
-                        GlassSurface(
-                          dark: true,
-                          padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-                          child: Column(
-                            children: [
-                              Row(
-                                children: [
-                                  Text(_fmt(weight),
-                                      style: GrindText.metric(context,
-                                          size: 20, color: Colors.white)),
-                                  const SizedBox(width: 4),
-                                  Text(unit.toUpperCase(),
-                                      style: GrindText.mono(context,
-                                          size: 9.5, color: dim)),
-                                  const Spacer(),
-                                  Flexible(
+                          ),
+                          const SizedBox(height: 18),
+                          Text('NEW PERSONAL RECORD',
+                              textAlign: TextAlign.center,
+                              style: GrindText.mono(context,
+                                  size: 11, color: dim)),
+                          const SizedBox(height: 12),
+                          KeyedSubtree(
+                            key: _forgeAnchor,
+                            child: ForgeSequence(
+                              key: ValueKey(_forgeReplay),
+                              record: r,
+                              imperial: imperial,
+                              foreground: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(r.exerciseName,
+                              textAlign: TextAlign.center,
+                              style: GrindText.sectionTitle(context,
+                                  color: Colors.white)),
+                          Semantics(
+                            label:
+                                '${_fmt(weight)} $unit for ${r.maxReps} reps',
+                            excludeSemantics: true,
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.baseline,
+                              textBaseline: TextBaseline.alphabetic,
+                              children: [
+                                Flexible(
+                                  child: FittedBox(
                                     child: Text(
-                                      plates.isEmpty
-                                          ? 'EMPTY BAR'
-                                          : '${plates.map(_plate).join(' + ')} PER SIDE',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: GrindText.mono(context,
-                                          size: 10,
-                                          color: const Color(0xFFFFB3A6)),
+                                      _fmt(weight),
+                                      style: GrindText.metric(context,
+                                              size: 96, color: Colors.white)
+                                          .copyWith(height: 1.05),
                                     ),
                                   ),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-                              GrindBarbell(
-                                weight: weight,
-                                isImperial: imperial,
-                                height: 44,
-                                barColor: Colors.white.withValues(alpha: 0.7),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(unit,
+                                    style: GrindText.sectionTitle(context,
+                                        color: Colors.white)),
+                              ],
+                            ),
+                          ),
+                          Text('× ${r.maxReps} reps',
+                              textAlign: TextAlign.center,
+                              style: GrindText.mono(context,
+                                  size: 12, color: dim)),
+                          if (prev != null) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              'Previous best ${_fmt(conv(prev))} $unit'
+                              '${widget.previousReps == null ? '' : ' × ${widget.previousReps}'}',
+                              textAlign: TextAlign.center,
+                              style: GrindText.caption(context, color: dim),
+                            ),
+                          ],
+                          const SizedBox(height: 10),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                  delta != null && delta > 0
+                                      ? Icons.arrow_upward_rounded
+                                      : Icons.auto_awesome_rounded,
+                                  color: Colors.white,
+                                  size: 16),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(improvement,
+                                    style: GrindText.caption(context,
+                                        color: Colors.white)),
                               ),
                             ],
                           ),
-                        ),
-                        if (widget.extraRecords > 0) ...[
-                          const SizedBox(height: 10),
-                          Text(
-                            '+${widget.extraRecords} more PR${widget.extraRecords == 1 ? '' : 's'} on the Iron Forge rack',
-                            textAlign: TextAlign.center,
-                            style:
-                                GrindText.mono(context, size: 10.5, color: dim),
+                          const SizedBox(height: 22),
+                          GlassSurface(
+                            dark: true,
+                            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                            child: Column(
+                              children: [
+                                Row(
+                                  children: [
+                                    Text(_fmt(weight),
+                                        style: GrindText.metric(context,
+                                            size: 20, color: Colors.white)),
+                                    const SizedBox(width: 4),
+                                    Text(unit.toUpperCase(),
+                                        style: GrindText.mono(context,
+                                            size: 9.5, color: dim)),
+                                    const Spacer(),
+                                    Flexible(
+                                      child: Text(
+                                        plates.isEmpty
+                                            ? 'EMPTY BAR'
+                                            : '${plates.map(_plate).join(' + ')} PER SIDE',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: GrindText.mono(context,
+                                            size: 10,
+                                            color: const Color(0xFFFFB3A6)),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                GrindBarbell(
+                                  weight: weight,
+                                  isImperial: imperial,
+                                  height: 44,
+                                  barColor: Colors.white.withValues(alpha: 0.7),
+                                ),
+                              ],
+                            ),
                           ),
-                        ],
-                        const SizedBox(height: 28),
-                        FilledButton.icon(
-                          onPressed: (_sharing || _shared)
-                              ? null
-                              : () => _share(
-                                  'New PR on GRIND-X: ${r.exerciseName} ${_fmt(weight)} $unit × ${r.maxReps}${delta != null && delta > 0 ? ' (+${_fmt(delta)} $unit)' : ''}'),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            foregroundColor: Colors.black,
-                            disabledBackgroundColor:
-                                Colors.white.withValues(alpha: 0.3),
-                            disabledForegroundColor: Colors.white,
-                            minimumSize: const Size.fromHeight(54),
+                          if (widget.extraRecords > 0) ...[
+                            const SizedBox(height: 10),
+                            Text(
+                              '+${widget.extraRecords} more PR${widget.extraRecords == 1 ? '' : 's'} on the Iron Forge rack',
+                              textAlign: TextAlign.center,
+                              style: GrindText.mono(context,
+                                  size: 10.5, color: dim),
+                            ),
+                          ],
+                          const SizedBox(height: 28),
+                          FilledButton.icon(
+                            onPressed: (_sharing || _shared)
+                                ? null
+                                : () => _share(
+                                    'New PR on GRIND-X: ${r.exerciseName} ${_fmt(weight)} $unit × ${r.maxReps}${delta != null && delta > 0 ? ' (+${_fmt(delta)} $unit)' : ''}'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: Colors.black,
+                              disabledBackgroundColor:
+                                  Colors.white.withValues(alpha: 0.3),
+                              disabledForegroundColor: Colors.white,
+                              minimumSize: const Size.fromHeight(54),
+                            ),
+                            icon: _sharing
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2, color: Colors.white),
+                                  )
+                                : Icon(
+                                    _shared
+                                        ? Icons.check_rounded
+                                        : Icons.ios_share_rounded,
+                                    size: 18),
+                            label: Text(_shared ? 'PR shared' : 'Share PR'),
                           ),
-                          icon: _sharing
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                      strokeWidth: 2, color: Colors.white),
-                                )
-                              : Icon(
-                                  _shared
-                                      ? Icons.check_rounded
-                                      : Icons.ios_share_rounded,
-                                  size: 18),
-                          label: Text(_shared ? 'PR shared' : 'Share PR'),
-                        ),
-                        Builder(builder: (buttonContext) {
-                          final card = GrindShareCard(
-                            heading: 'Personal record',
-                            value: r.exerciseName,
-                            caption:
-                                '${_fmt(weight)} $unit × ${r.maxReps} reps',
-                          );
-                          return TextButton.icon(
-                            onPressed: () => card.showPreview(buttonContext),
+                          Builder(builder: (buttonContext) {
+                            final card = GrindShareCard(
+                              heading: 'Personal record',
+                              value: r.exerciseName,
+                              caption:
+                                  '${_fmt(weight)} $unit × ${r.maxReps} reps',
+                            );
+                            return TextButton.icon(
+                              onPressed: () => card.showPreview(buttonContext),
+                              style: TextButton.styleFrom(
+                                  foregroundColor: Colors.white),
+                              icon: const Icon(Icons.image_outlined),
+                              label: const Text('Share PR image'),
+                            );
+                          }),
+                          TextButton.icon(
                             style: TextButton.styleFrom(
                                 foregroundColor: Colors.white),
-                            icon: const Icon(Icons.image_outlined),
-                            label: const Text('Share PR image'),
-                          );
-                        }),
-                        TextButton.icon(
-                          style: TextButton.styleFrom(
-                              foregroundColor: Colors.white),
-                          onPressed: () => openShareToUsers(context,
-                              'New PR on GrindX: ${r.exerciseName} ${_fmt(weight)} $unit × ${r.maxReps}'),
-                          icon: const Icon(Icons.send_outlined),
-                          label: const Text('Send to users'),
-                        ),
-                        TextButton.icon(
-                          onPressed: _replayForge,
-                          style: TextButton.styleFrom(
-                              foregroundColor: Colors.white),
-                          icon: const Icon(Icons.hardware_rounded),
-                          label: const Text('Forge this plate'),
-                        ),
-                        const SizedBox(height: 4),
-                        TextButton(
-                          onPressed: () => Navigator.of(context).pop(),
-                          style: TextButton.styleFrom(
-                            foregroundColor: Colors.white,
-                            minimumSize: const Size.fromHeight(48),
+                            onPressed: () => openShareToUsers(context,
+                                'New PR on GrindX: ${r.exerciseName} ${_fmt(weight)} $unit × ${r.maxReps}'),
+                            icon: const Icon(Icons.send_outlined),
+                            label: const Text('Send to users'),
                           ),
-                          child: const Text('Continue'),
-                        ),
-                      ],
+                          TextButton.icon(
+                            onPressed: _replayForge,
+                            style: TextButton.styleFrom(
+                                foregroundColor: Colors.white),
+                            icon: const Icon(Icons.hardware_rounded),
+                            label: const Text('Forge this plate'),
+                          ),
+                          const SizedBox(height: 4),
+                          TextButton(
+                            onPressed: () => Navigator.of(context).pop(),
+                            style: TextButton.styleFrom(
+                              foregroundColor: Colors.white,
+                              minimumSize: const Size.fromHeight(48),
+                            ),
+                            child: const Text('Continue'),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

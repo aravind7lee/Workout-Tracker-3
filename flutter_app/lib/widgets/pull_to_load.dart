@@ -1,5 +1,6 @@
 import 'package:flutter/semantics.dart';
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -10,11 +11,22 @@ class PullToLoad extends StatefulWidget {
       {super.key,
       required this.onRefresh,
       required this.child,
-      this.refreshSucceeded});
+      this.refreshSucceeded,
+      this.isOffline,
+      this.onLongPull});
 
   final RefreshCallback onRefresh;
   final Widget child;
   final bool Function()? refreshSucceeded;
+
+  /// Shown as "You're offline" instead of a failed refresh.
+  final bool Function()? isOffline;
+
+  /// A pull well past the refresh point does this instead (Home: search).
+  final VoidCallback? onLongPull;
+
+  /// Pixels of pull that turn a refresh into [onLongPull].
+  static const longPullDistance = 280.0;
 
   @override
   State<PullToLoad> createState() => _PullToLoadState();
@@ -25,7 +37,10 @@ class _PullToLoadState extends State<PullToLoad> {
   final _pull = ValueNotifier(0.0);
   RefreshIndicatorStatus? _status;
   bool? _success;
+  bool _offline = false;
   Timer? _dismiss;
+  double _distance = 0;
+  bool _longPull = false;
 
   @override
   void dispose() {
@@ -36,7 +51,16 @@ class _PullToLoadState extends State<PullToLoad> {
 
   Future<void> _refresh() async {
     _dismiss?.cancel();
-    setState(() => _success = null);
+    if (_longPull && widget.onLongPull != null) {
+      _longPull = false;
+      _distance = 0;
+      widget.onLongPull!();
+      return;
+    }
+    setState(() {
+      _success = null;
+      _offline = false;
+    });
     var success = false;
     try {
       await widget.onRefresh();
@@ -45,7 +69,10 @@ class _PullToLoadState extends State<PullToLoad> {
       success = false;
     }
     if (!mounted) return;
-    setState(() => _success = success);
+    setState(() {
+      _success = success;
+      _offline = !success && (widget.isOffline?.call() ?? false);
+    });
     _dismiss = Timer(const Duration(seconds: 2), () {
       if (mounted) setState(() => _success = null);
     });
@@ -56,16 +83,32 @@ class _PullToLoadState extends State<PullToLoad> {
       if (note is OverscrollNotification &&
           note.dragDetails != null &&
           note.metrics.extentBefore == 0) {
+        _distance = math.max(0, _distance - note.overscroll);
         _pull.value = (_pull.value - note.overscroll / 100).clamp(0.0, 1.0);
       }
       if (note is ScrollUpdateNotification &&
           note.dragDetails != null &&
           note.metrics.pixels < note.metrics.minScrollExtent) {
+        _distance = note.metrics.minScrollExtent - note.metrics.pixels;
         _pull.value =
             ((note.metrics.minScrollExtent - note.metrics.pixels) / 100)
                 .clamp(0.0, 1.0);
       }
-      if (note is ScrollEndNotification) _pull.value = 0;
+      if (note is ScrollStartNotification) _distance = 0;
+      final long =
+          widget.onLongPull != null && _distance >= PullToLoad.longPullDistance;
+      if (long != _longPull && note is! ScrollEndNotification) {
+        setState(() => _longPull = long);
+      }
+      if (note is ScrollEndNotification) {
+        _pull.value = 0;
+        // The refresh callback reads _longPull, so clear it afterwards.
+        if (_status != RefreshIndicatorStatus.armed &&
+            _status != RefreshIndicatorStatus.snap &&
+            _status != RefreshIndicatorStatus.refresh) {
+          _longPull = false;
+        }
+      }
     }
     return false;
   }
@@ -110,12 +153,18 @@ class _PullToLoadState extends State<PullToLoad> {
                   final label = _success == true
                       ? 'Up to date'
                       : _success == false
-                          ? 'Could not refresh'
+                          ? _offline
+                              ? 'You’re offline · showing saved data'
+                              : 'Could not refresh'
                           : loading
                               ? 'Refreshing…'
-                              : _status == RefreshIndicatorStatus.armed
-                                  ? 'Release to refresh'
-                                  : 'Pull to refresh';
+                              : _longPull
+                                  ? 'Release to search'
+                                  : _status == RefreshIndicatorStatus.armed
+                                      ? 'Release to refresh'
+                                      : widget.onLongPull != null
+                                          ? 'Pull to refresh · keep pulling to search'
+                                          : 'Pull to refresh';
                   final count =
                       loading || _success != null ? 4 : (pull * 4).ceil();
                   return Center(

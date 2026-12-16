@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../services/grind_haptics.dart';
 import '../widgets/glass.dart';
+import '../widgets/reduce_motion_setting.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -73,11 +74,13 @@ class _TrainingNotificationsScreenState
                       message: 'Could not load notifications.',
                       onRetry: _refresh)
                 else if (snapshot.data?.isEmpty ?? true)
-                  const GrindEmptyState(
+                  GrindEmptyState(
                     icon: Icons.notifications_none_rounded,
                     title: 'You’re all caught up',
                     subtitle:
                         'Alerts received in the app or opened from your device appear here.',
+                    actionLabel: 'Done',
+                    onAction: () => Navigator.of(context).maybePop(),
                   )
                 else
                   for (final alert in snapshot.data!)
@@ -248,6 +251,8 @@ class _SettingsFormState extends State<_SettingsForm> {
                         state.setReduceTransparency(value);
                       },
                     ),
+                    const ReduceMotionSetting(
+                        padding: EdgeInsets.symmetric(horizontal: 16)),
                     _choice(
                         'Weight units',
                         _draft.units,

@@ -1,3 +1,4 @@
+import 'workout_session_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -86,12 +87,16 @@ class CoachReadinessScreen extends StatelessWidget {
                   label: 'Loading training history',
                   layout: GrindSkeletonLayout.readiness)
             else if (!hasHistory)
-              const GrindEmptyState(
+              GrindEmptyState(
                 icon: Icons.insights_outlined,
                 photo: GrindPhoto.bench,
                 title: 'No recent training logged',
                 subtitle:
                     'Log a workout to see your readiness and suggestions.',
+                actionLabel: 'Start a workout',
+                onAction: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                        builder: (_) => const WorkoutSessionScreen())),
               )
             else ...[
               if (suggestionsOnly) ...[

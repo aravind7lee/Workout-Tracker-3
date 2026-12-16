@@ -614,17 +614,26 @@ class _NutritionWorkbenchState extends State<NutritionWorkbench> {
                         }),
                     child: const Text('Could not load recipes. Retry')),
               if (snapshot.connectionState == ConnectionState.waiting)
-                const LinearProgressIndicator(
-                    semanticsLabel: 'Loading recipes'),
+                const GrindSkeletonState(
+                    label: 'Loading recipes',
+                    layout: GrindSkeletonLayout.routine),
               if (editing)
                 ..._buildEditor(context, recipes)
               else ...[
-                FilledButton(
-                    onPressed: _busy ? null : () => _edit(null),
-                    child: const Text('Create recipe')),
                 if (recipes.isEmpty && snapshot.hasData)
-                  const Text(
-                      'No recipes yet. Add ingredients to calculate nutrition per serving.'),
+                  GrindEmptyState(
+                    compact: true,
+                    icon: Icons.menu_book_rounded,
+                    title: 'No recipes yet',
+                    subtitle:
+                        'Add ingredients once and get nutrition per serving every time.',
+                    actionLabel: 'Create your first recipe',
+                    onAction: _busy ? null : () => _edit(null),
+                  )
+                else
+                  FilledButton(
+                      onPressed: _busy ? null : () => _edit(null),
+                      child: const Text('Create recipe')),
                 for (final recipe in recipes) ...[
                   const SizedBox(height: 12),
                   GrindSurfaceCard(
@@ -1399,8 +1408,9 @@ class _MealSuggestionsPanelState extends State<MealSuggestionsPanel> {
                 );
               }
               if (!snapshot.hasData) {
-                return const LinearProgressIndicator(
-                    semanticsLabel: 'Loading meal suggestions');
+                return const GrindSkeletonState(
+                    label: 'Loading meal suggestions',
+                    layout: GrindSkeletonLayout.routine);
               }
               final suggestions = mealSuggestions(
                 logs: widget.state.meals,

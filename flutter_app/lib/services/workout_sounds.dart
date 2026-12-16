@@ -8,7 +8,10 @@ import 'workout_platform.dart';
 
 enum WorkoutSound {
   set('Set completed'),
+  tick('Rest countdown'),
+  restOver('Rest over'),
   record('Personal record'),
+  finish('Workout finished'),
   streak('Streak check-in');
 
   const WorkoutSound(this.label);
@@ -17,6 +20,10 @@ enum WorkoutSound {
 
 abstract final class WorkoutSounds {
   static const key = 'workoutSounds';
+  static const volumeKey = 'workoutVolume';
+
+  /// 0 to 1, from Settings › Sounds and vibration.
+  static double volume = 1;
 
   static bool nearRestCue(DateTime? deadline, DateTime now) {
     if (deadline == null) return false;
@@ -67,6 +74,7 @@ abstract final class WorkoutSounds {
       });
       await player.play(
         AssetSource(asset),
+        volume: volume.clamp(0.0, 1.0),
         ctx: AudioContext(
           android: const AudioContextAndroid(
             usageType: AndroidUsageType.assistanceSonification,

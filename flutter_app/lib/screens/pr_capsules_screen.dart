@@ -102,6 +102,15 @@ class _PrCapsulesScreenState extends State<PrCapsulesScreen>
   void _message(String text) => ScaffoldMessenger.of(context)
       .showSnackBar(GrindMessage(content: Text(text)));
 
+  Future<void> _record(bool imperial) async {
+    final saved = await showGlassSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _NewCapsule(state: _state, imperial: imperial),
+    );
+    if (mounted && saved == true) _reload();
+  }
+
   @override
   Widget build(BuildContext context) {
     final imperial = context.watch<AppState>().settings.units == 'imperial';
@@ -118,17 +127,7 @@ class _PrCapsulesScreenState extends State<PrCapsulesScreen>
               const SizedBox(height: 12),
               FilledButton.icon(
                 icon: const Icon(Icons.mic_none_rounded),
-                onPressed: kIsWeb
-                    ? null
-                    : () async {
-                        final saved = await showGlassSheet<bool>(
-                          context: context,
-                          isScrollControlled: true,
-                          builder: (_) =>
-                              _NewCapsule(state: _state, imperial: imperial),
-                        );
-                        if (mounted && saved == true) _reload();
-                      },
+                onPressed: kIsWeb ? null : () => _record(imperial),
                 label: const Text('Record a capsule'),
               ),
               if (kIsWeb)
@@ -141,9 +140,14 @@ class _PrCapsulesScreenState extends State<PrCapsulesScreen>
                 GrindErrorState(
                     message: 'Capsules couldn’t be loaded.', onRetry: _reload)
               else if (snapshot.data?.isEmpty ?? true)
-                const Padding(
-                  padding: EdgeInsets.all(20),
-                  child: Text('No time capsules yet.'),
+                GrindEmptyState(
+                  compact: true,
+                  icon: Icons.hourglass_empty_rounded,
+                  title: 'No time capsules yet',
+                  subtitle:
+                      'Leave a voice note for a lift you are chasing. It opens when you hit it.',
+                  actionLabel: kIsWeb ? null : 'Record your first capsule',
+                  onAction: kIsWeb ? null : () => _record(imperial),
                 )
               else
                 for (final capsule in snapshot.data!)

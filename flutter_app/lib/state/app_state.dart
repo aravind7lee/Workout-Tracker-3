@@ -4,7 +4,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, mapEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -554,6 +555,7 @@ class AppState extends ChangeNotifier {
     _wireStepTracker();
     _wireGpsTracker();
     _wireFcmListeners();
+    WorkoutPlatform.listenForActions();
     await _restoreActiveCardioSession();
     await _initConnectivity();
     // Rest is restored paused after process death.
@@ -562,6 +564,10 @@ class AppState extends ChangeNotifier {
 
     _initialized = true;
     unawaited(refreshWorkoutWidget());
+    WorkoutPlatform.onWidgetWater = () => unawaited(takeWidgetWater());
+    addListener(_scheduleHomeWidgets);
+    unawaited(takeWidgetWater());
+    _scheduleHomeWidgets();
     _scheduleDayRollover();
     unawaited(_resumeDailySteps());
     notifyListeners();
@@ -577,11 +583,62 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  Timer? _homeWidgetTimer;
+  Map<String, Object>? _homeWidgetsSent;
+
+  /// Today's numbers for the Steps, Water and Calories home-screen widgets.
+  Map<String, Object> homeWidgetData([DateTime? at]) {
+    final now = at ?? DateTime.now();
+    final key = _dateKeyFor(now);
+    final calories = _meals
+        .where((meal) => _dateKeyFor(meal.consumedAt) == key)
+        .fold<double>(0, (sum, meal) => sum + meal.calories);
+    final hydration = _todayHydration.dateKey == key ? _todayHydration : null;
+    return {
+      'date': key,
+      'steps': todayStepRecord.measuredSteps,
+      'stepGoal': _dailyStepGoal,
+      'water': hydration?.amountMl ?? 0,
+      'waterGoal': _todayHydration.targetMl,
+      'calories': calories.round(),
+      'calorieGoal': _nutritionTargets.calories.round(),
+    };
+  }
+
+  /// Sends widget numbers at most every 2 seconds, and only when they change.
+  void _scheduleHomeWidgets() {
+    if (!WorkoutPlatform.supported || _homeWidgetTimer?.isActive == true) {
+      return;
+    }
+    _homeWidgetTimer = Timer(const Duration(seconds: 2), () {
+      final data = homeWidgetData();
+      if (mapEquals(data, _homeWidgetsSent)) return;
+      _homeWidgetsSent = data;
+      unawaited(WorkoutPlatform.invoke<void>('homeWidgets', data));
+    });
+  }
+
+  bool _takingWidgetWater = false;
+
+  /// Water logged with the widget's "+250 ml" while the app was closed.
+  Future<void> takeWidgetWater() async {
+    if (_takingWidgetWater || !WorkoutPlatform.supported) return;
+    _takingWidgetWater = true;
+    try {
+      final pending = await WorkoutPlatform.invoke<int>('takeWidgetWater');
+      if (pending != null && pending > 0) await addWaterMl(pending);
+    } finally {
+      _takingWidgetWater = false;
+    }
+  }
+
   Future<void> handleAppResumed() async {
     if (!_initialized) return;
     _foreground = true;
     _scheduleDayRollover();
     unawaited(refreshWorkoutWidget());
+    unawaited(takeWidgetWater());
+    _scheduleHomeWidgets();
     unawaited(syncHydrationReminders());
     unawaited(_resumeDailySteps());
     if (_cardioRunning) {
@@ -695,8 +752,11 @@ class AppState extends ChangeNotifier {
     _personalRecords = await _db.getPersonalRecords();
     _favorites = await _db.getFavorites();
     _communityPosts = await _db.getCommunityPosts();
-    _dailySteps = await _db.getDailySteps(limit: 30);
+    _dailySteps = await _db.getDailySteps(limit: 366);
     _cardioSessions = await _db.getCardioSessions(limit: 100);
+    try {
+      _applyFeedbackPrefs(await _db.featureData(_currentUser?.id ?? 'device'));
+    } catch (_) {}
     // The preference copy survives anything that touches the database.
     final savedGoal =
         (await SharedPreferences.getInstance()).getInt('daily_step_goal') ??
@@ -1984,15 +2044,71 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// How long Undo stays available after a delete. The account only hears
+  /// about the delete once this has passed.
+  static const undoWindow = Duration(seconds: 5);
+
+  Map<String, dynamic> _afterUndoWindow(Map<String, dynamic> payload) => {
+        ...payload,
+        'notBefore': DateTime.now().add(undoWindow).toUtc().toIso8601String(),
+      };
+
+  static bool _waitingForUndo(Map payload) {
+    final notBefore = DateTime.tryParse('${payload['notBefore'] ?? ''}');
+    return notBefore != null && notBefore.isAfter(DateTime.now());
+  }
+
+  /// Sends deletes whose undo window has closed. They are stored first, so
+  /// one made just before the app closes is still sent on the next sync.
+  void _sendAfterUndoWindow() {
+    final owner = _currentUser?.id;
+    unawaited(Future<void>.delayed(
+        undoWindow + const Duration(milliseconds: 300), () async {
+      if (_currentUser?.id != owner || !isCloudUser || !_isOnline) return;
+      await _activeSync;
+      if (_currentUser?.id == owner) await refreshAndSyncAll();
+    }).catchError((Object error) {
+      debugPrint(
+          'Deferred delete waits for the next sync: ${error.runtimeType}');
+    }));
+  }
+
+  /// True when the item can come back: it was not sent to the account yet.
+  Future<bool> _cancelDeferredDelete(
+      String type, String localId, bool queued) async {
+    final result = await _db.cancelDeferredDelete(type, localId);
+    if (result < 0) return false;
+    return !queued || result == 1;
+  }
+
   Future<void> deleteWorkoutSession(WorkoutSessionRecord w) async {
     await _db.deleteWorkout(w.localId);
     _workouts = await _db.getWorkouts();
     if (isCloudUser && w.remoteId != null) {
-      unawaited(_deleteRemote('workout_delete', w.localId, w.remoteId!,
-          () => _api.deleteWorkout(w.remoteId!)));
+      await _db.enqueueSync(
+          'workout_delete',
+          w.localId,
+          _afterUndoWindow(
+              {'remoteId': w.remoteId, 'ownerId': _currentUser?.id}));
+      _pendingSyncCount = await _db.getSyncQueueCount();
+      _sendAfterUndoWindow();
     }
     _recomputeOfflineDerivedInsights();
     notifyListeners();
+  }
+
+  /// Puts a deleted workout back, exactly as it was, inside [undoWindow].
+  Future<bool> undoDeleteWorkoutSession(WorkoutSessionRecord w) async {
+    if (!await _cancelDeferredDelete(
+        'workout_delete', w.localId, isCloudUser && w.remoteId != null)) {
+      return false;
+    }
+    await _db.upsertWorkout(w);
+    _workouts = await _db.getWorkouts();
+    _pendingSyncCount = await _db.getSyncQueueCount();
+    _recomputeOfflineDerivedInsights();
+    notifyListeners();
+    return true;
   }
 
   Future<void> quickLogExerciseSet(
@@ -2378,10 +2494,22 @@ class AppState extends ChangeNotifier {
 
   Future<void> deleteMealTemplate(MealTemplateRecord template) async {
     await _db.deleteMealTemplate(template.localId);
-    unawaited(_cloudSave('meal_template:${_cloudId(template.localId)}', null,
-        deleted: true));
+    await _cloudSave('meal_template:${_cloudId(template.localId)}', null,
+        deleted: true, deferred: true);
     _mealTemplates = await _db.getMealTemplates();
     notifyListeners();
+  }
+
+  Future<bool> undoDeleteMealTemplate(MealTemplateRecord template) async {
+    if (!await _cancelDeferredDelete('user_data',
+        'meal_template:${_cloudId(template.localId)}', isCloudUser)) {
+      return false;
+    }
+    await _db.upsertMealTemplate(template);
+    _mealTemplates = await _db.getMealTemplates();
+    _pendingSyncCount = await _db.getSyncQueueCount();
+    notifyListeners();
+    return true;
   }
 
   Future<void> addWaterMl(int deltaMl) =>
@@ -3615,6 +3743,19 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// Rest countdown and rest-over sounds. They are part of the rest cue, so
+  /// they skip the "don't talk over the rest cue" guard but still follow the
+  /// Sounds switch and the Rest cue setting.
+  Future<bool> playRestCue(WorkoutSound sound) async {
+    if (restCue == RestCue.off) return false;
+    try {
+      if ((await loadFeatureData())[WorkoutSounds.key] != true) return false;
+      return await WorkoutSounds.play(sound, canPlay: () => true);
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<Map<String, Object?>> loadFeatureData() async {
     final owner = currentUser?.id ?? 'device';
     final data = await _db.featureData(owner);
@@ -3636,6 +3777,11 @@ class AppState extends ChangeNotifier {
       return update(current);
     });
     if (owner == (currentUser?.id ?? 'device')) {
+      if (feature == GrindHaptics.key ||
+          feature == WorkoutSounds.volumeKey ||
+          feature == motionKey) {
+        _applyFeedbackPrefs(await _db.featureData(owner));
+      }
       if (_cloudFeatures.contains(feature)) {
         unawaited(
             _cloudSave('feature:$feature', saved, deleted: saved == null));
@@ -3648,10 +3794,28 @@ class AppState extends ChangeNotifier {
   Future<void> deleteCardioSession(CardioSessionRecord session) async {
     await _db.deleteCardioSession(session.localId);
     _cardioSessions = await _db.getCardioSessions(limit: 100);
-    notifyListeners();
-    if (isCloudUser && _isOnline && session.remoteId != null) {
-      unawaited(_api.deleteCardioSession(session.remoteId!));
+    if (isCloudUser && session.remoteId != null) {
+      await _db.enqueueSync(
+          'cardio_delete',
+          session.localId,
+          _afterUndoWindow(
+              {'remoteId': session.remoteId, 'ownerId': _currentUser?.id}));
+      _pendingSyncCount = await _db.getSyncQueueCount();
+      _sendAfterUndoWindow();
     }
+    notifyListeners();
+  }
+
+  Future<bool> undoDeleteCardioSession(CardioSessionRecord session) async {
+    if (!await _cancelDeferredDelete('cardio_delete', session.localId,
+        isCloudUser && session.remoteId != null)) {
+      return false;
+    }
+    await _db.upsertCardioSession(session);
+    _cardioSessions = await _db.getCardioSessions(limit: 100);
+    _pendingSyncCount = await _db.getSyncQueueCount();
+    notifyListeners();
+    return true;
   }
 
   Future<void> loadCardioSummary() async {
@@ -3682,10 +3846,15 @@ class AppState extends ChangeNotifier {
     }
     final sessionsRaw = (res['sessions'] as List?) ?? const [];
     final onAccount = <String>{};
+    final deleting = await _pendingRemoteDeletes('cardio_delete');
     for (final raw in sessionsRaw) {
       final sess =
           CardioSessionRecord.fromJson(Map<String, dynamic>.from(raw as Map));
-      if (sess.remoteId case final remoteId?) onAccount.add(remoteId);
+      if (sess.remoteId case final remoteId?) {
+        onAccount.add(remoteId);
+        // Deleted here; the account has not heard yet.
+        if (deleting.contains(remoteId)) continue;
+      }
       await _db.upsertCardioSession(sess.copyWith(synced: true));
     }
     // Removed on another device. Only checked when the server sent the whole
@@ -3700,7 +3869,7 @@ class AppState extends ChangeNotifier {
         }
       }
     }
-    _dailySteps = await _db.getDailySteps(limit: 30);
+    _dailySteps = await _db.getDailySteps(limit: 366);
     _cardioSessions = await _db.getCardioSessions(limit: 100);
     notifyListeners();
   }
@@ -4171,7 +4340,40 @@ class AppState extends ChangeNotifier {
   /// Pieces of data with no table of their own travel through one small store
   /// on the server. Each item has the time of its last change, and the newest
   /// change wins on every device.
-  static const _cloudFeatures = {'homeLayout', 'recipes', 'stepJourneys'};
+  static const _cloudFeatures = {
+    'homeLayout',
+    'recipes',
+    'stepJourneys',
+    WorkoutSounds.key,
+    WorkoutSounds.volumeKey,
+    GrindHaptics.key,
+    motionKey,
+  };
+
+  /// Reduce motion: 'system' follows the phone, 'on' or 'off' overrides it.
+  static const motionKey = 'reduceMotion';
+  String _motionMode = 'system';
+  String get motionMode => _motionMode;
+
+  /// True or false when the person overrode the system, else null.
+  bool? get reduceMotionOverride => switch (_motionMode) {
+        'on' => true,
+        'off' => false,
+        _ => null,
+      };
+
+  bool get workoutHaptics => GrindHaptics.enabled;
+  double get workoutVolume => WorkoutSounds.volume;
+
+  void _applyFeedbackPrefs(Map<String, Object?> data) {
+    GrindHaptics.enabled = data[GrindHaptics.key] != false;
+    final volume = data[WorkoutSounds.volumeKey];
+    WorkoutSounds.volume =
+        volume is num && volume.isFinite ? volume.toDouble().clamp(0, 1) : 1;
+    final motion = data[motionKey];
+    _motionMode =
+        motion == 'on' || motion == 'off' ? motion as String : 'system';
+  }
 
   /// The parts of the settings that follow the account. Push permission and
   /// background sync belong to each phone.
@@ -4231,7 +4433,7 @@ class AppState extends ChangeNotifier {
 
   /// Records a change made on this device and sends it to the account.
   Future<void> _cloudSave(String key, Object? value,
-      {bool deleted = false}) async {
+      {bool deleted = false, bool deferred = false}) async {
     final user = _currentUser;
     if (user == null || !isCloudUser) return;
     try {
@@ -4241,14 +4443,22 @@ class AppState extends ChangeNotifier {
       // its clock runs behind another device.
       final now = math.max(DateTime.now().millisecondsSinceEpoch, previous + 1);
       await _db.setKV(stampKey, '$now');
-      await _db.enqueueSync('user_data', key, {
+      final payload = <String, dynamic>{
         'ownerId': user.id,
         'key': key,
         'value': deleted ? null : value,
         'deleted': deleted,
         'updatedAt': now,
-      });
-      _scheduleCloudFlush();
+      };
+      await _db.enqueueSync(
+          'user_data', key, deferred ? _afterUndoWindow(payload) : payload);
+      if (deferred) {
+        _cloudFlushTimer?.cancel();
+        _cloudFlushTimer = Timer(undoWindow + const Duration(milliseconds: 300),
+            () => unawaited(_flushCloud()));
+      } else {
+        _scheduleCloudFlush();
+      }
     } catch (error) {
       debugPrint('Could not queue a synced change: ${error.runtimeType}');
     }
@@ -4272,6 +4482,13 @@ class AppState extends ChangeNotifier {
         try {
           final payload = Map<String, dynamic>.from(
               jsonDecode(item['payload_json'] as String) as Map);
+          if (_waitingForUndo(payload)) {
+            // Try again once its Undo window closes.
+            _cloudFlushTimer?.cancel();
+            _cloudFlushTimer =
+                Timer(undoWindow, () => unawaited(_flushCloud()));
+            continue;
+          }
           if (await _sendCloudItem(payload, owner)) {
             await _db.removeSyncItem(item['id'] as int);
           }
@@ -4542,7 +4759,13 @@ class AppState extends ChangeNotifier {
         try {
           final payload = Map<String, dynamic>.from(
               jsonDecode(item['payload_json'] as String) as Map);
+          // Still inside its Undo window.
+          if (_waitingForUndo(payload)) continue;
           switch (type) {
+            case 'cardio_delete':
+              if (payload['ownerId'] != owner) continue;
+              await _api.deleteCardioSession('${payload['remoteId']}');
+              break;
             case 'workout':
               final workoutOwner = payload.remove('ownerId');
               if (workoutOwner != null && workoutOwner != owner) continue;
@@ -5094,6 +5317,7 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    _homeWidgetTimer?.cancel();
     liveWorkout.dispose();
     _chatExpiryTimer?.cancel();
     _stepFlushTimer?.cancel();

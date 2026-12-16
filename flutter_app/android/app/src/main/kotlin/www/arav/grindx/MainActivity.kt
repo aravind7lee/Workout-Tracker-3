@@ -1,7 +1,11 @@
 package www.arav.grindx
 
+import android.app.NotificationManager
 import android.content.Intent
 import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import android.util.AtomicFile
 import java.io.File
 import java.io.IOException
@@ -12,6 +16,28 @@ import io.flutter.plugin.common.EventChannel
 import java.util.TimeZone
 
 class MainActivity : FlutterActivity() {
+    companion object {
+        private var workoutChannel: MethodChannel? = null
+
+        /** Tells a running app that the water widget logged a glass. */
+        fun sendWidgetWater() {
+            val channel = workoutChannel ?: return
+            Handler(Looper.getMainLooper()).post { channel.invokeMethod("widgetWater", null) }
+        }
+
+        /** True when a running app received the lock-screen action. */
+        fun sendWorkoutAction(name: String): Boolean {
+            val channel = workoutChannel ?: return false
+            Handler(Looper.getMainLooper()).post { channel.invokeMethod("workoutAction", name) }
+            return true
+        }
+    }
+
+    override fun onDestroy() {
+        workoutChannel = null
+        super.onDestroy()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -26,9 +52,23 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "grindx/workout")
-            .setMethodCallHandler { call, result ->
+        val workout = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "grindx/workout")
+        workoutChannel = workout
+        workout.setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "takeWorkoutActions" -> result.success(WorkoutNotification.takeQueuedActions(this))
+                    "homeWidgets" -> {
+                        HomeWidgets.save(this, call.arguments as? Map<*, *> ?: emptyMap<String, Any>())
+                        result.success(null)
+                    }
+                    "takeWidgetWater" -> result.success(HomeWidgets.takePendingWater(this))
+                    "notificationsAllowed" -> result.success(
+                        getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() != false)
+                    "openNotificationSettings" -> {
+                        startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+                        result.success(null)
+                    }
                     "workoutSoundsAudible" -> {
                         val audio = getSystemService(AudioManager::class.java)
                         result.success(audio?.ringerMode == AudioManager.RINGER_MODE_NORMAL)
@@ -48,6 +88,11 @@ class MainActivity : FlutterActivity() {
                         val action = when (intent.action) {
                             WorkoutHomeWidget.START -> "start"
                             WorkoutNotification.RESUME -> "resume"
+                            HomeWidgets.OPEN_STEPS -> "steps"
+                            HomeWidgets.OPEN_NUTRITION -> "nutrition"
+                            HomeWidgets.LOG_WATER -> "water"
+                            HomeWidgets.SCAN_FOOD -> "scan"
+                            HomeWidgets.START_RUN -> "run"
                             else -> null
                         }
                         if (action != null) intent.action = Intent.ACTION_MAIN

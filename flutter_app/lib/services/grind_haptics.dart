@@ -5,6 +5,10 @@ import 'package:flutter/services.dart';
 
 /// Feedback for explicit user actions. Call from the action handler only.
 abstract final class GrindHaptics {
+  static const key = 'workoutHaptics';
+
+  /// Off when the person turned vibration off in Settings.
+  static bool enabled = true;
   static void select<T>(T current, T next, void Function(T) update) {
     if (current == next) return;
     unawaited(selection());
@@ -39,8 +43,12 @@ abstract final class GrindHaptics {
     };
   }
 
-  static Future<void> selection() => HapticFeedback.selectionClick();
-  static Future<void> light() => HapticFeedback.lightImpact();
-  static Future<void> medium() => HapticFeedback.mediumImpact();
-  static Future<void> heavy() => HapticFeedback.heavyImpact();
+  static Future<void> selection() =>
+      enabled ? HapticFeedback.selectionClick() : Future.value();
+  static Future<void> light() =>
+      enabled ? HapticFeedback.lightImpact() : Future.value();
+  static Future<void> medium() =>
+      enabled ? HapticFeedback.mediumImpact() : Future.value();
+  static Future<void> heavy() =>
+      enabled ? HapticFeedback.heavyImpact() : Future.value();
 }

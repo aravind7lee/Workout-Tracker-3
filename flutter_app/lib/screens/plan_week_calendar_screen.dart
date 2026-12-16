@@ -1,5 +1,6 @@
 import '../services/grind_haptics.dart';
 import '../widgets/glass.dart';
+import 'plans_splits_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -43,11 +44,15 @@ class _PlanWeekCalendarScreenState extends State<PlanWeekCalendarScreen> {
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               children: [
                 if (routines.isEmpty)
-                  const GrindEmptyState(
+                  GrindEmptyState(
                     icon: Icons.event_note_outlined,
                     title: 'No routines to assign',
                     subtitle:
                         'Save a routine from Workouts to add it to your week.',
+                    actionLabel: 'Create a routine',
+                    onAction: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                            builder: (_) => const PlansSplitsScreen())),
                   )
                 else ...[
                   for (final routine in routines)

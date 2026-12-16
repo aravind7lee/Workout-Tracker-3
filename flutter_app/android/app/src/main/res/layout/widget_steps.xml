@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center"
+    android:padding="12dp" android:background="@drawable/widget_bg">
+    <FrameLayout android:layout_width="84dp" android:layout_height="84dp">
+        <ProgressBar android:id="@+id/steps_ring"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:indeterminate="false" android:max="1000"
+            android:progressDrawable="@drawable/widget_ring" />
+        <TextView android:id="@+id/steps_value"
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:gravity="center" android:textStyle="bold"
+            android:textColor="@color/widget_text" android:textSize="15sp" />
+    </FrameLayout>
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginTop="6dp" android:text="@string/widget_steps_label"
+        android:textStyle="bold" android:textColor="@color/widget_text" android:textSize="13sp" />
+    <TextView android:id="@+id/steps_goal"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:textColor="@color/widget_muted" android:textSize="12sp" />
+</LinearLayout>

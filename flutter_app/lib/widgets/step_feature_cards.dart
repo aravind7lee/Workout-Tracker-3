@@ -354,8 +354,9 @@ class _VirtualJourneyScreenState extends State<VirtualJourneyScreen> {
                                           _load = _read();
                                         }))
                               else if (data == null)
-                                const LinearProgressIndicator(
-                                    semanticsLabel: 'Loading trails')
+                                const GrindSkeletonState(
+                                    label: 'Loading trails',
+                                    layout: GrindSkeletonLayout.timeline)
                               else ...[
                                 if (data.awards.isNotEmpty)
                                   Semantics(

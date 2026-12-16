@@ -20,6 +20,7 @@
 		CE16A0000000000000000004 = { isa = PBXBuildFile; fileRef = CE16A0000000000000000001;  };
 		CE16A0000000000000000005 = { isa = PBXBuildFile; fileRef = CE16A0000000000000000001;  };
 		CE16A0000000000000000006 = { isa = PBXBuildFile; fileRef = CE16A0000000000000000002;  };
+		CE16A0000000000000000021 = { isa = PBXBuildFile; fileRef = CE16A0000000000000000020;  };
 		CE16A0000000000000000007 = { isa = PBXBuildFile; fileRef = CE16A0000000000000000003; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		CE16A0000000000000000015 = {isa = PBXBuildFile; fileRef = CE16A0000000000000000013; };
 		CE16A0000000000000000016 = {isa = PBXBuildFile; fileRef = CE16A0000000000000000014; };
@@ -71,6 +72,7 @@
 		97C147082EC40001007C117D /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		CE16A0000000000000000001 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutAttributes.swift; sourceTree = "<group>"; };
 		CE16A0000000000000000002 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutWidget.swift; sourceTree = "<group>"; };
+		CE16A0000000000000000020 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeStatsWidgets.swift; sourceTree = "<group>"; };
 		CE16A0000000000000000003 = { isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = WorkoutWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		CE16A0000000000000000013 = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = rest_countdown_voice.wav; sourceTree = "<group>"; };
 		CE16A0000000000000000014 = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = rest_complete_voice.wav; sourceTree = "<group>"; };
@@ -148,7 +150,7 @@
 			path = Runner;
 			sourceTree = "<group>";
 		};
-		CE16A0000000000000000008 = { isa = PBXGroup; children = (CE16A0000000000000000001, CE16A0000000000000000002, ); path = WorkoutWidget; sourceTree = "<group>"; };
+		CE16A0000000000000000008 = { isa = PBXGroup; children = (CE16A0000000000000000001, CE16A0000000000000000002, CE16A0000000000000000020, ); path = WorkoutWidget; sourceTree = "<group>"; };
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -316,7 +318,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		CE16A0000000000000000009 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (CE16A0000000000000000005, CE16A0000000000000000006, ); runOnlyForDeploymentPostprocessing = 0; };
+		CE16A0000000000000000009 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (CE16A0000000000000000005, CE16A0000000000000000006, CE16A0000000000000000021, ); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */

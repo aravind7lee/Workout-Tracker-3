@@ -8,6 +8,7 @@ import 'nutrition_screen.dart';
 import '../widgets/pull_to_load.dart';
 import '../widgets/glass.dart';
 import 'body_fat_guide_screen.dart';
+import '../widgets/grind_count_up.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -33,12 +34,16 @@ class HomeDashboardScreen extends StatelessWidget {
   final VoidCallback onOpenAnalytics;
   final VoidCallback? onOpenCardioSteps;
 
+  /// Opens search; also reached by pulling Home down past the refresh point.
+  final VoidCallback? onOpenSearch;
+
   const HomeDashboardScreen({
     super.key,
     required this.onNavigateTab,
     required this.onOpenPlans,
     required this.onOpenAnalytics,
     this.onOpenCardioSteps,
+    this.onOpenSearch,
   });
 
   static const List<String> _monthNames = [
@@ -232,6 +237,8 @@ class HomeDashboardScreen extends StatelessWidget {
     }
 
     return PullToLoad(
+      onLongPull: onOpenSearch,
+      isOffline: () => !state.isOnline,
       refreshSucceeded: () =>
           !state.isCloudUser || (state.isOnline && state.syncIsCurrent),
       onRefresh: () async {
@@ -814,8 +821,9 @@ class HomeDashboardScreen extends StatelessWidget {
                 center: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      _formatInt(today.measuredSteps),
+                    GrindCountUp(
+                      value: today.measuredSteps,
+                      format: GrindCountUp.grouped,
                       style: GrindText.metric(context, size: 15),
                     ),
                     Text(
@@ -1423,17 +1431,16 @@ class _HomeStatCell extends StatelessWidget {
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: AlignmentDirectional.centerStart,
-                  child: GrindEntrance(builder: (context, progress) {
-                    final number = double.tryParse(stat.value);
-                    final precision =
-                        stat.value.split('.').skip(1).firstOrNull?.length ?? 0;
-                    return Text(
-                        number == null || progress == 1
-                            ? stat.value
-                            : (number * progress).toStringAsFixed(precision),
+                  child: switch (int.tryParse(stat.value.replaceAll(',', ''))) {
+                    final number? => GrindCountUp(
+                        value: number,
+                        format: GrindCountUp.grouped,
                         maxLines: 1,
-                        style: GrindText.metric(context, size: 19));
-                  }),
+                        style: GrindText.metric(context, size: 19)),
+                    _ => Text(stat.value,
+                        maxLines: 1,
+                        style: GrindText.metric(context, size: 19)),
+                  },
                 ),
                 const SizedBox(height: 1),
                 Text(

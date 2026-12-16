@@ -971,7 +971,7 @@ void main() {
       await tester.pumpAndSettle();
 
       await _tap(tester, find.text('Recipe lab'));
-      await _tap(tester, find.text('Create recipe'));
+      await _tap(tester, find.text('Create your first recipe'));
       await tester.enterText(
           find.widgetWithText(TextField, 'Recipe name'), 'Tofu bowls');
       await tester.enterText(find.widgetWithText(TextField, 'Servings'), '2');
@@ -1204,7 +1204,7 @@ void main() {
         state: state, width: 840, height: 390, reduced: false);
     await tester.pumpAndSettle();
     expect(find.textContaining('No recipes yet'), findsOneWidget);
-    await _tap(tester, find.text('Create recipe'));
+    await _tap(tester, find.text('Create your first recipe'));
     await tester.scrollUntilVisible(find.text('Save recipe'), 130,
         scrollable: find.byType(Scrollable).first);
     await _tap(tester, find.text('Save recipe'));

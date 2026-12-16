@@ -1262,12 +1262,11 @@ class _ProSplitsTabState extends State<_ProSplitsTab> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          _selectedFilter == 'Favorites'
+                        GrindEmptyArt(
+                          icon: _selectedFilter == 'Favorites'
                               ? Icons.favorite_border_rounded
                               : Icons.filter_list_off_rounded,
-                          size: 44,
-                          color: muted,
+                          size: 112,
                         ),
                         const SizedBox(height: 10),
                         Text(
@@ -1286,10 +1285,10 @@ class _ProSplitsTabState extends State<_ProSplitsTab> {
                           style: TextStyle(fontSize: 13, color: muted),
                         ),
                         const SizedBox(height: 12),
-                        OutlinedButton(
+                        FilledButton(
                           onPressed: () =>
                               setState(() => _selectedFilter = 'All'),
-                          child: const Text('Show All Splits'),
+                          child: const Text('Show all splits'),
                         ),
                       ],
                     ),
@@ -1659,8 +1658,8 @@ class _CustomSplitsTab extends StatelessWidget {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.calendar_month_rounded,
-                            size: 48, color: muted),
+                        const GrindEmptyArt(
+                            icon: Icons.calendar_month_rounded, size: 112),
                         const SizedBox(height: 12),
                         const Text(
                           'No custom weekly splits yet',

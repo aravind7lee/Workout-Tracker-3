@@ -1,0 +1,5 @@
+GRIND-X workout sounds
+
+tick.wav, restOver.wav and finish.wav were synthesised from sine tones for
+GRIND-X and are original work owned by the project. set.wav, record.wav and
+streak.wav were already part of the project.

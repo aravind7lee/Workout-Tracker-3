@@ -989,8 +989,11 @@ class GrindEmptyState extends StatelessWidget {
   final String? actionLabel;
   final VoidCallback? onAction;
 
-  /// Shown in place of the plain icon.
+  /// Shown in place of the drawn illustration.
   final GrindPhoto? photo;
+
+  /// Smaller version for use inside a card.
+  final bool compact;
 
   const GrindEmptyState({
     super.key,
@@ -1000,33 +1003,30 @@ class GrindEmptyState extends StatelessWidget {
     this.actionLabel,
     this.onAction,
     this.photo,
+    this.compact = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final muted = GrindColors.mutedOf(context);
+    final art = compact ? 96.0 : 132.0;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 28),
+      padding:
+          EdgeInsets.symmetric(horizontal: 12, vertical: compact ? 14 : 28),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (photo case final photo?)
-            GrindPhotoThumb(photo, size: 112, radius: 56)
+            GrindPhotoThumb(photo, size: compact ? 88 : 112, radius: 56)
           else
-            Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: GrindColors.cardOf(context),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, size: 24, color: GrindColors.textOf(context)),
-            ),
-          const SizedBox(height: 18),
+            GrindEmptyArt(icon: icon, size: art),
+          SizedBox(height: compact ? 10 : 16),
           Text(
             title,
             textAlign: TextAlign.center,
-            style: GrindText.pageTitle(context).copyWith(fontSize: 24),
+            style: compact
+                ? GrindText.sectionTitle(context)
+                : GrindText.pageTitle(context).copyWith(fontSize: 24),
           ),
           const SizedBox(height: 8),
           Text(
@@ -1035,7 +1035,7 @@ class GrindEmptyState extends StatelessWidget {
             style: TextStyle(fontSize: 14, color: muted, height: 1.45),
           ),
           if (actionLabel != null && onAction != null) ...[
-            const SizedBox(height: 22),
+            SizedBox(height: compact ? 14 : 22),
             FilledButton(
               onPressed: onAction,
               style: FilledButton.styleFrom(
@@ -1048,6 +1048,91 @@ class GrindEmptyState extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The drawn picture used by every empty state.
+class GrindEmptyArt extends StatelessWidget {
+  const GrindEmptyArt({super.key, required this.icon, this.size = 120});
+
+  final IconData icon;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+        child: SizedBox.square(
+          dimension: size,
+          child: CustomPaint(
+            painter: _EmptyArtPainter(
+              ring: GrindColors.textOf(context),
+              accent: GrindColors.red,
+            ),
+            child: Center(
+              child: Container(
+                width: size * .42,
+                height: size * .42,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: GrindColors.ember,
+                ),
+                child: Icon(icon, size: size * .2, color: Colors.white),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+/// GRIND-X empty-state art: an ember glow, orbit rings and weight plates.
+class _EmptyArtPainter extends CustomPainter {
+  const _EmptyArtPainter({required this.ring, required this.accent});
+
+  final Color ring;
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final radius = size.shortestSide / 2;
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..shader = RadialGradient(colors: [
+          accent.withValues(alpha: .22),
+          accent.withValues(alpha: 0),
+        ]).createShader(Rect.fromCircle(center: center, radius: radius)),
+    );
+    final orbit = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2
+      ..color = ring.withValues(alpha: .14);
+    canvas.drawCircle(center, radius * .62, orbit);
+    // Dashed outer ring.
+    const dashes = 28;
+    for (var i = 0; i < dashes; i += 2) {
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: radius * .86),
+        i * 2 * math.pi / dashes,
+        math.pi / dashes,
+        false,
+        orbit,
+      );
+    }
+    // Two plates riding the rings.
+    for (final (angle, r, size, alpha) in [
+      (-.75, .86, .085, .9),
+      (2.3, .62, .06, .55),
+      (.9, .86, .045, .35),
+    ]) {
+      final at = center + Offset(math.cos(angle), math.sin(angle)) * radius * r;
+      canvas.drawCircle(
+          at, radius * size, Paint()..color = accent.withValues(alpha: alpha));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_EmptyArtPainter old) =>
+      old.ring != ring || old.accent != accent;
 }
 
 /// Consistent actionable error banner with retry control.

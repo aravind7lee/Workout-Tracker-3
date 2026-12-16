@@ -6,6 +6,7 @@ import '../widgets/glass.dart';
 import 'activity_history_screen.dart';
 import 'dart:math' as math;
 import 'package:fl_chart/fl_chart.dart';
+import 'workout_session_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -904,29 +905,28 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                 if (filtered.isEmpty)
                   Card(
                     margin: EdgeInsets.zero,
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        children: [
-                          Icon(
-                            Icons.emoji_events_outlined,
-                            size: 36,
-                            color: _hubMutedColor(context),
+                    child: _selectedFilter == 'Unlocked'
+                        ? GrindEmptyState(
+                            compact: true,
+                            icon: Icons.emoji_events_outlined,
+                            title: 'No badges yet',
+                            subtitle:
+                                'Log workouts and meals to unlock your first trophy.',
+                            actionLabel: 'Start a workout',
+                            onAction: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                    builder: (_) =>
+                                        const WorkoutSessionScreen())),
+                          )
+                        : GrindEmptyState(
+                            compact: true,
+                            icon: Icons.workspace_premium_rounded,
+                            title: 'All badges unlocked',
+                            subtitle: 'You conquered every achievement.',
+                            actionLabel: 'See your badges',
+                            onAction: () =>
+                                setState(() => _selectedFilter = 'Unlocked'),
                           ),
-                          const SizedBox(height: 8),
-                          Text(
-                            _selectedFilter == 'Unlocked'
-                                ? 'No unlocked badges yet — log workouts and meals to unlock your first trophy!'
-                                : 'No locked achievements remaining — you conquered them all!',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: _hubMutedColor(context),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                   )
                 else
                   ...filtered.map(
@@ -1238,16 +1238,12 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
   }
 
   Widget _volumeTrend(AppState state, WeeklyProgressReportRecord report) {
-    final now = DateTime.now();
-    final days = report.range == 'month' ? 30 : 7;
     final imperial = state.settings.units == 'imperial';
     final unit = imperial ? 'lb' : 'kg';
     final totals = <DateTime, double>{};
-    final start = DateTime(now.year, now.month, now.day - days + 1);
-    final end = DateTime(now.year, now.month, now.day + 1);
+    // The chart's own Week, Month and Year switch picks the period.
     for (final workout in state.workouts) {
       final date = workout.completedAt.toLocal();
-      if (date.isBefore(start) || !date.isBefore(end)) continue;
       final day = DateTime(date.year, date.month, date.day);
       totals.update(day, (sum) => sum + workout.totalVolume,
           ifAbsent: () => workout.totalVolume);
@@ -1262,6 +1258,8 @@ class _ProgressReportScreenState extends State<ProgressReportScreen> {
             label: 'Daily lifting volume',
             unit: unit,
             bars: true,
+            aggregate: GrindChartAggregate.sum,
+            format: (value) => '${value.toStringAsFixed(0)} $unit',
             points: [
               for (final day in dates)
                 (

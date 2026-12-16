@@ -1029,7 +1029,8 @@ class _ProgressionChartCard extends StatelessWidget {
                 ),
                 child: Column(
                   children: [
-                    Icon(Icons.show_chart_rounded, size: 34, color: muted),
+                    const GrindEmptyArt(
+                        icon: Icons.show_chart_rounded, size: 96),
                     const SizedBox(height: 8),
                     const Text(
                       'No progression data yet',
@@ -1042,7 +1043,7 @@ class _ProgressionChartCard extends StatelessWidget {
                       style: TextStyle(fontSize: 12, color: muted),
                     ),
                     const SizedBox(height: 10),
-                    OutlinedButton.icon(
+                    FilledButton.icon(
                       onPressed: onQuickLog,
                       icon: const Icon(Icons.add_rounded, size: 17),
                       label: const Text('Log First Set'),
@@ -1071,6 +1072,8 @@ class _ProgressionChartCard extends StatelessWidget {
               GrindScrubChart(
                 label: 'Strength progression',
                 unit: unit,
+                aggregate: GrindChartAggregate.max,
+                format: (value) => '${_formatWeight(value)} $unit',
                 points: [
                   for (final point in history)
                     (

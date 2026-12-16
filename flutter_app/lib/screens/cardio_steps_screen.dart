@@ -4,7 +4,8 @@ import '../widgets/pull_to_load.dart';
 import '../services/grind_haptics.dart';
 import '../widgets/glass.dart';
 import 'activity_history_screen.dart';
-import 'package:fl_chart/fl_chart.dart';
+import '../widgets/grind_count_up.dart';
+import '../widgets/grind_scrub_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -679,30 +680,26 @@ class _CardioStepsScreenState extends State<CardioStepsScreen>
     }
   }
 
+  /// Deletes at once with a 5-second Undo.
   Future<void> _confirmDeleteSession(
       AppState state, CardioSessionRecord session) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => GlassAlert(
-        title: const Text('Delete Cardio Session?',
-            style: TextStyle(fontWeight: FontWeight.w900)),
-        content: Text('Remove "${session.title}" from cardio history?'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: GrindColors.red),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    if (ok == true) {
-      await state.deleteCardioSession(session);
-      _showSnack('Cardio session removed.');
-    }
+    await state.deleteCardioSession(session);
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(GrindMessage(
+        content: Text('Removed ${session.title}'),
+        duration: AppState.undoWindow,
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () async {
+            if (!await state.undoDeleteCardioSession(session) && mounted) {
+              _showSnack('The undo window has ended.');
+            }
+          },
+        ),
+      ));
   }
 
   void _openRouteDetailSheet(CardioSessionRecord session, bool isImperial) {
@@ -736,11 +733,13 @@ class _CardioStepsScreenState extends State<CardioStepsScreen>
                   isImperial: isImperial,
                 )
               else
-                const GrindEmptyState(
+                GrindEmptyState(
                   icon: Icons.route_rounded,
                   title: 'Insufficient route coordinates',
                   subtitle:
                       'Fewer than 2 verified GPS coordinates were captured for this session.',
+                  actionLabel: 'Close',
+                  onAction: () => Navigator.of(context).maybePop(),
                 ),
               const SizedBox(height: 14),
               ElevationRibbon(
@@ -956,8 +955,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen>
                 Wrap(spacing: 8, children: [
                   for (final (days, label) in [
                     (1, 'Today'),
-                    (7, '7 days'),
-                    (30, '30 days')
+                    (7, 'History'),
                   ])
                     ChoiceChip(
                       label: Text(label),
@@ -974,7 +972,7 @@ class _CardioStepsScreenState extends State<CardioStepsScreen>
                       currentHour: DateTime.now().hour,
                       openSettings: state.openStepSensorSettings)
                 else
-                  _buildStepHistoryChart(context, state, _stepHistoryDays),
+                  _buildStepHistoryChart(context, state),
                 const SizedBox(height: 20),
                 GrindSectionHeader(
                   title: 'Cardio Activity History',
@@ -1061,8 +1059,10 @@ class _CardioStepsScreenState extends State<CardioStepsScreen>
             ],
           ),
           const SizedBox(height: 8),
-          Text(
-            '${_formatInt(today.measuredSteps)} / ${_formatInt(goal)}',
+          GrindCountUp(
+            value: today.measuredSteps,
+            format: (steps) =>
+                '${GrindCountUp.grouped(steps)} / ${_formatInt(goal)}',
             style: GrindText.metric(context, size: 29),
           ),
           const SizedBox(height: 10),
@@ -1876,110 +1876,34 @@ class _CardioStepsScreenState extends State<CardioStepsScreen>
     );
   }
 
-  Widget _buildStepHistoryChart(
-      BuildContext context, AppState state, int daysCount) {
-    final now = DateTime.now();
-    final mapByDate = {for (final r in state.dailySteps) r.dateKey: r};
-    final labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    final days = List.generate(daysCount, (idx) {
-      final dt = DateTime(now.year, now.month, now.day - daysCount + 1 + idx);
-      final key = StepTrackerService.dateKeyFor(dt);
-      final rec = mapByDate[key];
-      return (
-        label: daysCount == 7 ? labels[dt.weekday - 1] : '${dt.day}',
-        steps: rec?.measuredSteps ?? 0,
-      );
-    });
-
-    final hasAny = days.any((d) => d.steps > 0);
-    if (!hasAny) {
-      return const GrindEmptyState(
+  Widget _buildStepHistoryChart(BuildContext context, AppState state) {
+    final recorded = [
+      for (final record in state.dailySteps)
+        if (DateTime.tryParse(record.dateKey) case final date?)
+          if (record.measuredSteps > 0)
+            (
+              date: date,
+              value: record.measuredSteps.toDouble(),
+              display: '${_formatInt(record.measuredSteps)} steps',
+            ),
+    ];
+    if (recorded.isEmpty) {
+      return GrindEmptyState(
         icon: Icons.bar_chart_rounded,
         title: 'No step history yet',
         subtitle: 'Steps from your recorded activities will appear here.',
+        actionLabel: 'Count steps all day',
+        onAction: () => context.read<AppState>().setDailyStepTracking(true),
       );
     }
-
-    final maxVal = days.fold<int>(
-        state.dailyStepGoal, (m, d) => d.steps > m ? d.steps : m);
-    final muted = GrindColors.mutedOf(context);
-
     return GrindSurfaceCard(
-      child: SizedBox(
-        height: 185,
-        child: BarChart(
-          BarChartData(
-            alignment: BarChartAlignment.spaceAround,
-            maxY: (maxVal * 1.15).toDouble(),
-            gridData: FlGridData(
-              show: true,
-              drawVerticalLine: false,
-              getDrawingHorizontalLine: (_) => FlLine(
-                color: GrindColors.borderOf(context),
-                strokeWidth: 1,
-              ),
-            ),
-            borderData: FlBorderData(show: false),
-            titlesData: FlTitlesData(
-              rightTitles:
-                  const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-              topTitles:
-                  const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-              leftTitles: AxisTitles(
-                sideTitles: SideTitles(
-                  showTitles: true,
-                  reservedSize: 38,
-                  getTitlesWidget: (v, _) => Text(
-                    v >= 1000
-                        ? '${(v / 1000).toStringAsFixed(0)}k'
-                        : '${v.toInt()}',
-                    style: TextStyle(
-                        fontSize: 10,
-                        color: muted,
-                        fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ),
-              bottomTitles: AxisTitles(
-                sideTitles: SideTitles(
-                  showTitles: true,
-                  getTitlesWidget: (v, _) {
-                    final i = v.toInt();
-                    if (i < 0 ||
-                        i >= days.length ||
-                        (daysCount == 30 && i % 7 != 0)) {
-                      return const SizedBox.shrink();
-                    }
-                    return Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(
-                        days[i].label,
-                        style: TextStyle(
-                            fontSize: 11,
-                            color: muted,
-                            fontWeight: FontWeight.w700),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ),
-            barGroups: List.generate(days.length, (i) {
-              return BarChartGroupData(
-                x: i,
-                barRods: [
-                  BarChartRodData(
-                    toY: days[i].steps.toDouble(),
-                    width: daysCount == 7 ? 18 : 5,
-                    borderRadius:
-                        const BorderRadius.vertical(top: Radius.circular(6)),
-                    color: GrindColors.mutedOf(context),
-                  ),
-                ],
-              );
-            }),
-          ),
-        ),
+      child: GrindScrubChart(
+        label: 'Steps',
+        unit: 'steps',
+        bars: true,
+        aggregate: GrindChartAggregate.sum,
+        format: (value) => '${_formatInt(value.round())} steps',
+        points: recorded,
       ),
     );
   }

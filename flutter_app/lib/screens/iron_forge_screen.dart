@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'workout_session_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -71,11 +72,15 @@ class IronForgeScreen extends StatelessWidget {
       appBar: AppBar(title: const Text('Iron Forge')),
       body: GrindPageContainer(
         child: records.isEmpty
-            ? const Center(
+            ? Center(
                 child: GrindEmptyState(
                 icon: Icons.emoji_events_outlined,
                 title: 'The rack is empty',
                 subtitle: 'Save a personal record to earn your first plate.',
+                actionLabel: 'Start a workout',
+                onAction: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                        builder: (_) => const WorkoutSessionScreen())),
               ))
             : GridView.builder(
                 padding: const EdgeInsets.all(16),

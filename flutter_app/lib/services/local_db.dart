@@ -1338,6 +1338,7 @@ class LocalDb {
           entityType == 'user_data' ||
           entityType == 'workout_update' ||
           entityType == 'workout_delete' ||
+          entityType == 'cardio_delete' ||
           entityType == 'plan_delete' ||
           entityType == 'profile' ||
           entityType == 'onboarding' ||
@@ -1354,6 +1355,27 @@ class LocalDb {
         'payload_json': jsonEncode(payload),
         'created_at': DateTime.now().toIso8601String(),
       });
+    });
+  }
+
+  /// Cancels a delete still inside its undo window. 1 = cancelled,
+  /// 0 = nothing queued, -1 = the window has passed.
+  Future<int> cancelDeferredDelete(String entityType, String localId) async {
+    final d = await db;
+    return d.transaction((txn) async {
+      final rows = await txn.query('sync_queue',
+          where: 'entity_type = ? AND local_id = ?',
+          whereArgs: [entityType, localId]);
+      if (rows.isEmpty) return 0;
+      var cancelled = 0;
+      for (final row in rows) {
+        final payload = jsonDecode(row['payload_json'] as String) as Map;
+        final notBefore = DateTime.tryParse('${payload['notBefore'] ?? ''}');
+        if (notBefore == null || !notBefore.isAfter(DateTime.now())) return -1;
+        await txn.delete('sync_queue', where: 'id = ?', whereArgs: [row['id']]);
+        cancelled = 1;
+      }
+      return cancelled;
     });
   }
 

@@ -6,6 +6,7 @@ struct WorkoutAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         let exercise: String
         let setNumber: Int?
+        var setCount: Int? = nil
         let paused: Bool
         let deadline: Date?
     }

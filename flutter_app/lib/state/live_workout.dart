@@ -76,20 +76,32 @@ class LiveWorkoutSnapshot {
     required this.setNumber,
     required this.paused,
     this.restDeadline,
+    this.setCount,
   });
 
   final String id;
   final String? exercise;
   final int? setNumber;
+
+  /// Sets planned for [exercise], for "Set 2 of 4".
+  final int? setCount;
   final bool paused;
   final DateTime? restDeadline;
 
   static (String?, int?) nextSet(List<WorkoutExerciseLog> exercises) {
+    final (name, set, _) = nextSetOf(exercises);
+    return (name, set);
+  }
+
+  /// Next unfinished set with how many sets that exercise has.
+  static (String?, int?, int?) nextSetOf(List<WorkoutExerciseLog> exercises) {
     for (final exercise in exercises) {
       final index = exercise.sets.indexWhere((set) => !set.completed);
-      if (index >= 0) return (exercise.exerciseName, index + 1);
+      if (index >= 0) {
+        return (exercise.exerciseName, index + 1, exercise.sets.length);
+      }
     }
-    return (null, null);
+    return (null, null, null);
   }
 
   int remainingAt(DateTime now) {
@@ -103,10 +115,11 @@ class LiveWorkoutSnapshot {
       id == other.id &&
       exercise == other.exercise &&
       setNumber == other.setNumber &&
+      setCount == other.setCount &&
       paused == other.paused &&
       restDeadline == other.restDeadline;
 
   @override
   int get hashCode =>
-      Object.hash(id, exercise, setNumber, paused, restDeadline);
+      Object.hash(id, exercise, setNumber, setCount, paused, restDeadline);
 }

@@ -1,3 +1,4 @@
+import 'workout_session_screen.dart';
 import 'package:flutter/material.dart';
 
 import '../services/grind_haptics.dart';
@@ -176,10 +177,14 @@ class _ProgramScheduleScreenState extends State<ProgramScheduleScreen> {
                 ),
               ),
             if (days.isEmpty)
-              const GrindEmptyState(
+              GrindEmptyState(
                 icon: Icons.event_available_rounded,
                 title: 'No workout scheduled',
                 subtitle: 'Choose another day to see its training plan.',
+                actionLabel: 'Start a workout',
+                onAction: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                        builder: (_) => const WorkoutSessionScreen())),
               ),
             for (final session in days)
               Padding(

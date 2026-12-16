@@ -75,6 +75,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       onNavigateTab: _navigateToTab,
       onOpenPlans: _openPlans,
       onOpenAnalytics: _openAnalytics,
+      onOpenSearch: _openGlobalSearch,
     ),
     1: const LibraryScreen(),
     3: const NutritionScreen(),
@@ -206,6 +207,27 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       final action = await WorkoutPlatform.invoke<String>('takeWorkoutLaunch')
           .timeout(const Duration(seconds: 2), onTimeout: () => null);
       if (!mounted || action == null || !state.isLoggedIn) return;
+      // Home-screen widgets and app-icon shortcuts.
+      switch (action) {
+        case 'steps' || 'run':
+          Navigator.of(context).popUntil((route) => route.isFirst);
+          await Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => CardioStepsScreen(startRun: action == 'run')));
+          return;
+        case 'nutrition' || 'water' || 'scan':
+          Navigator.of(context).popUntil((route) => route.isFirst);
+          _navigateToTab(3);
+          if (action == 'water') {
+            await state.addWaterMl(250);
+            if (mounted) {
+              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                  GrindMessage(content: const Text('Logged 250 ml of water')));
+            }
+          } else if (action == 'scan') {
+            nutritionScanRequest.value = true;
+          }
+          return;
+      }
       final draft = await state.loadStrengthDraft();
       final plan =
           action == 'start' && draft == null && state.liveWorkout.value == null

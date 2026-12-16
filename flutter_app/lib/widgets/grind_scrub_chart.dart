@@ -7,6 +7,20 @@ import '../theme/app_theme.dart';
 
 typedef GrindChartPoint = ({DateTime date, double value, String display});
 
+/// How the points in one day or month are combined when [GrindScrubChart]
+/// shows Week, Month and Year.
+enum GrindChartAggregate { sum, average, latest, max }
+
+enum GrindChartRange {
+  week('Week', 'this week'),
+  month('Month', 'this month'),
+  year('Year', 'this year');
+
+  const GrindChartRange(this.label, this.phrase);
+  final String label;
+  final String phrase;
+}
+
 class GrindScrubChart extends StatefulWidget {
   const GrindScrubChart({
     super.key,
@@ -14,6 +28,8 @@ class GrindScrubChart extends StatefulWidget {
     required this.points,
     required this.unit,
     this.bars = false,
+    this.aggregate,
+    this.format,
   });
 
   final String label;
@@ -21,15 +37,119 @@ class GrindScrubChart extends StatefulWidget {
   final String unit;
   final bool bars;
 
+  /// Set to show the Week, Month and Year switch. [points] are then raw
+  /// entries, grouped per day (Week, Month) or per month (Year).
+  final GrindChartAggregate? aggregate;
+
+  /// The touch area of the plot, for tests.
+  static const plotKey = ValueKey('grind-chart-plot');
+
+  /// Text for a grouped value, e.g. `'8,200 steps'`.
+  final String Function(double value)? format;
+
+  /// Groups raw points for [range], ending on [today]. Bars (sums) keep empty
+  /// days as zero; lines only show days that have data.
+  @visibleForTesting
+  static List<GrindChartPoint> group(
+    List<GrindChartPoint> raw,
+    GrindChartRange range,
+    GrindChartAggregate how,
+    String Function(double) format, {
+    required DateTime today,
+  }) {
+    final end = DateTime(today.year, today.month, today.day);
+    final buckets = <DateTime>[
+      if (range == GrindChartRange.year)
+        for (var i = 11; i >= 0; i--) DateTime(end.year, end.month - i)
+      else
+        for (var i = (range == GrindChartRange.week ? 6 : 29); i >= 0; i--)
+          DateTime(end.year, end.month, end.day - i),
+    ];
+    DateTime bucketOf(DateTime date) {
+      final local = date.toLocal();
+      return range == GrindChartRange.year
+          ? DateTime(local.year, local.month)
+          : DateTime(local.year, local.month, local.day);
+    }
+
+    final grouped = <DateTime, List<GrindChartPoint>>{};
+    for (final point in raw) {
+      grouped.putIfAbsent(bucketOf(point.date), () => []).add(point);
+    }
+    final out = <GrindChartPoint>[];
+    for (final bucket in buckets) {
+      final items = grouped[bucket];
+      if (items == null || items.isEmpty) {
+        if (how == GrindChartAggregate.sum) {
+          out.add((date: bucket, value: 0, display: format(0)));
+        }
+        continue;
+      }
+      items.sort((a, b) => a.date.compareTo(b.date));
+      final values = items.map((point) => point.value);
+      final value = switch (how) {
+        GrindChartAggregate.sum => values.fold(0.0, (a, b) => a + b),
+        GrindChartAggregate.average =>
+          values.fold(0.0, (a, b) => a + b) / items.length,
+        GrindChartAggregate.latest => items.last.value,
+        GrindChartAggregate.max => values.reduce(math.max),
+      };
+      out.add((date: bucket, value: value, display: format(value)));
+    }
+    return out;
+  }
+
   @override
   State<GrindScrubChart> createState() => _GrindScrubChartState();
 }
 
 class _GrindScrubChartState extends State<GrindScrubChart> {
   int? _selected;
+  late GrindChartRange _range = _firstRangeWithData();
+
+  /// Opens on the shortest range that has something to show.
+  GrindChartRange _firstRangeWithData() {
+    final how = widget.aggregate;
+    if (how == null) return GrindChartRange.week;
+    for (final range in GrindChartRange.values) {
+      final points = GrindScrubChart.group(widget.points, range, how, _format,
+          today: DateTime.now());
+      if (points.any((p) => p.value != 0)) return range;
+    }
+    return GrindChartRange.week;
+  }
+
+  String _format(double value) =>
+      widget.format?.call(value) ??
+      '${value.toStringAsFixed(value == value.roundToDouble() ? 0 : 1)} ${widget.unit}';
+
+  List<GrindChartPoint> get _points {
+    final how = widget.aggregate;
+    if (how == null) return widget.points;
+    return GrindScrubChart.group(widget.points, _range, how, _format,
+        today: DateTime.now());
+  }
+
+  /// "Steps this week, average 8,200" for screen readers.
+  String _summary(List<GrindChartPoint> points) {
+    final how = widget.aggregate!;
+    if (points.isEmpty || points.every((p) => p.value == 0)) {
+      return '${widget.label} ${_range.phrase}, no data';
+    }
+    final values = points.map((p) => p.value);
+    return switch (how) {
+      GrindChartAggregate.sum =>
+        '${widget.label} ${_range.phrase}, total ${_format(values.fold(0.0, (a, b) => a + b))}, '
+            'average ${_format(values.fold(0.0, (a, b) => a + b) / points.length)}',
+      GrindChartAggregate.max =>
+        '${widget.label} ${_range.phrase}, best ${_format(values.reduce(math.max))}',
+      _ =>
+        '${widget.label} ${_range.phrase}, latest ${_format(points.last.value)}',
+    };
+  }
 
   void _select(int index) {
-    if ((_selected ?? widget.points.length - 1) == index) return;
+    if ((_selected ?? _points.length - 1) == index) return;
     GrindHaptics.light();
     setState(() => _selected = index);
   }
@@ -38,6 +158,11 @@ class _GrindScrubChartState extends State<GrindScrubChart> {
   void didUpdateWidget(covariant GrindScrubChart oldWidget) {
     super.didUpdateWidget(oldWidget);
     final index = _selected;
+    if (widget.aggregate != null) {
+      // Indexes point into grouped data; start again when the data changes.
+      if (!identical(oldWidget.points, widget.points)) _selected = null;
+      return;
+    }
     if (index != null &&
         (index >= widget.points.length ||
             oldWidget.points[index].date != widget.points[index].date)) {
@@ -47,9 +172,59 @@ class _GrindScrubChartState extends State<GrindScrubChart> {
 
   @override
   Widget build(BuildContext context) {
-    final points = widget.points;
-    if (points.isEmpty) return const Text('No data in this period');
-    final index = _selected ?? points.length - 1;
+    if (widget.aggregate == null) return _chart(context, widget.points);
+    final points = _points;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SegmentedButton<GrindChartRange>(
+          showSelectedIcon: false,
+          segments: [
+            for (final range in GrindChartRange.values)
+              ButtonSegment(value: range, label: Text(range.label)),
+          ],
+          selected: {_range},
+          onSelectionChanged: (choice) {
+            GrindHaptics.selection();
+            setState(() {
+              _range = choice.single;
+              _selected = null;
+            });
+          },
+        ),
+        const SizedBox(height: 4),
+        Semantics(
+          label: _summary(points),
+          container: true,
+          child: AnimatedSwitcher(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 260),
+            switchInCurve: Curves.easeOutCubic,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween(
+                        begin: const Offset(0, .04), end: Offset.zero)
+                    .animate(animation),
+                child: child,
+              ),
+            ),
+            child: KeyedSubtree(
+              key: ValueKey(_range),
+              child: points.isEmpty || points.every((p) => p.value == 0)
+                  ? _EmptyRange(phrase: _range.phrase)
+                  : _chart(context, points),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _chart(BuildContext context, List<GrindChartPoint> points) {
+    if (points.isEmpty) return const _EmptyRange(phrase: 'in this period');
+    final index = (_selected ?? points.length - 1).clamp(0, points.length - 1);
     final localizations = MaterialLocalizations.of(context);
     String describe(int i) =>
         '${localizations.formatFullDate(points[i].date.toLocal())} · ${points[i].display}';
@@ -155,6 +330,7 @@ class _GrindScrubChartState extends State<GrindScrubChart> {
               }
 
               return GestureDetector(
+                key: GrindScrubChart.plotKey,
                 excludeFromSemantics: true,
                 behavior: HitTestBehavior.opaque,
                 onTapUp: (details) => scrub(details.localPosition.dx),
@@ -184,6 +360,24 @@ class _GrindScrubChartState extends State<GrindScrubChart> {
       ),
     );
   }
+}
+
+class _EmptyRange extends StatelessWidget {
+  const _EmptyRange({required this.phrase});
+
+  final String phrase;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        height: 140,
+        alignment: Alignment.center,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.show_chart_rounded,
+              size: 30, color: GrindColors.mutedOf(context)),
+          const SizedBox(height: 6),
+          Text('No data $phrase', style: GrindText.caption(context)),
+        ]),
+      );
 }
 
 // Round outward to gridlines, leaving breathing room around line data.

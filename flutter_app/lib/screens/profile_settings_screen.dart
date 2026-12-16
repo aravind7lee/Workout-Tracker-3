@@ -2,6 +2,7 @@ import 'workout_sound_settings.dart';
 import '../services/grind_haptics.dart';
 import '../widgets/glass.dart';
 import 'dart:async';
+import '../widgets/reduce_motion_setting.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/app_models.dart';
@@ -762,7 +763,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               group('Preferences', [
                 link(Icons.tune_rounded, 'Training preferences',
                     const TrainingPreferencesScreen()),
-                link(Icons.volume_up_outlined, 'Sounds',
+                link(Icons.volume_up_outlined, 'Sounds and vibration',
                     const WorkoutSoundSettings()),
                 link(Icons.notifications_none_rounded, 'Notifications',
                     const TrainingNotificationsScreen()),
@@ -1174,6 +1175,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               value: state.reduceTransparency,
               onChanged: GrindHaptics.control(state.setReduceTransparency),
             ),
+            const ReduceMotionSetting(),
             Divider(height: 1, color: _borderColor(context)),
             const SizedBox(height: 12),
             const Text(

@@ -1,6 +1,7 @@
 import '../services/grind_haptics.dart';
 import 'dart:math' as math;
 
+import 'workout_session_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -280,10 +281,14 @@ class _TrainingVolumeScreenState extends State<TrainingVolumeScreen> {
                   label: 'Loading training volume',
                   layout: GrindSkeletonLayout.volume)
             else if (rows.isEmpty && !widget.showMap)
-              const GrindEmptyState(
+              GrindEmptyState(
                 icon: Icons.monitor_weight_outlined,
                 title: 'No lifting volume yet',
                 subtitle: 'Complete a weighted set to see your muscle load.',
+                actionLabel: 'Start a workout',
+                onAction: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                        builder: (_) => const WorkoutSessionScreen())),
               )
             else if (rows.isNotEmpty) ...[
               if (!widget.showMap)

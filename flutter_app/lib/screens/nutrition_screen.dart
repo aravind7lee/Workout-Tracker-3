@@ -1,4 +1,6 @@
 import 'nutrition_workbench.dart';
+import 'meal_details_screen.dart';
+import '../widgets/grind_card_transition.dart';
 import '../widgets/grind_warm_list.dart';
 import '../widgets/grind_photo.dart';
 import '../data/nutrition_features.dart';
@@ -8,7 +10,9 @@ import '../services/grind_haptics.dart';
 import '../widgets/glass.dart';
 import 'activity_history_screen.dart';
 import 'dart:math' as math;
-import 'package:fl_chart/fl_chart.dart';
+import '../widgets/grind_count_up.dart';
+import '../widgets/pull_to_load.dart';
+import '../widgets/grind_scrub_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/app_models.dart';
@@ -16,6 +20,9 @@ import '../services/api_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/grindx_widgets.dart';
+
+/// Set by the "Scan food" shortcut; the Nutrition tab opens the scanner.
+final nutritionScanRequest = ValueNotifier<bool>(false);
 
 class NutritionScreen extends StatefulWidget {
   const NutritionScreen(
@@ -102,6 +109,8 @@ class _NutritionScreenState extends State<NutritionScreen> {
     super.initState();
     _quickMealType = _defaultMealTypeForNow();
     _selectedDate = _dateOnly(DateTime.now());
+    nutritionScanRequest.addListener(_scanRequested);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scanRequested());
     if (widget.openTargets || widget.openCustomMeal) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -117,8 +126,15 @@ class _NutritionScreenState extends State<NutritionScreen> {
 
   @override
   void dispose() {
+    nutritionScanRequest.removeListener(_scanRequested);
     _searchCtrl.dispose();
     super.dispose();
+  }
+
+  void _scanRequested() {
+    if (!mounted || !nutritionScanRequest.value) return;
+    nutritionScanRequest.value = false;
+    unawaited(_scanFood(context.read<AppState>()));
   }
 
   String _defaultMealTypeForNow() {
@@ -1058,7 +1074,20 @@ class _NutritionScreenState extends State<NutritionScreen> {
   Future<void> _deleteTemplate(AppState state, MealTemplateRecord tpl) async {
     await state.deleteMealTemplate(tpl);
     if (!mounted) return;
-    _showSnack('Deleted template "${tpl.name}"');
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(GrindMessage(
+        content: Text('Deleted template "${tpl.name}"'),
+        duration: AppState.undoWindow,
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () async {
+            if (!await state.undoDeleteMealTemplate(tpl) && mounted) {
+              _showSnack('The undo window has ended.');
+            }
+          },
+        ),
+      ));
   }
 
   Future<void> _deleteMeal(AppState state, MealLogRecord meal) async {
@@ -1068,7 +1097,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
       ..hideCurrentSnackBar()
       ..showSnackBar(GrindMessage(
         content: Text('Removed ${meal.name}'),
-        duration: const Duration(seconds: 5),
+        duration: AppState.undoWindow,
         action: SnackBarAction(
           label: 'Undo',
           onPressed: () async {
@@ -2470,7 +2499,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
     final isToday = _isSameDay(_selectedDate, _dateOnly(DateTime.now()));
     final dateLabel = _formatDatePill(_selectedDate);
 
-    final listContent = GrindPageContainer(
+    final scrollContent = GrindPageContainer(
       child: GrindWarmList(
         padding: EdgeInsets.fromLTRB(
           GrindLayout.gutter(context),
@@ -2519,17 +2548,16 @@ class _NutritionScreenState extends State<NutritionScreen> {
           if (selectedMeals.isEmpty)
             Card(
               margin: EdgeInsets.zero,
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Center(
-                  child: Text(
-                    isToday
-                        ? 'Nothing logged yet today. Scan a barcode, search foods or add a custom meal.'
-                        : 'Nothing logged on $dateLabel. Scan, search or add a custom meal to log to this day.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 13, color: _mutedColor(context)),
-                  ),
-                ),
+              child: GrindEmptyState(
+                compact: true,
+                icon: Icons.restaurant_rounded,
+                title:
+                    isToday ? 'No meals logged yet' : 'Nothing on $dateLabel',
+                subtitle: isToday
+                    ? 'Scan a barcode, search foods or add a custom meal.'
+                    : 'Search foods or add a custom meal to log to this day.',
+                actionLabel: 'Log your first meal',
+                onAction: () => _openFullCatalogModal(state),
               ),
             )
           else
@@ -2579,6 +2607,18 @@ class _NutritionScreenState extends State<NutritionScreen> {
       ),
     );
 
+    // Pull down to sync with the account.
+    final listContent = PullToLoad(
+      isOffline: () => !state.isOnline,
+      refreshSucceeded: () =>
+          !state.isCloudUser || (state.isOnline && state.syncIsCurrent),
+      onRefresh: () async {
+        if (state.isCloudUser && state.isOnline) {
+          await state.refreshAndSyncAll();
+        }
+      },
+      child: scrollContent,
+    );
     if (hasParentScaffold) return listContent;
 
     return Scaffold(
@@ -2752,19 +2792,27 @@ class _NutritionScreenState extends State<NutritionScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text.rich(
-                      TextSpan(
+                    Semantics(
+                      label:
+                          '${cal.round()} of ${targets.calories.round()} kilocalories',
+                      excludeSemantics: true,
+                      child: Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.end,
                         children: [
-                          TextSpan(
-                            text: '${cal.round()}',
+                          GrindCountUp(
+                            value: cal.round(),
+                            format: GrindCountUp.grouped,
                             style: GrindText.metric(context, size: 26),
                           ),
-                          TextSpan(
-                            text: ' / ${targets.calories.round()} kcal',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              color: _mutedColor(context),
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Text(
+                              ' / ${targets.calories.round()} kcal',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: _mutedColor(context),
+                              ),
                             ),
                           ),
                         ],
@@ -3497,13 +3545,6 @@ class _NutritionScreenState extends State<NutritionScreen> {
     final dayCals = days
         .map((d) => state.nutritionTotalsForDate(d)['calories'] ?? 0.0)
         .toList();
-    final maxDayCal = dayCals.fold<double>(0, (prev, c) => math.max(prev, c));
-    final rawMaxY = math.max(
-      1200.0,
-      math.max(targets.calories * 1.15, maxDayCal * 1.15),
-    );
-    final yInterval = ((rawMaxY / 4) / 250).ceil() * 250.0;
-    final maxY = yInterval * 4;
     final avg7d = (dayCals.fold<double>(0, (s, c) => s + c) / 7).round();
 
     return Card(
@@ -3556,7 +3597,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
               runSpacing: 6,
               children: [
                 Text(
-                  '7-Day Calorie Intake',
+                  'Calorie intake',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
@@ -3574,152 +3615,20 @@ class _NutritionScreenState extends State<NutritionScreen> {
               ],
             ),
             const SizedBox(height: 12),
-            SizedBox(
-              height: 170,
-              child: BarChart(
-                BarChartData(
-                  alignment: BarChartAlignment.spaceAround,
-                  minY: 0,
-                  maxY: maxY,
-                  gridData: FlGridData(
-                    show: true,
-                    drawVerticalLine: false,
-                    horizontalInterval: yInterval,
-                    getDrawingHorizontalLine: (_) => FlLine(
-                      color: _borderColor(context),
-                      strokeWidth: 1,
-                    ),
+            GrindScrubChart(
+              label: 'Calories',
+              unit: 'kcal',
+              bars: true,
+              aggregate: GrindChartAggregate.sum,
+              format: (value) => '${value.round()} kcal',
+              points: [
+                for (final meal in state.meals)
+                  (
+                    date: meal.consumedAt,
+                    value: meal.calories,
+                    display: '${meal.calories.round()} kcal',
                   ),
-                  extraLinesData: ExtraLinesData(
-                    horizontalLines: [
-                      if (targets.calories > 0 && targets.calories <= maxY)
-                        HorizontalLine(
-                          y: targets.calories,
-                          color: GrindColors.red.withValues(alpha: 0.65),
-                          strokeWidth: 1.5,
-                          dashArray: [5, 4],
-                        ),
-                    ],
-                  ),
-                  borderData: FlBorderData(show: false),
-                  barTouchData: BarTouchData(
-                    enabled: true,
-                    touchTooltipData: BarTouchTooltipData(
-                      getTooltipColor: (_) => GrindColors.darkSurface,
-                      getTooltipItem: (group, groupIndex, rod, rodIndex) {
-                        final idx = group.x.toInt().clamp(0, days.length - 1);
-                        final d = days[idx];
-                        final lbl = '${d.day} ${_monthNames[d.month - 1]}';
-                        return BarTooltipItem(
-                          '$lbl: ${rod.toY.round()} kcal',
-                          const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 11.5,
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  titlesData: FlTitlesData(
-                    show: true,
-                    topTitles: const AxisTitles(
-                      sideTitles: SideTitles(showTitles: false),
-                    ),
-                    rightTitles: const AxisTitles(
-                      sideTitles: SideTitles(showTitles: false),
-                    ),
-                    leftTitles: AxisTitles(
-                      sideTitles: SideTitles(
-                        showTitles: true,
-                        reservedSize: 36,
-                        interval: yInterval,
-                        getTitlesWidget: (value, meta) {
-                          if (value < 0) return const SizedBox.shrink();
-                          final label = value >= 1000
-                              ? '${(value / 1000).toStringAsFixed(value % 1000 == 0 ? 0 : 1)}k'
-                              : value.round().toString();
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: Text(
-                              label,
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                color: _mutedColor(context),
-                                fontWeight: FontWeight.w600,
-                              ),
-                              textAlign: TextAlign.right,
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                    bottomTitles: AxisTitles(
-                      sideTitles: SideTitles(
-                        showTitles: true,
-                        reservedSize: 26,
-                        getTitlesWidget: (value, meta) {
-                          final idx = value.round();
-                          if (idx < 0 || idx >= days.length) {
-                            return const SizedBox.shrink();
-                          }
-                          final d = days[idx];
-                          final isSelected = _isSameDay(d, _selectedDate);
-                          return Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Text(
-                              _weekdayNames[d.weekday - 1],
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: isSelected
-                                    ? FontWeight.w900
-                                    : FontWeight.w600,
-                                color: isSelected
-                                    ? GrindColors.red
-                                    : _mutedColor(context),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                  barGroups: List.generate(7, (i) {
-                    final c = dayCals[i];
-                    final isSelected = _isSameDay(days[i], _selectedDate);
-                    final Color barColor;
-                    if (c <= 0) {
-                      barColor = _borderColor(context);
-                    } else if (c > targets.calories * 1.1) {
-                      barColor = GrindColors.neutralMark;
-                    } else if (c >= targets.calories * 0.85) {
-                      barColor = GrindColors.neutralMark;
-                    } else {
-                      barColor = isSelected
-                          ? GrindColors.red
-                          : GrindColors.neutralMark;
-                    }
-                    return BarChartGroupData(
-                      x: i,
-                      barRods: [
-                        BarChartRodData(
-                          toY: c,
-                          width: 18,
-                          color: barColor,
-                          borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(6),
-                          ),
-                          backDrawRodData: BackgroundBarChartRodData(
-                            show: true,
-                            toY: maxY,
-                            color: _borderColor(context).withValues(alpha: 0.3),
-                          ),
-                        ),
-                      ],
-                    );
-                  }),
-                ),
-              ),
+              ],
             ),
           ],
         ),
@@ -4297,101 +4206,130 @@ class _NutritionScreenState extends State<NutritionScreen> {
         }
         return false;
       },
-      child: Card(
-        margin: const EdgeInsets.only(bottom: 10),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(18),
-          onTap: () => _openNutritionConfirmModal(
-            state,
-            FoodCatalogItem(
-              name: meal.name,
-              serving: '100g',
-              servingGrams: 100,
-              calories: meal.calories,
-              protein: meal.protein,
-              carbs: meal.carbs,
-              fat: meal.fat,
-              category: 'logged',
-            ),
-            initialMealType: meal.mealType,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: GrindCardTransition<MealDetailAction>(
+          destination: (_) => MealDetailsScreen(
+            meal: meal,
+            mealTypeLabel: _formatMealType(meal.mealType),
+            savedAsTemplate: isSavedTemplate,
           ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 6, 12),
-            child: Row(
-              children: [
-                GrindPhotoThumb(GrindPhoto.forMeal(meal.mealType), size: 52),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+          onResult: (action) => _onMealDetailAction(state, meal, action),
+          card: (context, open) => Card(
+            margin: EdgeInsets.zero,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(18),
+              onTap: open,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 6, 12),
+                child: Row(
+                  children: [
+                    GrindPhotoThumb(GrindPhoto.forMeal(meal.mealType),
+                        size: 52),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Flexible(
-                            child: Text(
-                              meal.name,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 14,
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  meal.name,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 14,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
-                              overflow: TextOverflow.ellipsis,
+                              const SizedBox(width: 8),
+                              _buildSyncBadge(meal.synced),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${_formatMealType(meal.mealType)} • $datePrefix$timeText',
+                            style: TextStyle(
+                                fontSize: 11.5, color: _mutedColor(context)),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            '${meal.calories.round()} kcal • P ${meal.protein.round()}g • C ${meal.carbs.round()}g • F ${meal.fat.round()}g',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          _buildSyncBadge(meal.synced),
                         ],
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${_formatMealType(meal.mealType)} • $datePrefix$timeText',
-                        style: TextStyle(
-                            fontSize: 11.5, color: _mutedColor(context)),
+                    ),
+                    IconButton(
+                      tooltip: 'Save as Template',
+                      onPressed: () => _saveMealAsTemplate(state, meal),
+                      icon: Icon(
+                        isSavedTemplate
+                            ? Icons.bookmark_added_rounded
+                            : Icons.bookmark_add_outlined,
+                        color: isSavedTemplate
+                            ? GrindColors.neutralMark
+                            : _mutedColor(context),
+                        size: 20,
                       ),
-                      const SizedBox(height: 5),
-                      Text(
-                        '${meal.calories.round()} kcal • P ${meal.protein.round()}g • C ${meal.carbs.round()}g • F ${meal.fat.round()}g',
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Save as Template',
-                  onPressed: () => _saveMealAsTemplate(state, meal),
-                  icon: Icon(
-                    isSavedTemplate
-                        ? Icons.bookmark_added_rounded
-                        : Icons.bookmark_add_outlined,
-                    color: isSavedTemplate
-                        ? GrindColors.neutralMark
-                        : _mutedColor(context),
-                    size: 20,
-                  ),
-                ),
-                PopupMenuButton<String>(
-                  tooltip: 'Meal actions',
-                  onSelected: (action) {
-                    if (action == 'duplicate') {
-                      _duplicateMeal(state, meal);
-                    } else {
-                      _deleteMeal(state, meal);
-                    }
-                  },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(
-                        value: 'duplicate', child: Text('Duplicate meal')),
-                    PopupMenuItem(value: 'delete', child: Text('Delete meal')),
+                    ),
+                    PopupMenuButton<String>(
+                      tooltip: 'Meal actions',
+                      onSelected: (action) {
+                        if (action == 'duplicate') {
+                          _duplicateMeal(state, meal);
+                        } else {
+                          _deleteMeal(state, meal);
+                        }
+                      },
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(
+                            value: 'duplicate', child: Text('Duplicate meal')),
+                        PopupMenuItem(
+                            value: 'delete', child: Text('Delete meal')),
+                      ],
+                    ),
                   ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
       ),
     );
+  }
+
+  Future<void> _onMealDetailAction(
+      AppState state, MealLogRecord meal, MealDetailAction? action) async {
+    switch (action) {
+      case MealDetailAction.logAgain:
+        await _openNutritionConfirmModal(
+          state,
+          FoodCatalogItem(
+            name: meal.name,
+            serving: '100g',
+            servingGrams: 100,
+            calories: meal.calories,
+            protein: meal.protein,
+            carbs: meal.carbs,
+            fat: meal.fat,
+            category: 'logged',
+          ),
+          initialMealType: meal.mealType,
+        );
+      case MealDetailAction.saveTemplate:
+        await _saveMealAsTemplate(state, meal);
+      case MealDetailAction.duplicate:
+        await _duplicateMeal(state, meal);
+      case MealDetailAction.delete:
+        await _deleteMeal(state, meal);
+      case null:
+        break;
+    }
   }
 
   Widget _mealSwipeCue(BuildContext context, {required bool duplicate}) =>

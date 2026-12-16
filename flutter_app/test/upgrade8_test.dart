@@ -532,7 +532,7 @@ void main() {
                     closeTo(expectedValue, .001));
               }
               final plot = find.descendant(
-                  of: finder, matching: find.byType(GestureDetector));
+                  of: finder, matching: find.byKey(GrindScrubChart.plotKey));
               expect(plot.hitTestable(), findsOneWidget);
               final axis = find.descendant(
                   of: finder,
@@ -547,7 +547,7 @@ void main() {
 
             await show(const AnalyticsProfileScreen());
             await chart('Volume lifted', 'volume-chart');
-            await chart('Body weight trend', 'body-weight-chart');
+            await chart('Body weight', 'body-weight-chart');
             await show(ExerciseDetailScreen(exercise: _lift));
             await chart('Strength progression', 'exercise-chart');
             await show(const StrengthTrendScreen());
@@ -645,15 +645,22 @@ void main() {
 
           await show(const WorkoutSoundSettings());
           expect(
-              tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+              tester
+                  .widget<SwitchListTile>(find.byType(SwitchListTile).first)
+                  .value,
               false);
           await tester.tap(find.text('Sounds'));
           await tester.pumpAndSettle();
           expect(state.storage[WorkoutSounds.key], true);
           expect(
-              tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+              tester
+                  .widget<SwitchListTile>(find.byType(SwitchListTile).first)
+                  .value,
               true);
           expect(find.text('Could not save Sounds. Try again.'), findsNothing);
+          await tester.ensureVisible(
+              find.byTooltip('Preview set completed sound'));
+          await tester.pumpAndSettle();
           await tester.tap(find.byTooltip('Preview set completed sound'));
           await tester.pumpAndSettle();
           expect(state.sounds, [WorkoutSound.set]);

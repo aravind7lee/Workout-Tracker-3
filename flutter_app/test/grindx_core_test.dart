@@ -689,7 +689,7 @@ void main() {
             localizations.formatMonthYear(DateTime(now.year, now.month - 1))),
         findsOneWidget);
     await tester.scrollUntilVisible(
-      find.text('No workouts logged for this day.'),
+      find.text('No workouts were logged on this day.'),
       160,
       scrollable: find
           .descendant(
@@ -698,7 +698,7 @@ void main() {
           )
           .first,
     );
-    expect(find.text('No workouts logged for this day.'), findsOneWidget);
+    expect(find.text('No workouts were logged on this day.'), findsOneWidget);
   });
 
   group('ChatMessageRecord parsing & state', () {

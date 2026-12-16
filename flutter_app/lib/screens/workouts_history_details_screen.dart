@@ -6,6 +6,7 @@ import '../widgets/glass.dart';
 import 'activity_history_screen.dart';
 import 'dart:math' as math;
 
+import '../widgets/pull_to_load.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -256,8 +257,15 @@ class _WorkoutsHistoryScreenState extends State<WorkoutsHistoryScreen> {
         const SizedBox(height: 14),
         GrindSectionHeader(title: localizations.formatFullDate(_selectedDay)),
         if (selected.isEmpty)
-          const GrindSurfaceCard(
-              child: Text('No workouts logged for this day.')),
+          GrindSurfaceCard(
+              child: GrindEmptyState(
+            compact: true,
+            icon: Icons.event_available_rounded,
+            title: 'Rest day',
+            subtitle: 'No workouts were logged on this day.',
+            actionLabel: 'Show all workouts',
+            onAction: () => setState(() => _calendarView = false),
+          )),
         for (final workout in selected)
           _TimelineWorkoutCard(
             workout: workout,
@@ -409,90 +417,102 @@ class _WorkoutsHistoryScreenState extends State<WorkoutsHistoryScreen> {
               ),
             ),
             Expanded(
-              child: _calendarView
-                  ? _buildCalendar(context, filtered, state)
-                  : filtered.isEmpty
-                      ? ListView(
-                          padding: const EdgeInsets.all(16),
-                          children: [
-                            if (state.workouts.isEmpty &&
-                                state.isOnline &&
-                                state.isSyncing)
-                              const GrindSkeletonState(
-                                  label: 'Loading workouts',
-                                  layout: GrindSkeletonLayout.history)
-                            else
-                              GrindEmptyState(
-                                icon: Icons.history_rounded,
-                                title: state.workouts.isEmpty
-                                    ? 'No workouts logged yet'
-                                    : 'No workouts match your filter',
-                                subtitle: state.workouts.isEmpty
-                                    ? 'Complete a session to build your timeline.'
-                                    : 'Try another search or reset the category.',
-                                actionLabel: 'Clear filters',
-                                onAction: _query.isNotEmpty ||
-                                        _selectedCategory != 'All'
-                                    ? () {
-                                        _searchCtrl.clear();
-                                        setState(() {
-                                          _query = '';
-                                          _selectedCategory = 'All';
-                                        });
-                                      }
-                                    : null,
-                              ),
-                          ],
-                        )
-                      : ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
-                          itemCount: filtered.length,
-                          itemBuilder: (context, index) {
-                            final w = filtered[index];
-                            final hasPr =
-                                _hasPrInWorkout(w, state.personalRecords);
-                            final prevDt = index == 0
-                                ? null
-                                : filtered[index - 1].completedAt.toLocal();
-                            final dt = w.completedAt.toLocal();
-                            final showDateHeader = prevDt == null ||
-                                prevDt.year != dt.year ||
-                                prevDt.month != dt.month;
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (showDateHeader)
-                                  Padding(
-                                    padding: EdgeInsets.only(
-                                        top: index == 0 ? 4 : 14, bottom: 8),
-                                    child: Wrap(
-                                      alignment: WrapAlignment.spaceBetween,
-                                      spacing: 8,
-                                      runSpacing: 4,
-                                      children: [
-                                        Text(
-                                          _monthName(w.completedAt.toLocal()),
-                                          style: GrindText.body(context)
-                                              .copyWith(
-                                                  fontWeight: FontWeight.w800),
-                                        ),
-                                        Text(
-                                          '${_monthCount(filtered, w.completedAt.toLocal())} workouts',
-                                          style: GrindText.caption(context,
-                                              color: muted),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                _TimelineWorkoutCard(
-                                  workout: w,
-                                  hasPr: hasPr,
-                                  isCloudUser: state.isCloudUser,
+              child: PullToLoad(
+                isOffline: () => !state.isOnline,
+                refreshSucceeded: () =>
+                    !state.isCloudUser ||
+                    (state.isOnline && state.syncIsCurrent),
+                onRefresh: () async {
+                  if (state.isCloudUser && state.isOnline) {
+                    await state.refreshAndSyncAll();
+                  }
+                },
+                child: _calendarView
+                    ? _buildCalendar(context, filtered, state)
+                    : filtered.isEmpty
+                        ? ListView(
+                            padding: const EdgeInsets.all(16),
+                            children: [
+                              if (state.workouts.isEmpty &&
+                                  state.isOnline &&
+                                  state.isSyncing)
+                                const GrindSkeletonState(
+                                    label: 'Loading workouts',
+                                    layout: GrindSkeletonLayout.history)
+                              else
+                                GrindEmptyState(
+                                  icon: Icons.history_rounded,
+                                  title: state.workouts.isEmpty
+                                      ? 'No workouts logged yet'
+                                      : 'No workouts match your filter',
+                                  subtitle: state.workouts.isEmpty
+                                      ? 'Complete a session to build your timeline.'
+                                      : 'Try another search or reset the category.',
+                                  actionLabel: 'Clear filters',
+                                  onAction: _query.isNotEmpty ||
+                                          _selectedCategory != 'All'
+                                      ? () {
+                                          _searchCtrl.clear();
+                                          setState(() {
+                                            _query = '';
+                                            _selectedCategory = 'All';
+                                          });
+                                        }
+                                      : null,
                                 ),
-                              ],
-                            );
-                          },
-                        ),
+                            ],
+                          )
+                        : ListView.builder(
+                            padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+                            itemCount: filtered.length,
+                            itemBuilder: (context, index) {
+                              final w = filtered[index];
+                              final hasPr =
+                                  _hasPrInWorkout(w, state.personalRecords);
+                              final prevDt = index == 0
+                                  ? null
+                                  : filtered[index - 1].completedAt.toLocal();
+                              final dt = w.completedAt.toLocal();
+                              final showDateHeader = prevDt == null ||
+                                  prevDt.year != dt.year ||
+                                  prevDt.month != dt.month;
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (showDateHeader)
+                                    Padding(
+                                      padding: EdgeInsets.only(
+                                          top: index == 0 ? 4 : 14, bottom: 8),
+                                      child: Wrap(
+                                        alignment: WrapAlignment.spaceBetween,
+                                        spacing: 8,
+                                        runSpacing: 4,
+                                        children: [
+                                          Text(
+                                            _monthName(w.completedAt.toLocal()),
+                                            style: GrindText.body(context)
+                                                .copyWith(
+                                                    fontWeight:
+                                                        FontWeight.w800),
+                                          ),
+                                          Text(
+                                            '${_monthCount(filtered, w.completedAt.toLocal())} workouts',
+                                            style: GrindText.caption(context,
+                                                color: muted),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  _TimelineWorkoutCard(
+                                    workout: w,
+                                    hasPr: hasPr,
+                                    isCloudUser: state.isCloudUser,
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+              ),
             ),
           ],
         ),
@@ -750,36 +770,27 @@ class _WorkoutDetailsScreenState extends State<WorkoutDetailsScreen> {
     notesCtrl.dispose();
   }
 
+  /// Deletes at once; Undo stays on the history screen for 5 seconds.
   Future<void> _confirmDelete(WorkoutSessionRecord workout) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogCtx) => GlassAlert(
-        title: const Text('Delete Workout?'),
-        content:
-            Text('Permanently delete "${workout.title}" from your history?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogCtx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogCtx).pop(true),
-            style: FilledButton.styleFrom(
-              backgroundColor: GrindColors.red,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed != true || !mounted) return;
-    await context.read<AppState>().deleteWorkoutSession(workout);
+    final state = context.read<AppState>();
+    final messenger = ScaffoldMessenger.of(context);
+    await state.deleteWorkoutSession(workout);
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
+    messenger
       ..clearSnackBars()
-      ..showSnackBar(GrindMessage(content: Text('Deleted "${workout.title}"')));
+      ..showSnackBar(GrindMessage(
+        content: Text('Deleted "${workout.title}"'),
+        duration: AppState.undoWindow,
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () async {
+            if (!await state.undoDeleteWorkoutSession(workout)) {
+              messenger.showSnackBar(GrindMessage(
+                  content: const Text('The undo window has ended.')));
+            }
+          },
+        ),
+      ));
     Navigator.of(context).pop();
   }
 

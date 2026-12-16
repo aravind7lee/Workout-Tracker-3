@@ -1,3 +1,4 @@
+import 'dart:async';
 import '../widgets/grind_photo.dart';
 import '../services/grind_haptics.dart';
 import '../widgets/glass.dart';
@@ -679,9 +680,99 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
   String _query = '';
   String _selectedScope = 'All';
+  Timer? _debounce;
+
+  /// Last 10 searches for this account, newest first. Kept on this device.
+  static const _recentKey = 'recentSearches';
+  List<String> _recent = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadRecent());
+  }
+
+  Future<void> _loadRecent() async {
+    try {
+      final saved =
+          (await context.read<AppState>().loadFeatureData())[_recentKey];
+      if (mounted && saved is List) {
+        setState(() => _recent = [for (final item in saved) '$item']);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveRecent(List<String> next) async {
+    setState(() => _recent = next);
+    try {
+      await context
+          .read<AppState>()
+          .updateFeatureData(_recentKey, (_) => next.isEmpty ? null : next);
+    } catch (_) {}
+  }
+
+  void _remember() {
+    final text = _searchCtrl.text.trim();
+    if (text.length < 2) return;
+    unawaited(_saveRecent([
+      text,
+      ..._recent.where((item) => item.toLowerCase() != text.toLowerCase()),
+    ].take(10).toList()));
+  }
+
+  void _search(String text) {
+    _debounce?.cancel();
+    _searchCtrl.value = TextEditingValue(
+        text: text, selection: TextSelection.collapsed(offset: text.length));
+    setState(() => _query = text);
+  }
+
+  /// Title with the words being searched for picked out.
+  Widget _highlighted(String text, TextStyle style) {
+    final terms = _query
+        .trim()
+        .toLowerCase()
+        .split(RegExp(r'[\s/–-]+'))
+        .where((term) => term.isNotEmpty)
+        .toList();
+    if (terms.isEmpty) {
+      return Text(text,
+          style: style, maxLines: 1, overflow: TextOverflow.ellipsis);
+    }
+    final lower = text.toLowerCase();
+    final marked = List<bool>.filled(text.length, false);
+    for (final term in terms) {
+      var from = lower.indexOf(term);
+      while (from >= 0) {
+        for (var i = from; i < from + term.length && i < text.length; i++) {
+          marked[i] = true;
+        }
+        from = lower.indexOf(term, from + term.length);
+      }
+    }
+    final spans = <TextSpan>[];
+    var start = 0;
+    for (var i = 1; i <= text.length; i++) {
+      if (i == text.length || marked[i] != marked[start]) {
+        spans.add(TextSpan(
+          text: text.substring(start, i),
+          style: marked[start]
+              ? TextStyle(
+                  color: GrindColors.redTextOf(context),
+                  backgroundColor: GrindColors.red.withValues(alpha: .12),
+                  fontWeight: FontWeight.w900)
+              : null,
+        ));
+        start = i;
+      }
+    }
+    return Text.rich(TextSpan(style: style, children: spans),
+        maxLines: 1, overflow: TextOverflow.ellipsis);
+  }
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -916,17 +1007,23 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
               TextField(
                 controller: _searchCtrl,
                 autofocus: false,
-                onChanged: (v) => setState(() => _query = v),
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) => _remember(),
+                // Wait for a short pause in typing before searching.
+                onChanged: (v) {
+                  _debounce?.cancel();
+                  _debounce = Timer(const Duration(milliseconds: 180), () {
+                    if (mounted) setState(() => _query = v);
+                  });
+                },
                 decoration: InputDecoration(
                   hintText: 'Search GrindX',
                   prefixIcon: const Icon(Icons.search_rounded, size: 20),
                   suffixIcon: _query.isNotEmpty
                       ? IconButton(
+                          tooltip: 'Clear search',
                           icon: const Icon(Icons.clear_rounded, size: 18),
-                          onPressed: () {
-                            _searchCtrl.clear();
-                            setState(() => _query = '');
-                          },
+                          onPressed: () => _search(''),
                         )
                       : null,
                 ),
@@ -1367,6 +1464,41 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
       children: [
+        if (_recent.isNotEmpty) ...[
+          Row(children: [
+            const Expanded(
+              child: Text(
+                'RECENT SEARCHES',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 0.8,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () {
+                GrindHaptics.selection();
+                unawaited(_saveRecent(const []));
+              },
+              child: const Text('Clear all'),
+            ),
+          ]),
+          for (final term in _recent)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.history_rounded),
+              title: Text(term, maxLines: 1, overflow: TextOverflow.ellipsis),
+              onTap: () => _search(term),
+              trailing: IconButton(
+                tooltip: 'Remove $term from recent searches',
+                icon: const Icon(Icons.close_rounded, size: 18),
+                onPressed: () => unawaited(_saveRecent(
+                    _recent.where((item) => item != term).toList())),
+              ),
+            ),
+          const SizedBox(height: 14),
+        ],
         const Text(
           'POPULAR SEARCHES',
           style: TextStyle(
@@ -1390,10 +1522,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
               ),
-              onPressed: () {
-                _searchCtrl.text = term;
-                setState(() => _query = term);
-              },
+              onPressed: () => _search(term),
             );
           }).toList(),
         ),
@@ -1535,7 +1664,10 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        onTap: onTap,
+        onTap: () {
+          _remember();
+          onTap();
+        },
         minVerticalPadding: thumbnail == null ? null : 8,
         leading: thumbnail ??
             CircleAvatar(
@@ -1543,11 +1675,9 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
               backgroundColor: accent.withValues(alpha: 0.15),
               child: Icon(icon, size: 19, color: accent),
             ),
-        title: Text(
+        title: _highlighted(
           title,
-          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+          const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
         ),
         subtitle: Text(
           subtitle,

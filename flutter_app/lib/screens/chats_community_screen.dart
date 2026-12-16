@@ -36,6 +36,7 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
   late final TabController _tabController;
   final TextEditingController _channelSearchCtrl = TextEditingController();
   final TextEditingController _postCtrl = TextEditingController();
+  final FocusNode _postFocus = FocusNode();
 
   AppState? _appState;
   bool _initialLoaded = false;
@@ -79,6 +80,7 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
     _tabController.dispose();
     _channelSearchCtrl.dispose();
     _postCtrl.dispose();
+    _postFocus.dispose();
     super.dispose();
   }
 
@@ -666,11 +668,13 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
           ),
           const SizedBox(height: 10),
           if (rooms.isEmpty)
-            const GrindEmptyState(
+            GrindEmptyState(
               icon: Icons.search_off_rounded,
               title: 'No matching channel',
               subtitle:
                   'Try clearing the search query to see all gym channels.',
+              actionLabel: 'Clear search',
+              onAction: () => setState(_channelSearchCtrl.clear),
             )
           else
             ...rooms.map((room) {
@@ -891,6 +895,7 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                   const SizedBox(height: 10),
                   TextField(
                     controller: _postCtrl,
+                    focusNode: _postFocus,
                     minLines: 2,
                     maxLines: 4,
                     maxLength: 500,
@@ -993,8 +998,19 @@ class _ChatsCommunityScreenState extends State<ChatsCommunityScreen>
                 title: _selectedFeedCategory == 'All'
                     ? 'No community posts yet'
                     : 'No posts in $_selectedFeedCategory',
-                subtitle:
-                    'Publish the first update above or pull down to refresh.',
+                subtitle: _selectedFeedCategory == 'All'
+                    ? 'Share a win, a question or today’s session.'
+                    : 'Nothing in this topic yet.',
+                actionLabel: _selectedFeedCategory == 'All'
+                    ? 'Write the first post'
+                    : 'Show all posts',
+                onAction: () {
+                  if (_selectedFeedCategory == 'All') {
+                    _postFocus.requestFocus();
+                  } else {
+                    setState(() => _selectedFeedCategory = 'All');
+                  }
+                },
               )
             else
               ...filtered.map((post) => _buildPostCard(context, state, post)),

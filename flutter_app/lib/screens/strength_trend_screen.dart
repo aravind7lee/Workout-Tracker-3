@@ -1,3 +1,4 @@
+import 'workout_session_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -78,12 +79,16 @@ class StrengthTrendScreen extends StatelessWidget {
           children: [
             const GrindDataNotice(),
             if (trends.isEmpty)
-              const GrindEmptyState(
+              GrindEmptyState(
                 icon: Icons.show_chart_rounded,
                 photo: GrindPhoto.grip,
                 title: 'More sessions needed',
                 subtitle:
                     'Log weighted working sets for the same exercise in three completed training weeks.',
+                actionLabel: 'Start a workout',
+                onAction: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                        builder: (_) => const WorkoutSessionScreen())),
               )
             else ...[
               Text('Last 3 complete weeks',

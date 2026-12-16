@@ -3,4 +3,10 @@
     <color name="grindx_notification_accent">#EF4444</color>
     <color name="grindx_launch_bg">#0F1115</color>
     <color name="ic_launcher_background">#0F1115</color>
+    <color name="widget_bg">#F6F4F1</color>
+    <color name="widget_text">#111111</color>
+    <color name="widget_muted">#615D58</color>
+    <color name="widget_track">#E2DDD7</color>
+    <color name="widget_accent">#D03323</color>
+    <color name="widget_on_accent">#FFFFFF</color>
 </resources>

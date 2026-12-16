@@ -5,4 +5,19 @@
         <intent android:action="www.arav.grindx.START_WORKOUT"
             android:targetPackage="www.arav.grindx" android:targetClass="www.arav.grindx.MainActivity" />
     </shortcut>
+    <shortcut android:shortcutId="log_water" android:enabled="true"
+        android:icon="@drawable/ic_stat_grindx" android:shortcutShortLabel="@string/shortcut_log_water">
+        <intent android:action="www.arav.grindx.LOG_WATER"
+            android:targetPackage="www.arav.grindx" android:targetClass="www.arav.grindx.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="scan_food" android:enabled="true"
+        android:icon="@drawable/ic_stat_grindx" android:shortcutShortLabel="@string/shortcut_scan_food">
+        <intent android:action="www.arav.grindx.SCAN_FOOD"
+            android:targetPackage="www.arav.grindx" android:targetClass="www.arav.grindx.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="start_run" android:enabled="true"
+        android:icon="@drawable/ic_stat_grindx" android:shortcutShortLabel="@string/shortcut_start_run">
+        <intent android:action="www.arav.grindx.START_RUN"
+            android:targetPackage="www.arav.grindx" android:targetClass="www.arav.grindx.MainActivity" />
+    </shortcut>
 </shortcuts>

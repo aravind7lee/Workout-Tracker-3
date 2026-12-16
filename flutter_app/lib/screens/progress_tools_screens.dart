@@ -1,4 +1,5 @@
 import 'activity_history_screen.dart';
+import 'workout_session_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -173,12 +174,17 @@ class RecordsScreen extends StatelessWidget {
                               label: 'Loading records',
                               layout: GrindSkeletonLayout.records)
                         else
-                          const GrindEmptyState(
+                          GrindEmptyState(
                             icon: Icons.emoji_events_outlined,
                             photo: GrindPhoto.ember,
                             title: 'No records yet',
                             subtitle:
                                 'Log a weighted set to see your best lifts.',
+                            actionLabel: 'Start a workout',
+                            onAction: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                    builder: (_) =>
+                                        const WorkoutSessionScreen())),
                           ),
                       ],
                     )

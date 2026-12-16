@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
+import '../screens/cardio_steps_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -92,11 +93,16 @@ class _ExploredMapScreenState extends State<ExploredMapScreen> {
                     )
                   else if (snapshot.data case final data?)
                     if (data.points.length < 2)
-                      const GrindEmptyState(
+                      GrindEmptyState(
                         icon: Icons.route_outlined,
                         title: 'No paths explored yet',
                         subtitle:
                             'Save an activity with GPS to light up its route.',
+                        actionLabel: 'Record a run',
+                        onAction: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    const CardioStepsScreen(startRun: true))),
                       )
                     else ...[
                       Text(routeDistance(data.total, widget.imperial),
@@ -113,8 +119,9 @@ class _ExploredMapScreenState extends State<ExploredMapScreen> {
                           dimmed: true),
                     ]
                   else
-                    const LinearProgressIndicator(
-                        semanticsLabel: 'Loading saved routes'),
+                    const GrindSkeletonState(
+                        label: 'Loading saved routes',
+                        layout: GrindSkeletonLayout.history),
                 ],
               ),
             ),
