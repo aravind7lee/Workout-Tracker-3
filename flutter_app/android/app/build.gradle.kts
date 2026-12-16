@@ -38,6 +38,11 @@ if (providers.environmentVariable("REQUIRE_RELEASE_SIGNING").orNull == "true" &&
 }
 
 android {
+    // Release lint crashes inside third-party plugins on Java 17
+    // (List.removeLast needs Java 21); it is a check, not part of the app.
+    lint {
+        checkReleaseBuilds = false
+    }
     namespace = "www.arav.grindx"
     compileSdk = maxOf(flutter.compileSdkVersion, 36)
     ndkVersion = flutter.ndkVersion
